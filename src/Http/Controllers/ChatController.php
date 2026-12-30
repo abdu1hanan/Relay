@@ -1,13 +1,13 @@
 <?php
 
-namespace BeetleOps\Relay\Http\Controllers;
+namespace Abdu1hanan\Relay\Http\Controllers;
 
-use BeetleOps\Relay\Events\MessageSent;
-use BeetleOps\Relay\Models\ChatChannel;
-use BeetleOps\Relay\Models\ChatConversation;
-use BeetleOps\Relay\Models\ChatMessage;
-use BeetleOps\Relay\Services\ChatAccessResolver;
-use BeetleOps\Relay\Services\ChatService;
+use Abdu1hanan\Relay\Events\MessageSent;
+use Abdu1hanan\Relay\Models\ChatChannel;
+use Abdu1hanan\Relay\Models\ChatConversation;
+use Abdu1hanan\Relay\Models\ChatMessage;
+use Abdu1hanan\Relay\Services\ChatAccessResolver;
+use Abdu1hanan\Relay\Services\ChatService;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;

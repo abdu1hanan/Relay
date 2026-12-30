@@ -1,9 +1,9 @@
 <?php
 
-use BeetleOps\Relay\Models\ChatChannel;
-use BeetleOps\Relay\Models\ChatConversation;
-use BeetleOps\Relay\Services\ChatAccessResolver;
-use BeetleOps\Relay\Services\ChatService;
+use Abdu1hanan\Relay\Models\ChatChannel;
+use Abdu1hanan\Relay\Models\ChatConversation;
+use Abdu1hanan\Relay\Services\ChatAccessResolver;
+use Abdu1hanan\Relay\Services\ChatService;
 use Illuminate\Support\Facades\Broadcast;
 
 $prefix = (string) config('relay.broadcasting.channel_prefix', 'relay');

@@ -1,12 +1,12 @@
 <?php
 
-namespace BeetleOps\Relay\Services;
+namespace Abdu1hanan\Relay\Services;
 
-use BeetleOps\Relay\Models\ChatChannel;
-use BeetleOps\Relay\Models\ChatChannelRead;
-use BeetleOps\Relay\Models\ChatConversation;
-use BeetleOps\Relay\Models\ChatDmRead;
-use BeetleOps\Relay\Models\ChatMessage;
+use Abdu1hanan\Relay\Models\ChatChannel;
+use Abdu1hanan\Relay\Models\ChatChannelRead;
+use Abdu1hanan\Relay\Models\ChatConversation;
+use Abdu1hanan\Relay\Models\ChatDmRead;
+use Abdu1hanan\Relay\Models\ChatMessage;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Collection;
 use InvalidArgumentException;

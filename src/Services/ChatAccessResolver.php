@@ -1,6 +1,6 @@
 <?php
 
-namespace BeetleOps\Relay\Services;
+namespace Abdu1hanan\Relay\Services;
 
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Collection;

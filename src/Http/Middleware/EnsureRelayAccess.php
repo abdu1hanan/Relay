@@ -1,8 +1,8 @@
 <?php
 
-namespace BeetleOps\Relay\Http\Middleware;
+namespace Abdu1hanan\Relay\Http\Middleware;
 
-use BeetleOps\Relay\Services\ChatAccessResolver;
+use Abdu1hanan\Relay\Services\ChatAccessResolver;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;

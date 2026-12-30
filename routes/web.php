@@ -1,7 +1,7 @@
 <?php
 
-use BeetleOps\Relay\Http\Controllers\ChannelAdminController;
-use BeetleOps\Relay\Http\Controllers\ChatController;
+use Abdu1hanan\Relay\Http\Controllers\ChannelAdminController;
+use Abdu1hanan\Relay\Http\Controllers\ChatController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', [ChatController::class, 'index'])->name('index');

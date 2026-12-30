@@ -1,11 +1,11 @@
 <?php
 
-namespace BeetleOps\Relay\Tests\Feature;
+namespace Abdu1hanan\Relay\Tests\Feature;
 
-use BeetleOps\Relay\Models\ChatChannel;
-use BeetleOps\Relay\Models\ChatChannelPermission;
-use BeetleOps\Relay\Models\ChatConversation;
-use BeetleOps\Relay\Tests\TestCase;
+use Abdu1hanan\Relay\Models\ChatChannel;
+use Abdu1hanan\Relay\Models\ChatChannelPermission;
+use Abdu1hanan\Relay\Models\ChatConversation;
+use Abdu1hanan\Relay\Tests\TestCase;
 
 class RelayTest extends TestCase
 {

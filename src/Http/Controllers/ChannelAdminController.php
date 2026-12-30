@@ -1,10 +1,10 @@
 <?php
 
-namespace BeetleOps\Relay\Http\Controllers;
+namespace Abdu1hanan\Relay\Http\Controllers;
 
-use BeetleOps\Relay\Models\ChatChannel;
-use BeetleOps\Relay\Models\ChatChannelPermission;
-use BeetleOps\Relay\Services\ChatAccessResolver;
+use Abdu1hanan\Relay\Models\ChatChannel;
+use Abdu1hanan\Relay\Models\ChatChannelPermission;
+use Abdu1hanan\Relay\Services\ChatAccessResolver;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;

@@ -1,6 +1,6 @@
 <?php
 
-namespace BeetleOps\Relay\Models;
+namespace Abdu1hanan\Relay\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;

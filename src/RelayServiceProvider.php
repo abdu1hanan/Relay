@@ -1,10 +1,10 @@
 <?php
 
-namespace BeetleOps\Relay;
+namespace Abdu1hanan\Relay;
 
-use BeetleOps\Relay\Http\Middleware\EnsureRelayAccess;
-use BeetleOps\Relay\Services\ChatAccessResolver;
-use BeetleOps\Relay\Services\ChatService;
+use Abdu1hanan\Relay\Http\Middleware\EnsureRelayAccess;
+use Abdu1hanan\Relay\Services\ChatAccessResolver;
+use Abdu1hanan\Relay\Services\ChatService;
 use Illuminate\Routing\Router;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;

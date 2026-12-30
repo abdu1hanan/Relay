@@ -1,8 +1,8 @@
 <?php
 
-namespace BeetleOps\Relay\Tests;
+namespace Abdu1hanan\Relay\Tests;
 
-use BeetleOps\Relay\RelayServiceProvider;
+use Abdu1hanan\Relay\RelayServiceProvider;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Support\Facades\Schema;

@@ -29,7 +29,7 @@ Before installing Relay, make sure your Laravel application has:
 1. Install the package via Composer:
 
 ```bash
-composer require beetleops/relay
+composer require abdu1hanan/relay
 ```
 
 2. Publish the configuration file:

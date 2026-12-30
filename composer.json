@@ -1,5 +1,5 @@
 {
-    "name": "beetleops/relay",
+    "name": "abdu1hanan/relay",
     "description": "Standalone, portable Slack-style internal messaging package for Laravel applications.",
     "keywords": ["laravel", "chat", "messaging", "channels", "direct-messages", "reverb"],
     "type": "library",
@@ -17,18 +17,18 @@
     },
     "autoload": {
         "psr-4": {
-            "BeetleOps\\Relay\\": "src/"
+            "Abdu1hanan\\Relay\\": "src/"
         }
     },
     "autoload-dev": {
         "psr-4": {
-            "BeetleOps\\Relay\\Tests\\": "tests/"
+            "Abdu1hanan\\Relay\\Tests\\": "tests/"
         }
     },
     "extra": {
         "laravel": {
             "providers": [
-                "BeetleOps\\Relay\\RelayServiceProvider"
+                "Abdu1hanan\\Relay\\RelayServiceProvider"
             ]
         }
     },

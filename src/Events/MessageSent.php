@@ -1,8 +1,8 @@
 <?php
 
-namespace BeetleOps\Relay\Events;
+namespace Abdu1hanan\Relay\Events;
 
-use BeetleOps\Relay\Models\ChatMessage;
+use Abdu1hanan\Relay\Models\ChatMessage;
 use Illuminate\Broadcasting\InteractsWithSockets;
 use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
