@@ -70,7 +70,7 @@ return [
     | Theme & Branding
     |--------------------------------------------------------------------------
     | Host apps can override these values to match their product branding
-    | (e.g. "Orbi Relay", "Workforce OS Relay") without editing package views.
+    | (e.g. "Team Relay", "Company Chat") without editing package views.
     */
     'theme' => [
         'app_name' => env('RELAY_NAME', 'Relay'),

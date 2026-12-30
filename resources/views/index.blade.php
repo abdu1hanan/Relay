@@ -503,6 +503,7 @@ function relayApp() {
         },
 
         echo: null,
+        echoConnected: false,
         subscribedChannels: new Set(),
 
         init() {
@@ -515,12 +516,20 @@ function relayApp() {
             }
 
             this.subscribeAll();
+            this.startLiveSync();
         },
 
         initEcho() {
             if (!broadcastConfig.enabled || !reverbKey || typeof Echo === 'undefined' || typeof Pusher === 'undefined') {
                 return;
             }
+
+            const useTLS = (reverbScheme || 'https') === 'https';
+            if (window.location.protocol === 'https:' && !useTLS) {
+                console.warn('[Relay] Page is HTTPS but REVERB_SCHEME is http. Browser may block ws:// mixed content; using fallback live sync.');
+            }
+
+            const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
             window.Pusher = Pusher;
             this.echo = new Echo({
                 broadcaster: 'reverb',
@@ -528,9 +537,79 @@ function relayApp() {
                 wsHost: reverbHost || window.location.hostname,
                 wsPort: reverbPort || 8080,
                 wssPort: reverbPort || 443,
-                forceTLS: (reverbScheme || 'https') === 'https',
+                forceTLS: useTLS,
                 enabledTransports: ['ws', 'wss'],
+                authEndpoint: '/broadcasting/auth',
+                auth: {
+                    headers: {
+                        'X-CSRF-TOKEN': csrf,
+                        'Accept': 'application/json',
+                    },
+                },
             });
+
+            if (this.echo?.connector?.pusher?.connection) {
+                this.echo.connector.pusher.connection.bind('state_change', (states) => {
+                    this.echoConnected = states.current === 'connected';
+                });
+            }
+        },
+
+        startLiveSync() {
+            setInterval(async () => {
+                if (document.hidden) return;
+
+                try {
+                    const data = await this.fetchJson(`${baseUrl}/bootstrap`, {}, true);
+                    this.mergeBootstrap(data);
+
+                    if (!this.echoConnected && this.activeItem) {
+                        await this.silentRefreshActiveMessages();
+                    }
+                } catch (_) {
+                    // Ignore transient polling errors
+                }
+            }, 3000);
+        },
+
+        mergeBootstrap(data) {
+            if (Array.isArray(data.channels)) {
+                this.channels = data.channels;
+                if (this.activeType === 'channel') {
+                    const found = this.channels.find((c) => c.id === this.activeId);
+                    if (found) this.activeItem = found;
+                }
+            }
+            if (Array.isArray(data.conversations)) {
+                this.conversations = data.conversations;
+                if (this.activeType === 'dm') {
+                    const found = this.conversations.find((d) => d.id === this.activeId);
+                    if (found) this.activeItem = found;
+                }
+            }
+            this.subscribeAll();
+        },
+
+        async silentRefreshActiveMessages() {
+            if (!this.activeItem) return;
+            const url = this.activeType === 'channel'
+                ? `${baseUrl}/channels/${this.activeId}/messages`
+                : `${baseUrl}/dms/${this.activeId}/messages`;
+            const data = await this.fetchJson(url, {}, true);
+            const incoming = data.messages || [];
+            if (incoming.length === 0) return;
+
+            const existingIds = new Set(this.messages.map((m) => m.id));
+            let added = false;
+            for (const msg of incoming) {
+                if (!existingIds.has(msg.id)) {
+                    this.messages.push(msg);
+                    added = true;
+                }
+            }
+            if (added) {
+                this.scrollToBottom();
+            }
         },
 
         subscribeAll() {
@@ -773,7 +852,7 @@ function relayApp() {
             });
         },
 
-        async fetchJson(url, options = {}) {
+        async fetchJson(url, options = {}, silent = false) {
             const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
             const res = await fetch(url, {
                 headers: {
@@ -786,7 +865,9 @@ function relayApp() {
             });
             if (!res.ok) {
                 const err = await res.json().catch(() => ({}));
-                alert(err.message || `Request failed (${res.status})`);
+                if (!silent) {
+                    alert(err.message || `Request failed (${res.status})`);
+                }
                 throw new Error(err.message || 'Request failed');
             }
             return res.json();
