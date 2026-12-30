@@ -2,6 +2,7 @@
 
 namespace Abdu1hanan\Relay;
 
+use Abdu1hanan\Relay\Console\SendScheduledMessages;
 use Abdu1hanan\Relay\Http\Middleware\EnsureRelayAccess;
 use Abdu1hanan\Relay\Services\ChatAccessResolver;
 use Abdu1hanan\Relay\Services\ChatService;
@@ -35,6 +36,10 @@ class RelayServiceProvider extends ServiceProvider
         $this->registerBroadcastChannels();
 
         if ($this->app->runningInConsole()) {
+            $this->commands([
+                SendScheduledMessages::class,
+            ]);
+
             $this->publishes([
                 __DIR__ . '/../config/relay.php' => config_path('relay.php'),
             ], 'relay-config');

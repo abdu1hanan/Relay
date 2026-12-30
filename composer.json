@@ -1,6 +1,6 @@
 {
     "name": "abdu1hanan/relay",
-    "description": "Standalone, portable Slack-style internal messaging package for Laravel applications.",
+    "description": "Standalone, portable team chat and messaging package for Laravel applications.",
     "keywords": ["laravel", "chat", "messaging", "channels", "direct-messages", "reverb"],
     "type": "library",
     "license": "MIT",

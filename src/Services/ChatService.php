@@ -2,13 +2,16 @@
 
 namespace Abdu1hanan\Relay\Services;
 
+use Abdu1hanan\Relay\Events\MessageSent;
 use Abdu1hanan\Relay\Models\ChatChannel;
 use Abdu1hanan\Relay\Models\ChatChannelRead;
 use Abdu1hanan\Relay\Models\ChatConversation;
 use Abdu1hanan\Relay\Models\ChatDmRead;
+use Abdu1hanan\Relay\Models\ChatDraft;
 use Abdu1hanan\Relay\Models\ChatMessage;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
 class ChatService
@@ -255,16 +258,29 @@ class ChatService
     {
         $senderObj = $sender ?? ($message->relationLoaded('sender') ? $message->sender : null);
 
+        $dateLabel = null;
+        if ($message->created_at) {
+            if ($message->created_at->isToday()) {
+                $dateLabel = 'Today';
+            } elseif ($message->created_at->isYesterday()) {
+                $dateLabel = 'Yesterday';
+            } else {
+                $dateLabel = $message->created_at->format('M j, Y');
+            }
+        }
+
         return [
             'id' => $message->id,
             'channel_id' => $message->channel_id,
             'conversation_id' => $message->conversation_id,
             'sender_id' => $message->sender_id,
             'body' => $message->body,
+            'is_pinned' => (bool) $message->is_pinned,
+            'pinned_at' => $message->pinned_at?->toIso8601String(),
             'edited_at' => $message->edited_at?->toIso8601String(),
             'created_at' => $message->created_at?->toIso8601String(),
             'created_at_human' => $message->created_at?->format('g:i A'),
-            'date_label' => $message->created_at?->format('M j, Y'),
+            'date_label' => $dateLabel,
             'sender' => $senderObj
                 ? $this->access->serializeUser($senderObj)
                 : [
@@ -276,5 +292,67 @@ class ChatService
                     'is_admin' => false,
                 ],
         ];
+    }
+
+    /**
+     * Dispatch any scheduled messages whose scheduled_at has arrived.
+     */
+    public function dispatchDueScheduledMessages(): int
+    {
+        $due = ChatDraft::query()
+            ->where('status', 'scheduled')
+            ->whereNotNull('scheduled_at')
+            ->where('scheduled_at', '<=', now())
+            ->orderBy('scheduled_at')
+            ->limit(50)
+            ->get();
+
+        if ($due->isEmpty()) {
+            return 0;
+        }
+
+        $users = $this->loadUsersByIds($due->pluck('user_id')->all());
+        $count = 0;
+
+        foreach ($due as $item) {
+            DB::transaction(function () use ($item, $users, &$count) {
+                $locked = ChatDraft::query()
+                    ->where('id', $item->id)
+                    ->where('status', 'scheduled')
+                    ->lockForUpdate()
+                    ->first();
+
+                if (! $locked) {
+                    return;
+                }
+
+                $message = ChatMessage::create([
+                    'channel_id' => $locked->channel_id,
+                    'conversation_id' => $locked->conversation_id,
+                    'sender_id' => $locked->user_id,
+                    'body' => $locked->body,
+                ]);
+
+                if ($locked->conversation_id) {
+                    ChatConversation::query()
+                        ->where('id', $locked->conversation_id)
+                        ->update(['last_message_at' => now()]);
+                }
+
+                $locked->delete();
+                $count++;
+
+                if (config('relay.broadcasting.enabled', true)) {
+                    try {
+                        $payload = $this->serializeMessage($message, $users->get($message->sender_id));
+                        broadcast(new MessageSent($message, $payload))->toOthers();
+                    } catch (\Throwable $e) {
+                        report($e);
+                    }
+                }
+            });
+        }
+
+        return $count;
     }
 }

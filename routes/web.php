@@ -16,6 +16,16 @@ Route::post('/dms/{conversation}/messages', [ChatController::class, 'sendDmMessa
 Route::post('/dms/{conversation}/read', [ChatController::class, 'markDmRead'])->name('dms.read');
 Route::post('/dms', [ChatController::class, 'startDm'])->name('dms.start');
 
+Route::patch('/messages/{message}', [ChatController::class, 'updateMessage'])->name('messages.update');
+Route::delete('/messages/{message}', [ChatController::class, 'deleteMessage'])->name('messages.destroy');
+Route::post('/messages/{message}/pin', [ChatController::class, 'togglePin'])->name('messages.pin');
+
+Route::get('/drafts', [ChatController::class, 'draftsIndex'])->name('drafts.index');
+Route::post('/drafts', [ChatController::class, 'storeDraft'])->name('drafts.store');
+Route::patch('/drafts/{draft}', [ChatController::class, 'updateDraft'])->name('drafts.update');
+Route::delete('/drafts/{draft}', [ChatController::class, 'deleteDraft'])->name('drafts.destroy');
+Route::post('/drafts/{draft}/send', [ChatController::class, 'sendDraftNow'])->name('drafts.send');
+
 Route::get('/users', [ChatController::class, 'eligibleUsers'])->name('users');
 
 Route::prefix('admin/channels')->name('admin.channels.')->group(function () {

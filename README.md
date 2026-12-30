@@ -1,6 +1,6 @@
 # Relay
 
-Relay is a standalone, integration-ready team chat package for Laravel applications. It provides public and private channels, role/department/user permissions, announcement channels, and 1-to-1 direct messages with a full-screen Slack-style UI.
+Relay is a standalone, integration-ready team chat package for Laravel applications. It provides public and private channels, role/department/user permissions, announcement channels, and 1-to-1 direct messages with a full-screen workspace UI.
 
 Relay does not include its own login system or user table. It plugs into your existing Laravel application and uses your current authentication, sessions, and users.
 

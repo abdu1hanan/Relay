@@ -17,6 +17,9 @@ class ChatMessage extends Model
         'conversation_id',
         'sender_id',
         'body',
+        'is_pinned',
+        'pinned_by',
+        'pinned_at',
         'edited_at',
     ];
 
@@ -24,6 +27,9 @@ class ChatMessage extends Model
         'channel_id' => 'integer',
         'conversation_id' => 'integer',
         'sender_id' => 'integer',
+        'is_pinned' => 'boolean',
+        'pinned_by' => 'integer',
+        'pinned_at' => 'datetime',
         'edited_at' => 'datetime',
     ];
 
