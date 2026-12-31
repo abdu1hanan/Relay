@@ -53,6 +53,15 @@ Route::post('/messages/{message}/reactions', [ChatController::class, 'toggleReac
 Route::get('/messages/{message}/replies', [ChatController::class, 'threadReplies'])->name('messages.replies.index');
 Route::post('/messages/{message}/replies', [ChatController::class, 'sendThreadReply'])->name('messages.replies.store');
 Route::post('/messages/{message}/forward', [ChatController::class, 'forwardMessage'])->name('messages.forward');
+Route::post('/messages/{message}/unread', [ChatController::class, 'markMessageUnread'])->name('messages.unread');
+Route::post('/messages/{message}/save', [ChatController::class, 'toggleSaveMessage'])->name('messages.save');
+Route::post('/messages/{message}/reminders', [ChatController::class, 'storeReminder'])->name('messages.reminders.store');
+Route::post('/messages/{message}/thread-subscription', [ChatController::class, 'toggleThreadSubscription'])->name('messages.thread_subscription');
+
+Route::get('/saved', [ChatController::class, 'savedIndex'])->name('saved.index');
+Route::get('/reminders', [ChatController::class, 'remindersIndex'])->name('reminders.index');
+Route::post('/reminders/{reminder}/dismiss', [ChatController::class, 'dismissReminder'])->name('reminders.dismiss');
+Route::delete('/reminders/{reminder}', [ChatController::class, 'deleteReminder'])->name('reminders.destroy');
 
 Route::get('/drafts', [ChatController::class, 'draftsIndex'])->name('drafts.index');
 Route::post('/drafts', [ChatController::class, 'storeDraft'])->name('drafts.store');

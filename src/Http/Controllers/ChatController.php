@@ -12,6 +12,9 @@ use Abdu1hanan\Relay\Models\ChatConversationPreference;
 use Abdu1hanan\Relay\Models\ChatDraft;
 use Abdu1hanan\Relay\Models\ChatMessage;
 use Abdu1hanan\Relay\Models\ChatMessageReaction;
+use Abdu1hanan\Relay\Models\ChatMessageReminder;
+use Abdu1hanan\Relay\Models\ChatSavedMessage;
+use Abdu1hanan\Relay\Models\ChatThreadSubscription;
 use Abdu1hanan\Relay\Services\ChatAccessResolver;
 use Abdu1hanan\Relay\Services\ChatService;
 use Abdu1hanan\Relay\Services\PresenceService;
@@ -47,8 +50,19 @@ class ChatController extends Controller
         $isAdmin = $this->access->isAdmin($user);
         $this->presence->touchSeen($user);
 
+        $bootstrap = $this->buildBootstrapPayload($user, $isAdmin);
+        $deepLinkMessageId = $request->integer('message');
+        if ($deepLinkMessageId > 0) {
+            $resolved = $this->resolveDeepLinkPayload($user, $deepLinkMessageId);
+            if ($resolved) {
+                $bootstrap['deep_link'] = $resolved;
+            } else {
+                $bootstrap['deep_link_error'] = 'Linked message could not be found or you do not have access.';
+            }
+        }
+
         return view('relay::index', [
-            'bootstrap' => $this->buildBootstrapPayload($user, $isAdmin),
+            'bootstrap' => $bootstrap,
             'roles' => $isAdmin ? $this->access->roles() : collect(),
             'departments' => $isAdmin ? $this->access->departments() : collect(),
             'theme' => (array) config('relay.theme', []),
@@ -295,7 +309,7 @@ class ChatController extends Controller
             return response()->json(['message' => 'Target message not found in this channel.'], 404);
         }
 
-        if (! $request->filled('before_id') && ! $request->filled('after_id')) {
+        if (! $request->filled('before_id') && ! $request->filled('after_id') && ! $request->boolean('peek')) {
             $this->chat->markChannelAsRead($user, $channel);
         }
 
@@ -408,7 +422,7 @@ class ChatController extends Controller
             return response()->json(['message' => 'Target message not found in this conversation.'], 404);
         }
 
-        if (! $request->filled('before_id') && ! $request->filled('after_id')) {
+        if (! $request->filled('before_id') && ! $request->filled('after_id') && ! $request->boolean('peek')) {
             $this->chat->markDmAsRead($user, $conversation);
         }
 
@@ -926,6 +940,243 @@ class ChatController extends Controller
         ], 201);
     }
 
+    public function markMessageUnread(Request $request, ChatMessage $message): JsonResponse
+    {
+        /** @var Authenticatable $user */
+        $user = $request->user();
+        $this->assertCanViewMessage($user, $message);
+
+        $result = $this->chat->markUnreadFromMessage($user, $message);
+
+        return response()->json([
+            'ok' => true,
+            'channel_id' => $message->channel_id,
+            'conversation_id' => $message->conversation_id,
+            'unread_count' => $result['unread_count'],
+            'unread_from_message_id' => $result['unread_from_message_id'],
+        ]);
+    }
+
+    public function toggleSaveMessage(Request $request, ChatMessage $message): JsonResponse
+    {
+        /** @var Authenticatable $user */
+        $user = $request->user();
+        $userId = (int) $user->getAuthIdentifier();
+        $this->assertCanViewMessage($user, $message);
+
+        $saved = DB::transaction(function () use ($userId, $message) {
+            $existing = ChatSavedMessage::query()
+                ->where('user_id', $userId)
+                ->where('message_id', $message->id)
+                ->lockForUpdate()
+                ->first();
+
+            if ($existing) {
+                $existing->delete();
+                return false;
+            }
+
+            try {
+                ChatSavedMessage::create([
+                    'user_id' => $userId,
+                    'message_id' => $message->id,
+                    'created_at' => now(),
+                ]);
+                return true;
+            } catch (QueryException $e) {
+                return true;
+            }
+        });
+
+        return response()->json([
+            'ok' => true,
+            'message_id' => $message->id,
+            'saved' => $saved,
+        ]);
+    }
+
+    public function savedIndex(Request $request): JsonResponse
+    {
+        /** @var Authenticatable $user */
+        $user = $request->user();
+        $userId = (int) $user->getAuthIdentifier();
+
+        $bookmarks = ChatSavedMessage::query()
+            ->with('message.reactions')
+            ->where('user_id', $userId)
+            ->orderByDesc('id')
+            ->get()
+            ->filter(fn (ChatSavedMessage $bm) => $bm->message !== null && $this->canViewMessage($user, $bm->message))
+            ->values();
+
+        $messages = $bookmarks->map(fn (ChatSavedMessage $bm) => $bm->message);
+        $senderIds = $messages->pluck('sender_id')->all();
+        $senders = $this->chat->loadUsersByIds($senderIds);
+        $presences = $this->presence->loadByUserIds($senderIds);
+        $threadSummaries = $this->chat->loadThreadSummaries($messages);
+        $viewerStates = $this->chat->loadViewerMessageStates($messages, $userId);
+
+        $savedPayload = $bookmarks->map(function (ChatSavedMessage $bm) use ($senders, $presences, $userId, $threadSummaries, $viewerStates) {
+            $msg = $bm->message;
+            $serialized = $this->chat->serializeMessage(
+                $msg,
+                $senders->get($msg->sender_id),
+                $presences->get($msg->sender_id),
+                $userId,
+                $threadSummaries[$msg->id] ?? null,
+                [
+                    'is_saved' => true,
+                    'thread_subscribed' => ! empty($viewerStates['subscribed_ids'][$msg->parent_id ?: $msg->id]),
+                ]
+            );
+            $serialized['saved_at'] = $bm->created_at?->copy()->utc()->toIso8601String();
+            return $serialized;
+        })->values();
+
+        return response()->json([
+            'saved' => $savedPayload,
+        ]);
+    }
+
+    public function remindersIndex(Request $request): JsonResponse
+    {
+        /** @var Authenticatable $user */
+        $user = $request->user();
+        $synced = $this->chat->syncUserReminders((int) $user->getAuthIdentifier());
+
+        return response()->json($synced);
+    }
+
+    public function storeReminder(Request $request, ChatMessage $message): JsonResponse
+    {
+        /** @var Authenticatable $user */
+        $user = $request->user();
+        $userId = (int) $user->getAuthIdentifier();
+        $this->assertCanViewMessage($user, $message);
+
+        $validated = $request->validate([
+            'remind_at' => ['required', 'date'],
+            'timezone' => ['nullable', 'string', 'timezone:all'],
+        ]);
+
+        $remindAt = $this->normalizeScheduledAt(
+            (string) $validated['remind_at'],
+            $validated['timezone'] ?? null
+        );
+
+        if (! $remindAt || $remindAt->lessThanOrEqualTo(now())) {
+            return response()->json([
+                'message' => 'Reminder time must be in the future.',
+                'errors' => ['remind_at' => ['Reminder time must be in the future.']],
+            ], 422);
+        }
+
+        $reminder = ChatMessageReminder::create([
+            'user_id' => $userId,
+            'message_id' => $message->id,
+            'remind_at' => $remindAt,
+        ]);
+
+        $senders = $this->chat->loadUsersByIds([$message->sender_id]);
+        $sender = $senders->get($message->sender_id);
+
+        return response()->json([
+            'reminder' => [
+                'id' => $reminder->id,
+                'message_id' => $reminder->message_id,
+                'channel_id' => $message->channel_id,
+                'conversation_id' => $message->conversation_id,
+                'parent_id' => $message->parent_id ? (int) $message->parent_id : null,
+                'message_body' => (string) ($message->body ?: ($message->forward_metadata['body'] ?? '')),
+                'sender_name' => $sender ? $this->access->userName($sender) : 'User',
+                'remind_at' => $reminder->remind_at?->copy()->utc()->toIso8601String(),
+                'notified_at' => null,
+                'is_due' => false,
+            ],
+        ], 201);
+    }
+
+    public function dismissReminder(Request $request, ChatMessageReminder $reminder): JsonResponse
+    {
+        /** @var Authenticatable $user */
+        $user = $request->user();
+        if ((int) $reminder->user_id !== (int) $user->getAuthIdentifier()) {
+            abort(403);
+        }
+
+        $reminder->update(['dismissed_at' => now()]);
+
+        return response()->json(['ok' => true, 'id' => $reminder->id]);
+    }
+
+    public function deleteReminder(Request $request, ChatMessageReminder $reminder): JsonResponse
+    {
+        /** @var Authenticatable $user */
+        $user = $request->user();
+        if ((int) $reminder->user_id !== (int) $user->getAuthIdentifier()) {
+            abort(403);
+        }
+
+        $id = $reminder->id;
+        $reminder->delete();
+
+        return response()->json(['ok' => true, 'id' => $id]);
+    }
+
+    public function toggleThreadSubscription(Request $request, ChatMessage $message): JsonResponse
+    {
+        /** @var Authenticatable $user */
+        $user = $request->user();
+        $userId = (int) $user->getAuthIdentifier();
+        $target = $message->parent_id
+            ? ChatMessage::query()->findOrFail($message->parent_id)
+            : $message;
+
+        $this->assertCanViewMessage($user, $target);
+
+        $validated = $request->validate([
+            'subscribed' => ['sometimes', 'boolean'],
+        ]);
+
+        $subscribed = DB::transaction(function () use ($target, $userId, $validated) {
+            $existing = ChatThreadSubscription::query()
+                ->where('message_id', $target->id)
+                ->where('user_id', $userId)
+                ->lockForUpdate()
+                ->first();
+
+            $nextState = array_key_exists('subscribed', $validated)
+                ? (bool) $validated['subscribed']
+                : ($existing ? ! (bool) $existing->is_subscribed : true);
+
+            if ($existing) {
+                $existing->update(['is_subscribed' => $nextState]);
+                return $nextState;
+            }
+
+            try {
+                ChatThreadSubscription::create([
+                    'message_id' => $target->id,
+                    'user_id' => $userId,
+                    'is_subscribed' => $nextState,
+                ]);
+                return $nextState;
+            } catch (QueryException $e) {
+                ChatThreadSubscription::query()
+                    ->where('message_id', $target->id)
+                    ->where('user_id', $userId)
+                    ->update(['is_subscribed' => $nextState]);
+                return $nextState;
+            }
+        });
+
+        return response()->json([
+            'ok' => true,
+            'message_id' => $target->id,
+            'subscribed' => $subscribed,
+        ]);
+    }
+
     public function toggleReaction(Request $request, ChatMessage $message): JsonResponse
     {
         /** @var Authenticatable $user */
@@ -1435,6 +1686,15 @@ class ChatController extends Controller
                 ->unique('conversation_id')
                 ->keyBy('conversation_id');
 
+        $reminderState = $this->chat->syncUserReminders($userId);
+        $savedIds = ChatSavedMessage::query()
+            ->where('user_id', $userId)
+            ->orderByDesc('id')
+            ->pluck('message_id')
+            ->map(fn ($id) => (int) $id)
+            ->values()
+            ->all();
+
         return [
             'current_user' => $this->access->serializeUser($user, $myPresenceRecord, $this->presence),
             'presences' => $presencesMap,
@@ -1443,6 +1703,9 @@ class ChatController extends Controller
             'departments' => $this->access->departmentsWithMemberCounts($userId)->values(),
             'drafts' => $draftItems->where('status', 'draft')->values()->map(fn (ChatDraft $d) => $this->serializeDraft($d)),
             'scheduled' => $draftItems->where('status', 'scheduled')->sortBy('scheduled_at')->values()->map(fn (ChatDraft $d) => $this->serializeDraft($d)),
+            'saved_message_ids' => $savedIds,
+            'reminders' => $reminderState['upcoming'],
+            'due_reminders' => $reminderState['due'],
             'channels' => $channels->map(fn (ChatChannel $channel) => $this->chat->serializeChannel(
                 $channel,
                 $user,
@@ -1547,6 +1810,7 @@ class ChatController extends Controller
         $messages->loadMissing('reactions');
         $threadSummaries = $this->chat->loadThreadSummaries($messages);
         $viewerId = $request->user() ? (int) $request->user()->getAuthIdentifier() : null;
+        $viewerStates = $this->chat->loadViewerMessageStates($messages, $viewerId);
 
         $payload = [
             'messages' => $messages->map(
@@ -1555,7 +1819,11 @@ class ChatController extends Controller
                     $senders->get($m->sender_id),
                     $presences->get($m->sender_id),
                     $viewerId,
-                    $threadSummaries[$m->id] ?? null
+                    $threadSummaries[$m->id] ?? null,
+                    [
+                        'is_saved' => ! empty($viewerStates['saved_ids'][$m->id]),
+                        'thread_subscribed' => ! empty($viewerStates['subscribed_ids'][$m->parent_id ?: $m->id]),
+                    ]
                 )
             )->values(),
             'has_more_older' => $hasMoreOlder,
@@ -1583,6 +1851,7 @@ class ChatController extends Controller
         $presences = $this->presence->loadByUserIds($senderIds);
         $threadSummaries = $this->chat->loadThreadSummaries($pins);
         $viewerId = auth()->id() ? (int) auth()->id() : null;
+        $viewerStates = $this->chat->loadViewerMessageStates($pins, $viewerId);
 
         return $pins->map(
             fn (ChatMessage $m) => $this->chat->serializeMessage(
@@ -1590,9 +1859,49 @@ class ChatController extends Controller
                 $senders->get($m->sender_id),
                 $presences->get($m->sender_id),
                 $viewerId,
-                $threadSummaries[$m->id] ?? null
+                $threadSummaries[$m->id] ?? null,
+                [
+                    'is_saved' => ! empty($viewerStates['saved_ids'][$m->id]),
+                    'thread_subscribed' => ! empty($viewerStates['subscribed_ids'][$m->parent_id ?: $m->id]),
+                ]
             )
         )->values()->all();
+    }
+
+    protected function canViewMessage(Authenticatable $user, ChatMessage $message): bool
+    {
+        $userId = (int) $user->getAuthIdentifier();
+        if ($message->channel_id) {
+            $channel = ChatChannel::query()->with(['permissions', 'members'])->find($message->channel_id);
+            return $channel !== null && $this->chat->canViewChannel($user, $channel);
+        }
+        if ($message->conversation_id) {
+            $conversation = ChatConversation::query()->with('participants')->find($message->conversation_id);
+            return $conversation !== null && $conversation->includesUser($userId);
+        }
+        return false;
+    }
+
+    protected function assertCanViewMessage(Authenticatable $user, ChatMessage $message): void
+    {
+        if (! $this->canViewMessage($user, $message)) {
+            abort(403, 'You do not have access to this message.');
+        }
+    }
+
+    protected function resolveDeepLinkPayload(Authenticatable $user, int $messageId): ?array
+    {
+        $message = ChatMessage::query()->find($messageId);
+        if (! $message || ! $this->canViewMessage($user, $message)) {
+            return null;
+        }
+
+        return [
+            'message_id' => (int) $message->id,
+            'parent_id' => $message->parent_id ? (int) $message->parent_id : null,
+            'channel_id' => $message->channel_id ? (int) $message->channel_id : null,
+            'conversation_id' => $message->conversation_id ? (int) $message->conversation_id : null,
+        ];
     }
 
     protected function dispatchBroadcast(ChatMessage $message, array $payload): void

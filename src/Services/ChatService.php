@@ -12,6 +12,9 @@ use Abdu1hanan\Relay\Models\ChatConversationPreference;
 use Abdu1hanan\Relay\Models\ChatDmRead;
 use Abdu1hanan\Relay\Models\ChatDraft;
 use Abdu1hanan\Relay\Models\ChatMessage;
+use Abdu1hanan\Relay\Models\ChatMessageReminder;
+use Abdu1hanan\Relay\Models\ChatSavedMessage;
+use Abdu1hanan\Relay\Models\ChatThreadSubscription;
 use Abdu1hanan\Relay\Models\ChatUserPresence;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\QueryException;
@@ -621,10 +624,18 @@ class ChatService
                 })
                 ->whereIn('chat_messages.channel_id', $channelIds)
                 ->whereNull('chat_messages.parent_id')
-                ->where('chat_messages.sender_id', '!=', $userId)
-                ->where(function ($q) {
-                    $q->whereNull('r.last_read_at')
-                        ->orWhereColumn('chat_messages.created_at', '>', 'r.last_read_at');
+                ->where(function ($q) use ($userId) {
+                    $q->where(function ($sq) use ($userId) {
+                        $sq->whereNull('r.unread_from_message_id')
+                            ->where('chat_messages.sender_id', '!=', $userId)
+                            ->where(function ($tq) {
+                                $tq->whereNull('r.last_read_at')
+                                    ->orWhereColumn('chat_messages.created_at', '>', 'r.last_read_at');
+                            });
+                    })->orWhere(function ($mq) {
+                        $mq->whereNotNull('r.unread_from_message_id')
+                            ->whereColumn('chat_messages.id', '>=', 'r.unread_from_message_id');
+                    });
                 })
                 ->groupBy('chat_messages.channel_id')
                 ->pluck('unread_total', 'channel_id');
@@ -645,10 +656,18 @@ class ChatService
                 })
                 ->whereIn('chat_messages.conversation_id', $convIds)
                 ->whereNull('chat_messages.parent_id')
-                ->where('chat_messages.sender_id', '!=', $userId)
-                ->where(function ($q) {
-                    $q->whereNull('r.last_read_at')
-                        ->orWhereColumn('chat_messages.created_at', '>', 'r.last_read_at');
+                ->where(function ($q) use ($userId) {
+                    $q->where(function ($sq) use ($userId) {
+                        $sq->whereNull('r.unread_from_message_id')
+                            ->where('chat_messages.sender_id', '!=', $userId)
+                            ->where(function ($tq) {
+                                $tq->whereNull('r.last_read_at')
+                                    ->orWhereColumn('chat_messages.created_at', '>', 'r.last_read_at');
+                            });
+                    })->orWhere(function ($mq) {
+                        $mq->whereNotNull('r.unread_from_message_id')
+                            ->whereColumn('chat_messages.id', '>=', 'r.unread_from_message_id');
+                    });
                 })
                 ->groupBy('chat_messages.conversation_id')
                 ->pluck('unread_total', 'conversation_id');
@@ -673,6 +692,7 @@ class ChatService
             ],
             [
                 'last_read_at' => now(),
+                'unread_from_message_id' => null,
             ]
         );
     }
@@ -686,8 +706,70 @@ class ChatService
             ],
             [
                 'last_read_at' => now(),
+                'unread_from_message_id' => null,
             ]
         );
+    }
+
+    /**
+     * Mark a channel or DM unread starting from a specific message onward.
+     *
+     * @return array{unread_count: int, unread_from_message_id: int}
+     */
+    public function markUnreadFromMessage(Authenticatable $user, ChatMessage $message): array
+    {
+        $userId = (int) $user->getAuthIdentifier();
+        $anchorId = $message->parent_id ? (int) $message->parent_id : (int) $message->id;
+        $anchor = $anchorId === (int) $message->id
+            ? $message
+            : (ChatMessage::query()->find($anchorId) ?? $message);
+
+        $cutoff = ($anchor->created_at ?? now())->copy()->subSecond();
+
+        if ($anchor->channel_id) {
+            ChatChannelRead::updateOrCreate(
+                [
+                    'channel_id' => $anchor->channel_id,
+                    'user_id' => $userId,
+                ],
+                [
+                    'last_read_at' => $cutoff,
+                    'unread_from_message_id' => $anchor->id,
+                ]
+            );
+            $channel = ChatChannel::query()->find($anchor->channel_id);
+            $counts = $this->unreadCounts($user, $channel ? collect([$channel]) : collect(), collect());
+
+            return [
+                'unread_count' => $counts['channels'][$anchor->channel_id] ?? 1,
+                'unread_from_message_id' => (int) $anchor->id,
+            ];
+        }
+
+        if ($anchor->conversation_id) {
+            ChatDmRead::updateOrCreate(
+                [
+                    'conversation_id' => $anchor->conversation_id,
+                    'user_id' => $userId,
+                ],
+                [
+                    'last_read_at' => $cutoff,
+                    'unread_from_message_id' => $anchor->id,
+                ]
+            );
+            $conv = ChatConversation::query()->find($anchor->conversation_id);
+            $counts = $this->unreadCounts($user, collect(), $conv ? collect([$conv]) : collect());
+
+            return [
+                'unread_count' => $counts['dms'][$anchor->conversation_id] ?? 1,
+                'unread_from_message_id' => (int) $anchor->id,
+            ];
+        }
+
+        return [
+            'unread_count' => 0,
+            'unread_from_message_id' => (int) $anchor->id,
+        ];
     }
 
     /**
@@ -1104,6 +1186,99 @@ class ChatService
     }
 
     /**
+     * Batch-load viewer-specific saved bookmark and thread subscription states.
+     *
+     * @return array{saved_ids: array<int, bool>, subscribed_ids: array<int, bool>}
+     */
+    public function loadViewerMessageStates(Collection $messages, ?int $viewerId): array
+    {
+        if (! $viewerId || $messages->isEmpty()) {
+            return ['saved_ids' => [], 'subscribed_ids' => []];
+        }
+
+        $ids = $messages->pluck('id')->unique()->values()->all();
+
+        $savedIds = ChatSavedMessage::query()
+            ->where('user_id', $viewerId)
+            ->whereIn('message_id', $ids)
+            ->pluck('message_id')
+            ->mapWithKeys(fn ($id) => [(int) $id => true])
+            ->all();
+
+        $subscribedIds = ChatThreadSubscription::query()
+            ->where('user_id', $viewerId)
+            ->where('is_subscribed', true)
+            ->whereIn('message_id', $ids)
+            ->pluck('message_id')
+            ->mapWithKeys(fn ($id) => [(int) $id => true])
+            ->all();
+
+        return [
+            'saved_ids' => $savedIds,
+            'subscribed_ids' => $subscribedIds,
+        ];
+    }
+
+    /**
+     * Atomically mark due reminders as notified for a user and return un-dismissed due reminders.
+     *
+     * @return array{due: array<int, array<string, mixed>>, upcoming: array<int, array<string, mixed>>}
+     */
+    public function syncUserReminders(int $userId): array
+    {
+        DB::transaction(function () use ($userId) {
+            $dueRows = ChatMessageReminder::query()
+                ->where('user_id', $userId)
+                ->whereNull('notified_at')
+                ->whereNull('dismissed_at')
+                ->where('remind_at', '<=', now())
+                ->lockForUpdate()
+                ->get();
+
+            if ($dueRows->isNotEmpty()) {
+                $now = now();
+                ChatMessageReminder::query()
+                    ->whereIn('id', $dueRows->pluck('id')->all())
+                    ->update(['notified_at' => $now]);
+            }
+        });
+
+        $active = ChatMessageReminder::query()
+            ->with('message')
+            ->where('user_id', $userId)
+            ->whereNull('dismissed_at')
+            ->orderBy('remind_at')
+            ->get()
+            ->filter(fn (ChatMessageReminder $r) => $r->message !== null)
+            ->values();
+
+        $senderIds = $active->map(fn (ChatMessageReminder $r) => (int) $r->message->sender_id)->unique()->values()->all();
+        $senders = $this->loadUsersByIds($senderIds);
+
+        $serialize = function (ChatMessageReminder $r) use ($senders): array {
+            $msg = $r->message;
+            $sender = $senders->get($msg->sender_id);
+            return [
+                'id' => $r->id,
+                'message_id' => $r->message_id,
+                'channel_id' => $msg->channel_id,
+                'conversation_id' => $msg->conversation_id,
+                'parent_id' => $msg->parent_id ? (int) $msg->parent_id : null,
+                'message_body' => (string) ($msg->body ?: ($msg->forward_metadata['body'] ?? '')),
+                'sender_name' => $sender ? $this->access->userName($sender) : 'User',
+                'remind_at' => $r->remind_at?->copy()->utc()->toIso8601String(),
+                'notified_at' => $r->notified_at?->copy()->utc()->toIso8601String(),
+                'is_due' => $r->notified_at !== null,
+            ];
+        };
+
+        return [
+            'due' => $active->filter(fn (ChatMessageReminder $r) => $r->notified_at !== null)->values()->map($serialize)->all(),
+            'upcoming' => $active->filter(fn (ChatMessageReminder $r) => $r->notified_at === null)->values()->map($serialize)->all(),
+        ];
+    }
+
+    /**
      * Serialize a ChatMessage for JSON responses and broadcast payloads.
      */
     public function serializeMessage(
@@ -1111,13 +1286,29 @@ class ChatService
         ?object $sender = null,
         ?ChatUserPresence $senderPresence = null,
         ?int $viewerId = null,
-        ?array $threadSummary = null
+        ?array $threadSummary = null,
+        ?array $viewerState = null
     ): array {
         $senderObj = $sender ?? ($message->relationLoaded('sender') ? $message->sender : null);
         $resolvedViewerId = $viewerId ?? (auth()->id() ? (int) auth()->id() : null);
         $reactions = $message->relationLoaded('reactions')
             ? $message->reactions
             : $message->reactions()->orderBy('id')->get();
+
+        $isSaved = $viewerState !== null && array_key_exists('is_saved', $viewerState)
+            ? (bool) $viewerState['is_saved']
+            : ($resolvedViewerId !== null && ChatSavedMessage::query()
+                ->where('user_id', $resolvedViewerId)
+                ->where('message_id', $message->id)
+                ->exists());
+
+        $threadSubscribed = $viewerState !== null && array_key_exists('thread_subscribed', $viewerState)
+            ? (bool) $viewerState['thread_subscribed']
+            : ($resolvedViewerId !== null && ChatThreadSubscription::query()
+                ->where('user_id', $resolvedViewerId)
+                ->where('message_id', $message->parent_id ?: $message->id)
+                ->where('is_subscribed', true)
+                ->exists());
 
         $dateLabel = null;
         if ($message->created_at) {
@@ -1144,6 +1335,8 @@ class ChatService
             'reply_count' => (int) ($threadSummary['reply_count'] ?? 0),
             'last_reply_at' => $threadSummary['last_reply_at'] ?? null,
             'reply_participants' => $threadSummary['reply_participants'] ?? [],
+            'is_saved' => $isSaved,
+            'thread_subscribed' => $threadSubscribed,
             'is_pinned' => (bool) $message->is_pinned,
             'pinned_at' => $message->pinned_at?->toIso8601String(),
             'edited_at' => $message->edited_at?->toIso8601String(),

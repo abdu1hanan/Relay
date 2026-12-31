@@ -15,12 +15,14 @@ class ChatChannelRead extends Model
         'channel_id',
         'user_id',
         'last_read_at',
+        'unread_from_message_id',
     ];
 
     protected $casts = [
         'channel_id' => 'integer',
         'user_id' => 'integer',
         'last_read_at' => 'datetime',
+        'unread_from_message_id' => 'integer',
     ];
 
     public function channel(): BelongsTo

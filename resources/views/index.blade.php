@@ -5,6 +5,7 @@
     x-data="relayApp()"
     x-init="init()"
     @keydown.escape.window="closeAllMenus()"
+    @keydown.window="handleGlobalKeydown($event)"
     style="background-color: var(--relay-sidebar-bg);"
     class="flex h-screen w-screen flex-col overflow-hidden select-none"
 >
@@ -661,6 +662,25 @@
                                 <span x-text="drafts.length + scheduled.length"></span>
                             </span>
                         </button>
+                        <button
+                            type="button"
+                            @click="openSavedView()"
+                            :style="viewingSaved ? 'background-color: var(--relay-primary);' : ''"
+                            :class="viewingSaved ? 'text-white font-medium shadow-xs' : 'text-zinc-300 hover:bg-white/[0.06] hover:text-white'"
+                            class="mt-0.5 flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-[13.5px] transition-all duration-150 active:scale-[0.99]"
+                        >
+                            <span class="flex items-center gap-2">
+                                <svg class="h-4 w-4 shrink-0 opacity-80" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z"/>
+                                </svg>
+                                <span>Saved items</span>
+                            </span>
+                            <span
+                                x-show="savedMessageIds.length > 0"
+                                class="rounded-full bg-white/10 px-1.5 py-0.2 text-[11px] font-medium tabular-nums text-zinc-300"
+                                x-text="savedMessageIds.length"
+                            ></span>
+                        </button>
                         <hr class="mt-3 border-white/[0.07]" />
                     </div>
 
@@ -1071,8 +1091,82 @@
 
             <!-- Main Chat Canvas -->
             <main class="flex flex-1 flex-col bg-[#1a1d21] min-w-0">
+                <!-- Due Reminders Banner -->
+                <div
+                    x-show="dueReminders.length > 0"
+                    x-cloak
+                    role="region"
+                    aria-label="Due message reminders"
+                    class="shrink-0 border-b border-amber-500/30 bg-amber-950/30 px-4 py-2 space-y-1.5"
+                >
+                    <template x-for="rem in dueReminders" :key="'due-rem-' + rem.id">
+                        <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+                            <div class="flex items-center gap-2 min-w-0 flex-1">
+                                <span class="rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300">Reminder</span>
+                                <span class="font-semibold text-white" x-text="rem.sender_name"></span>
+                                <span class="truncate text-zinc-300" x-text="rem.message_body"></span>
+                            </div>
+                            <div class="flex shrink-0 items-center gap-1.5">
+                                <button
+                                    type="button"
+                                    @click="jumpToReminderMessage(rem)"
+                                    class="rounded-md border border-white/10 bg-white/[0.05] px-2 py-0.5 text-[11px] font-medium text-white transition hover:bg-white/15"
+                                >View</button>
+                                <button
+                                    type="button"
+                                    @click="dismissReminder(rem)"
+                                    class="rounded-md px-2 py-0.5 text-[11px] text-zinc-400 transition hover:bg-white/10 hover:text-white"
+                                >Dismiss</button>
+                            </div>
+                        </div>
+                    </template>
+                </div>
+
+                <!-- Saved Items Full-Pane View (Pure Bookmarking) -->
+                <template x-if="viewingSaved">
+                    <div class="flex flex-1 flex-col overflow-hidden" x-transition.opacity.duration.150ms>
+                        <header class="flex h-12 shrink-0 items-center justify-between border-b border-white/[0.07] px-5">
+                            <h1 class="text-[15px] font-bold text-white">Saved items</h1>
+                            <span class="text-xs text-zinc-400" x-text="savedItems.length + ' bookmarked'"></span>
+                        </header>
+                        <div class="relay-scroll flex-1 overflow-y-auto p-5 space-y-2.5">
+                            <div x-show="loadingSaved" class="py-12 text-center text-xs text-zinc-400">
+                                Loading saved messages...
+                            </div>
+                            <div x-show="!loadingSaved && savedItems.length === 0" class="py-16 text-center text-xs text-zinc-500">
+                                No saved messages yet. Bookmark a message from the &#8942; menu or press Ctrl+Shift+S.
+                            </div>
+                            <template x-for="bm in savedItems" :key="'saved-' + bm.id">
+                                <div class="group rounded-xl border border-white/10 bg-[#15171b] p-4 transition hover:border-white/20">
+                                    <div class="flex items-start justify-between gap-3">
+                                        <button
+                                            type="button"
+                                            @click="jumpToSentMessage(bm)"
+                                            class="min-w-0 flex-1 text-left focus:outline-none"
+                                        >
+                                            <div class="flex flex-wrap items-center gap-2">
+                                                <span class="text-xs font-semibold text-white" x-text="bm.sender?.name || 'User'"></span>
+                                                <span class="text-[11px] text-zinc-400" x-text="draftTargetLabel(bm)"></span>
+                                                <span class="text-[11px] text-zinc-500" x-text="formatLocalDateLabel(bm.created_at) + ' · ' + formatLocalTime(bm.created_at)"></span>
+                                                <span class="ml-auto text-[11px] font-medium text-amber-300/80 opacity-0 transition group-hover:opacity-100">Jump to message →</span>
+                                            </div>
+                                            <p class="mt-1.5 line-clamp-3 whitespace-pre-wrap break-words text-sm text-zinc-200" x-text="bm.body || (bm.forward_metadata?.body || '')"></p>
+                                        </button>
+                                        <button
+                                            type="button"
+                                            @click.stop="toggleSaveMessage(bm)"
+                                            class="shrink-0 rounded-lg border border-white/10 px-2.5 py-1 text-xs text-zinc-400 transition hover:bg-red-500/15 hover:text-red-400"
+                                            aria-label="Remove bookmark"
+                                        >Remove</button>
+                                    </div>
+                                </div>
+                            </template>
+                        </div>
+                    </div>
+                </template>
+
                 <!-- Drafts & Sent Full-Pane View -->
-                <template x-if="viewingDrafts">
+                <template x-if="!viewingSaved && viewingDrafts">
                     <div class="flex flex-1 flex-col overflow-hidden" x-transition.opacity.duration.150ms>
                         <header class="flex h-12 shrink-0 items-center justify-between border-b border-white/[0.07] px-5">
                             <h1 class="text-[15px] font-bold text-white">Drafts &amp; sent</h1>
@@ -1300,7 +1394,7 @@
                 </template>
 
                 <!-- Inline "New message / Start DM or Group chat" View (Slack-style) -->
-                <template x-if="!viewingDrafts && composingNew">
+                <template x-if="!viewingSaved && !viewingDrafts && composingNew">
                     <div class="flex flex-1 flex-col overflow-hidden" x-transition.opacity.duration.150ms>
                         <header class="flex h-12 shrink-0 items-center justify-between border-b border-white/[0.07] px-5">
                             <h1 class="text-[15px] font-bold text-white" x-text="selectedGroupUsers.length > 1 ? 'New group chat' : 'New message'"></h1>
@@ -1500,7 +1594,7 @@
                 </template>
 
                 <!-- Active Channel / DM View -->
-                <template x-if="!viewingDrafts && !composingNew">
+                <template x-if="!viewingSaved && !viewingDrafts && !composingNew">
                     <div class="flex flex-1 overflow-hidden min-w-0">
                     <div class="flex flex-1 flex-col overflow-hidden min-w-0">
                         <!-- Channel / DM Header -->
@@ -1834,12 +1928,23 @@
                                             <div class="h-px flex-1 bg-white/[0.08]"></div>
                                         </div>
 
+                                        <!-- Manual Unread Marker Divider -->
+                                        <div x-show="unreadFromMessageId === msg.id" class="my-2 flex items-center gap-3 px-5" role="status" aria-label="Unread messages start here">
+                                            <div class="h-px flex-1 bg-rose-500/50"></div>
+                                            <span class="rounded-full bg-rose-500/20 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-rose-300">New / Unread</span>
+                                            <div class="h-px flex-1 bg-rose-500/50"></div>
+                                        </div>
+
                                         <!-- Message Row -->
                                         <div
                                             :id="'relay-msg-' + msg.id"
                                             :data-message-id="msg.id"
+                                            tabindex="0"
+                                            @mouseenter="hoveredMessageId = msg.id"
+                                            @mouseleave="if (hoveredMessageId === msg.id) hoveredMessageId = null"
+                                            @focusin="focusedMessageId = msg.id"
                                             :class="[isGroupedWithPrevious(index) ? 'py-0.5' : 'mt-2.5 py-1.5', highlightedMessageId === msg.id ? 'relay-msg-highlight ring-2 ring-amber-400/70 bg-amber-400/15' : '']"
-                                            class="group relative flex items-start gap-3 px-5 transition-colors duration-150 hover:bg-white/[0.03] focus-within:bg-white/[0.02]"
+                                            class="group relative flex items-start gap-3 px-5 transition-colors duration-150 hover:bg-white/[0.03] focus:outline-none focus-within:bg-white/[0.02]"
                                         >
                                             <!-- Hover / Keyboard-Focusable Action Bar (Top-Right) -->
                                             <div
@@ -1926,7 +2031,7 @@
                                                 </button>
 
                                                 <!-- More Actions (⋮) -->
-                                                <div class="relative" @click.away="if (activeMoreMenuId === msg.id) activeMoreMenuId = null">
+                                                <div class="relative" @click.away="if (activeMoreMenuId === msg.id) { activeMoreMenuId = null; activeReminderMenuId = null; }">
                                                     <button
                                                         type="button"
                                                         @click.stop="toggleMoreMenu(msg)"
@@ -1947,8 +2052,98 @@
                                                         x-cloak
                                                         role="menu"
                                                         aria-label="Message options"
-                                                        class="absolute right-0 top-8 z-40 w-44 overflow-hidden rounded-xl border border-white/10 bg-[#1e2025] p-1 shadow-2xl"
+                                                        class="absolute right-0 top-8 z-40 w-64 rounded-xl border border-white/10 bg-[#1e2025] p-1.5 shadow-2xl"
                                                     >
+                                                        <!-- Get notified about new replies -->
+                                                        <button
+                                                            type="button"
+                                                            role="menuitem"
+                                                            @click="toggleThreadSubscription(msg); activeMoreMenuId = null"
+                                                            class="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs text-zinc-200 transition hover:bg-white/10"
+                                                        >
+                                                            <span x-text="msg.thread_subscribed ? 'Turn off reply notifications' : 'Get notified about new replies'"></span>
+                                                            <span
+                                                                :class="msg.thread_subscribed ? 'bg-indigo-500/25 text-indigo-200' : 'bg-white/[0.06] text-zinc-500'"
+                                                                class="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium"
+                                                                x-text="msg.thread_subscribed ? 'On' : 'Off'"
+                                                            ></span>
+                                                        </button>
+
+                                                        <!-- Mark unread (U) -->
+                                                        <button
+                                                            type="button"
+                                                            role="menuitem"
+                                                            @click="markMessageUnread(msg); activeMoreMenuId = null"
+                                                            class="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs text-zinc-200 transition hover:bg-white/10"
+                                                        >
+                                                            <span>Mark unread</span>
+                                                            <kbd class="rounded bg-white/[0.07] px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">U</kbd>
+                                                        </button>
+
+                                                        <!-- Add to saved (Ctrl+Shift+S) -->
+                                                        <button
+                                                            type="button"
+                                                            role="menuitem"
+                                                            @click="toggleSaveMessage(msg); activeMoreMenuId = null"
+                                                            class="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs text-zinc-200 transition hover:bg-white/10"
+                                                        >
+                                                            <span x-text="isMessageSaved(msg) ? 'Remove from saved' : 'Add to saved'"></span>
+                                                            <kbd class="rounded bg-white/[0.07] px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">Ctrl+Shift+S</kbd>
+                                                        </button>
+
+                                                        <!-- Add a reminder (>) -->
+                                                        <div class="relative">
+                                                            <button
+                                                                type="button"
+                                                                role="menuitem"
+                                                                aria-haspopup="menu"
+                                                                :aria-expanded="activeReminderMenuId === msg.id"
+                                                                @click.stop="activeReminderMenuId = (activeReminderMenuId === msg.id ? null : msg.id)"
+                                                                @mouseenter="activeReminderMenuId = msg.id"
+                                                                class="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs text-zinc-200 transition hover:bg-white/10"
+                                                            >
+                                                                <span>Remind me about this</span>
+                                                                <span class="text-zinc-400">&rsaquo;</span>
+                                                            </button>
+
+                                                            <div
+                                                                x-show="activeReminderMenuId === msg.id"
+                                                                x-cloak
+                                                                role="menu"
+                                                                aria-label="Reminder presets"
+                                                                class="mt-1 space-y-0.5 rounded-lg border border-white/10 bg-[#15171b] p-1"
+                                                            >
+                                                                <template x-for="rp in reminderPresets()" :key="'rem-p-' + msg.id + '-' + rp.label">
+                                                                    <button
+                                                                        type="button"
+                                                                        role="menuitem"
+                                                                        @click="createReminder(msg, rp.iso); activeMoreMenuId = null; activeReminderMenuId = null"
+                                                                        class="flex w-full items-center justify-between rounded-md px-2 py-1 text-left text-[11px] text-zinc-200 transition hover:bg-white/10"
+                                                                        x-text="rp.label"
+                                                                    ></button>
+                                                                </template>
+                                                                <button
+                                                                    type="button"
+                                                                    role="menuitem"
+                                                                    @click="openCustomReminderModal(msg); activeMoreMenuId = null; activeReminderMenuId = null"
+                                                                    class="w-full rounded-md border-t border-white/[0.08] px-2 py-1 pt-1.5 text-left text-[11px] font-medium text-indigo-300 transition hover:bg-white/10"
+                                                                >Custom date &amp; time...</button>
+                                                            </div>
+                                                        </div>
+
+                                                        <!-- Copy link (L) -->
+                                                        <button
+                                                            type="button"
+                                                            role="menuitem"
+                                                            @click="copyMessageLink(msg); activeMoreMenuId = null"
+                                                            class="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs text-zinc-200 transition hover:bg-white/10"
+                                                        >
+                                                            <span>Copy link</span>
+                                                            <kbd class="rounded bg-white/[0.07] px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">L</kbd>
+                                                        </button>
+
+                                                        <hr class="my-1 border-white/[0.08]" />
+
                                                         <button
                                                             type="button"
                                                             role="menuitem"
@@ -2029,6 +2224,8 @@
                                                     ></span>
                                                     <span class="text-[11px] tabular-nums text-zinc-500" x-text="formatLocalTime(msg.created_at)"></span>
                                                     <span x-show="msg.is_pinned" class="rounded bg-amber-500/15 px-1.5 py-0.2 text-[10px] font-medium text-amber-300">Pinned</span>
+                                                    <span x-show="isMessageSaved(msg)" class="rounded bg-sky-500/15 px-1.5 py-0.2 text-[10px] font-medium text-sky-300">Saved</span>
+                                                    <span x-show="msg.thread_subscribed" class="rounded bg-indigo-500/15 px-1.5 py-0.2 text-[10px] font-medium text-indigo-300">Following</span>
                                                 </div>
 
                                                 <!-- Normal Rendered Message -->
@@ -2695,17 +2892,30 @@
                                 <h2 class="text-sm font-bold text-white">Thread</h2>
                                 <p class="truncate text-[11px] text-zinc-400" x-text="activeTitle()"></p>
                             </div>
-                            <button
-                                type="button"
-                                @click="closeThread()"
-                                class="rounded-lg p-1.5 text-zinc-400 transition hover:bg-white/10 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-white/50"
-                                aria-label="Close thread"
-                                title="Close thread"
-                            >
-                                <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
-                                </svg>
-                            </button>
+                            <div class="flex items-center gap-1">
+                                <button
+                                    x-show="activeThreadParent"
+                                    type="button"
+                                    @click="toggleThreadSubscription(activeThreadParent)"
+                                    :aria-pressed="activeThreadParent?.thread_subscribed ? 'true' : 'false'"
+                                    :class="activeThreadParent?.thread_subscribed ? 'border-indigo-400/50 bg-indigo-500/20 text-indigo-200' : 'border-white/10 text-zinc-400 hover:bg-white/10 hover:text-white'"
+                                    class="inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium transition"
+                                    :title="activeThreadParent?.thread_subscribed ? 'Turn off reply notifications' : 'Get notified about new replies'"
+                                >
+                                    <span x-text="activeThreadParent?.thread_subscribed ? 'Notifications on' : 'Follow replies'"></span>
+                                </button>
+                                <button
+                                    type="button"
+                                    @click="closeThread()"
+                                    class="rounded-lg p-1.5 text-zinc-400 transition hover:bg-white/10 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-white/50"
+                                    aria-label="Close thread"
+                                    title="Close thread"
+                                >
+                                    <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+                                    </svg>
+                                </button>
+                            </div>
                         </header>
 
                         <div x-ref="threadFeed" class="relay-scroll flex-1 overflow-y-auto p-4 space-y-3">
@@ -2971,6 +3181,46 @@
                     style="background-color: #007a5a;"
                     class="rounded-xl px-3.5 py-1.5 text-xs font-medium text-white hover:opacity-90"
                     x-text="reschedulingItem ? 'Reschedule' : 'Schedule'"
+                ></button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Custom Reminder Modal -->
+    <div
+        x-show="showReminderModal"
+        x-cloak
+        x-transition.opacity.duration.150ms
+        role="dialog"
+        aria-modal="true"
+        aria-label="Set message reminder"
+        class="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-[2px]"
+    >
+        <div @click.away="closeCustomReminderModal()" class="w-full max-w-sm rounded-2xl border border-white/10 bg-[#1e2025] p-5 shadow-2xl">
+            <h3 class="text-sm font-semibold text-white">Remind me about this</h3>
+            <p class="mt-1 text-xs text-zinc-400" x-text="'Choose when to be notified (' + localTimezoneName() + ').'"></p>
+            <div x-show="remindingMessage" class="mt-2.5 rounded-xl border border-white/10 bg-[#15171b] p-2.5 text-xs text-zinc-300">
+                <span class="font-semibold text-white" x-text="remindingMessage?.sender?.name || 'User'"></span>:
+                <span class="line-clamp-2" x-text="remindingMessage?.body || (remindingMessage?.forward_metadata?.body || '')"></span>
+            </div>
+            <input
+                type="datetime-local"
+                x-model="customReminderAt"
+                :min="minScheduleLocalDateTime()"
+                @input="customReminderError = ''"
+                aria-label="Reminder date and time"
+                class="mt-3 w-full rounded-xl border border-white/10 bg-[#15171b] px-3 py-2 text-sm text-white focus:border-white/25 focus:outline-none"
+            />
+            <p x-show="customReminderError" class="mt-2 text-xs text-red-400" x-text="customReminderError"></p>
+            <div class="mt-4 flex justify-end gap-2">
+                <button type="button" @click="closeCustomReminderModal()" class="rounded-xl border border-white/10 px-3.5 py-1.5 text-xs text-zinc-300 hover:bg-white/5">Cancel</button>
+                <button
+                    type="button"
+                    :disabled="savingReminder"
+                    @click="submitCustomReminderModal()"
+                    style="background-color: #007a5a;"
+                    class="rounded-xl px-3.5 py-1.5 text-xs font-medium text-white hover:opacity-90 disabled:opacity-50"
+                    x-text="savingReminder ? 'Saving...' : 'Set reminder'"
                 ></button>
             </div>
         </div>
@@ -4148,10 +4398,26 @@ function relayApp() {
 
         composingNew: false,
         viewingDrafts: false,
+        viewingSaved: false,
         draftsTab: 'drafts',
         drafts: initial.drafts || [],
         scheduled: initial.scheduled || [],
         sentMessages: [],
+        savedItems: [],
+        savedMessageIds: Array.isArray(initial.saved_message_ids) ? initial.saved_message_ids : [],
+        loadingSaved: false,
+        reminders: Array.isArray(initial.reminders) ? initial.reminders : [],
+        dueReminders: Array.isArray(initial.due_reminders) ? initial.due_reminders : [],
+        deliveredReminderIds: new Set(),
+        activeReminderMenuId: null,
+        showReminderModal: false,
+        remindingMessage: null,
+        customReminderAt: '',
+        customReminderError: '',
+        savingReminder: false,
+        hoveredMessageId: null,
+        focusedMessageId: null,
+        unreadFromMessageId: null,
         activeDraftId: null,
         showDraftPopover: false,
         showScheduleMenu: false,
@@ -4230,11 +4496,14 @@ function relayApp() {
 
         init() {
             this.initEcho();
+            this.syncDueReminderToasts();
 
-            if (this.channels.length > 0) {
-                this.selectChannel(this.channels[0]);
-            } else if (this.conversations.length > 0) {
-                this.selectDm(this.conversations[0]);
+            if (!this.resolveInitialDeepLink()) {
+                if (this.channels.length > 0) {
+                    this.selectChannel(this.channels[0]);
+                } else if (this.conversations.length > 0) {
+                    this.selectDm(this.conversations[0]);
+                }
             }
 
             this.subscribeAll();
@@ -4317,6 +4586,10 @@ function relayApp() {
             this.activeReactionPickerId = null;
             this.showFullReactionPicker = false;
             this.activeMoreMenuId = null;
+            this.activeReminderMenuId = null;
+            this.showReminderModal = false;
+            this.remindingMessage = null;
+            this.customReminderError = '';
             this.showForwardModal = false;
             this.forwardingMessage = null;
             this.selectedForwardTarget = null;
@@ -4645,6 +4918,7 @@ function relayApp() {
             if (tab) {
                 this.draftsTab = tab;
             }
+            this.viewingSaved = false;
             this.viewingDrafts = true;
             this.composingNew = false;
             this.showDetailsDrawer = false;
@@ -5333,13 +5607,14 @@ function relayApp() {
         async jumpToThreadMessage(type, targetObj, targetId) {
             if (!type || !targetObj || !targetId) return;
 
-            const switchingThread = this.viewingDrafts || this.composingNew || this.activeType !== type || this.activeId !== targetObj.id;
+            const switchingThread = this.viewingSaved || this.viewingDrafts || this.composingNew || this.activeType !== type || this.activeId !== targetObj.id;
             const threadChanged = this.activeType !== type || this.activeId !== targetObj.id;
 
             if (threadChanged && this.activeItem && (this.draftDirty || this.draft.trim().length > 0 || this.activeDraftId)) {
                 await this.flushActiveDraft();
             }
 
+            this.viewingSaved = false;
             this.viewingDrafts = false;
             this.composingNew = false;
             this.closeMentionPicker();
@@ -6108,7 +6383,423 @@ function relayApp() {
         toggleMoreMenu(msg) {
             if (!msg) return;
             this.closeReactionPicker();
+            this.activeReminderMenuId = null;
             this.activeMoreMenuId = this.activeMoreMenuId === msg.id ? null : msg.id;
+        },
+
+        isMessageSaved(msg) {
+            if (!msg || !msg.id) return false;
+            return Boolean(msg.is_saved) || this.savedMessageIds.includes(Number(msg.id));
+        },
+
+        async openSavedView() {
+            await this.flushActiveDraft();
+            this.viewingSaved = true;
+            this.viewingDrafts = false;
+            this.composingNew = false;
+            this.showDetailsDrawer = false;
+            this.sidebarOpen = false;
+            this.loadingSaved = true;
+            try {
+                const data = await this.fetchJson(`${baseUrl}/saved`);
+                this.savedItems = Array.isArray(data?.saved) ? data.saved : [];
+                this.savedMessageIds = this.savedItems.map((m) => Number(m.id));
+            } catch (_) {
+                // Error toast handled by fetchJson
+            } finally {
+                this.loadingSaved = false;
+            }
+        },
+
+        async toggleSaveMessage(msg) {
+            if (!msg || !msg.id) return;
+            const msgId = Number(msg.id);
+            const wasSaved = this.isMessageSaved(msg);
+            const nextSaved = !wasSaved;
+
+            // Optimistic update
+            const prevIds = [...this.savedMessageIds];
+            const prevSavedItems = [...this.savedItems];
+            if (nextSaved) {
+                if (!this.savedMessageIds.includes(msgId)) {
+                    this.savedMessageIds = [msgId, ...this.savedMessageIds];
+                }
+            } else {
+                this.savedMessageIds = this.savedMessageIds.filter((id) => id !== msgId);
+                this.savedItems = this.savedItems.filter((item) => Number(item.id) !== msgId);
+            }
+            this.applySavedFlagToMessage(msgId, nextSaved);
+
+            try {
+                const data = await this.fetchJson(`${baseUrl}/messages/${msgId}/save`, { method: 'POST' });
+                const serverSaved = typeof data?.saved === 'boolean' ? data.saved : nextSaved;
+                this.applySavedFlagToMessage(msgId, serverSaved);
+                if (serverSaved && !this.savedMessageIds.includes(msgId)) {
+                    this.savedMessageIds = [msgId, ...this.savedMessageIds];
+                } else if (!serverSaved) {
+                    this.savedMessageIds = this.savedMessageIds.filter((id) => id !== msgId);
+                    this.savedItems = this.savedItems.filter((item) => Number(item.id) !== msgId);
+                }
+                this.showToast(serverSaved ? 'Added to saved items' : 'Removed from saved items');
+            } catch (_) {
+                this.savedMessageIds = prevIds;
+                this.savedItems = prevSavedItems;
+                this.applySavedFlagToMessage(msgId, wasSaved);
+            }
+        },
+
+        applySavedFlagToMessage(messageId, saved) {
+            this.messages = this.messages.map((m) => (m.id === messageId ? { ...m, is_saved: saved } : m));
+            this.pinnedItems = this.pinnedItems.map((p) => (p.id === messageId ? { ...p, is_saved: saved } : p));
+            this.sentMessages = this.sentMessages.map((sm) => (sm.id === messageId ? { ...sm, is_saved: saved } : sm));
+            if (this.activeThreadParent?.id === messageId) {
+                this.activeThreadParent = { ...this.activeThreadParent, is_saved: saved };
+            }
+            this.threadReplies = this.threadReplies.map((r) => (r.id === messageId ? { ...r, is_saved: saved } : r));
+        },
+
+        async markMessageUnread(msg) {
+            if (!msg || !msg.id) return;
+            try {
+                const data = await this.fetchJson(`${baseUrl}/messages/${msg.id}/unread`, { method: 'POST' });
+                const count = Math.max(1, Number(data?.unread_count ?? 1));
+                const anchorId = Number(data?.unread_from_message_id ?? msg.id);
+                this.unreadFromMessageId = anchorId;
+
+                if (msg.channel_id) {
+                    this.channels = this.channels.map((c) => (c.id === msg.channel_id ? { ...c, unread_count: count } : c));
+                    if (this.activeType === 'channel' && this.activeId === msg.channel_id && this.activeItem) {
+                        this.activeItem = { ...this.activeItem, unread_count: count };
+                    }
+                } else if (msg.conversation_id) {
+                    this.conversations = this.conversations.map((d) => (d.id === msg.conversation_id ? { ...d, unread_count: count } : d));
+                    if (this.activeType === 'dm' && this.activeId === msg.conversation_id && this.activeItem) {
+                        this.activeItem = { ...this.activeItem, unread_count: count };
+                    }
+                }
+                this.showToast('Marked unread from here');
+            } catch (_) {
+                // Error toast handled by fetchJson
+            }
+        },
+
+        reminderPresets() {
+            const now = new Date();
+            const fmtTime = (d) => d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+            const in20 = new Date(now.getTime() + 20 * 60 * 1000);
+            const in1h = new Date(now.getTime() + 60 * 60 * 1000);
+            const in3h = new Date(now.getTime() + 3 * 60 * 60 * 1000);
+
+            const tomorrow = new Date(now);
+            tomorrow.setDate(now.getDate() + 1);
+            tomorrow.setHours(9, 0, 0, 0);
+
+            const nextWeek = new Date(now);
+            const diff = (8 - nextWeek.getDay()) % 7 || 7;
+            nextWeek.setDate(nextWeek.getDate() + diff);
+            nextWeek.setHours(9, 0, 0, 0);
+
+            return [
+                { label: `In 20 minutes (${fmtTime(in20)})`, iso: in20.toISOString() },
+                { label: `In 1 hour (${fmtTime(in1h)})`, iso: in1h.toISOString() },
+                { label: `In 3 hours (${fmtTime(in3h)})`, iso: in3h.toISOString() },
+                { label: 'Tomorrow at 9:00 AM', iso: tomorrow.toISOString() },
+                { label: 'Next Monday at 9:00 AM', iso: nextWeek.toISOString() },
+            ];
+        },
+
+        openCustomReminderModal(msg) {
+            if (!msg) return;
+            this.remindingMessage = msg;
+            this.customReminderError = '';
+            this.customReminderAt = this.formatIsoForDateTimeLocal(null);
+            this.showReminderModal = true;
+        },
+
+        closeCustomReminderModal() {
+            this.showReminderModal = false;
+            this.remindingMessage = null;
+            this.customReminderError = '';
+        },
+
+        async submitCustomReminderModal() {
+            if (!this.remindingMessage) return;
+            const parsed = this.parseLocalDateTimeToIso(this.customReminderAt);
+            if (parsed.error) {
+                this.customReminderError = parsed.error;
+                return;
+            }
+            const targetMsg = this.remindingMessage;
+            const ok = await this.createReminder(targetMsg, parsed.iso);
+            if (ok) {
+                this.closeCustomReminderModal();
+            }
+        },
+
+        async createReminder(msg, iso) {
+            if (!msg || !msg.id || !iso || this.savingReminder) return false;
+            const parsed = new Date(iso);
+            if (Number.isNaN(parsed.getTime()) || parsed.getTime() <= Date.now()) {
+                this.customReminderError = 'Reminder time must be in the future.';
+                this.showToast('Reminder time must be in the future.', 'error');
+                return false;
+            }
+            const normalizedIso = parsed.toISOString();
+            this.savingReminder = true;
+            try {
+                const data = await this.fetchJson(`${baseUrl}/messages/${msg.id}/reminders`, {
+                    method: 'POST',
+                    body: JSON.stringify({
+                        remind_at: normalizedIso,
+                        ...(this.localIanaTimezone() ? { timezone: this.localIanaTimezone() } : {}),
+                    }),
+                });
+                if (data?.reminder) {
+                    this.reminders = [...this.reminders.filter((r) => r.id !== data.reminder.id), data.reminder];
+                }
+                this.showToast(`Reminder set for ${this.formatScheduledDateTime(normalizedIso)}`);
+                return true;
+            } catch (err) {
+                this.customReminderError = err?.message || 'Failed to set reminder.';
+                return false;
+            } finally {
+                this.savingReminder = false;
+            }
+        },
+
+        syncDueReminderToasts() {
+            for (const rem of (this.dueReminders || [])) {
+                if (rem?.id && !this.deliveredReminderIds.has(rem.id)) {
+                    this.deliveredReminderIds.add(rem.id);
+                    this.showToast(`Reminder: ${rem.sender_name || 'Message'} — ${String(rem.message_body || '').slice(0, 60)}`);
+                }
+            }
+        },
+
+        async dismissReminder(rem) {
+            if (!rem || !rem.id) return;
+            const prev = [...this.dueReminders];
+            this.dueReminders = this.dueReminders.filter((r) => r.id !== rem.id);
+            try {
+                await this.fetchJson(`${baseUrl}/reminders/${rem.id}/dismiss`, { method: 'POST' });
+            } catch (_) {
+                this.dueReminders = prev;
+            }
+        },
+
+        async jumpToReminderMessage(rem) {
+            if (!rem) return;
+            await this.jumpToSentMessage({
+                id: rem.message_id,
+                parent_id: rem.parent_id || null,
+                channel_id: rem.channel_id || null,
+                conversation_id: rem.conversation_id || null,
+            });
+        },
+
+        async toggleThreadSubscription(msg) {
+            if (!msg || !msg.id) return;
+            const targetId = Number(msg.parent_id || msg.id);
+            const prev = Boolean(msg.thread_subscribed);
+            const next = !prev;
+
+            this.applyThreadSubscriptionFlag(targetId, next);
+            try {
+                const data = await this.fetchJson(`${baseUrl}/messages/${targetId}/thread-subscription`, {
+                    method: 'POST',
+                    body: JSON.stringify({ subscribed: next }),
+                });
+                const saved = typeof data?.subscribed === 'boolean' ? data.subscribed : next;
+                this.applyThreadSubscriptionFlag(targetId, saved);
+                this.showToast(saved ? 'Notifications turned on for replies' : 'Reply notifications turned off');
+            } catch (_) {
+                this.applyThreadSubscriptionFlag(targetId, prev);
+            }
+        },
+
+        applyThreadSubscriptionFlag(targetId, subscribed) {
+            this.messages = this.messages.map((m) => (m.id === targetId ? { ...m, thread_subscribed: subscribed } : m));
+            this.pinnedItems = this.pinnedItems.map((p) => (p.id === targetId ? { ...p, thread_subscribed: subscribed } : p));
+            if (this.activeThreadParent?.id === targetId) {
+                this.activeThreadParent = { ...this.activeThreadParent, thread_subscribed: subscribed };
+            }
+        },
+
+        messageDeepLinkUrl(msg) {
+            if (!msg || !msg.id) return '';
+            const origin = typeof window !== 'undefined' && window.location?.origin && window.location.origin !== 'null'
+                ? window.location.origin
+                : '';
+            const pathname = typeof window !== 'undefined' && window.location?.pathname
+                ? window.location.pathname
+                : baseUrl;
+            const base = origin ? `${origin}${pathname}` : pathname;
+            const params = new URLSearchParams();
+            if (msg.channel_id) {
+                params.set('channel', String(msg.channel_id));
+            } else if (msg.conversation_id) {
+                params.set('dm', String(msg.conversation_id));
+            }
+            params.set('message', String(msg.id));
+            return `${base}?${params.toString()}#relay-msg-${msg.id}`;
+        },
+
+        async copyTextToClipboard(text) {
+            if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+                try {
+                    await navigator.clipboard.writeText(text);
+                    return true;
+                } catch (_) {
+                    // Fall through to execCommand fallback
+                }
+            }
+            if (typeof document !== 'undefined' && typeof document.createElement === 'function' && document.body) {
+                try {
+                    const ta = document.createElement('textarea');
+                    ta.value = text;
+                    ta.setAttribute('readonly', '');
+                    ta.style.position = 'fixed';
+                    ta.style.opacity = '0';
+                    document.body.appendChild(ta);
+                    ta.select();
+                    const copied = typeof document.execCommand === 'function' ? document.execCommand('copy') : false;
+                    document.body.removeChild(ta);
+                    return Boolean(copied);
+                } catch (_) {
+                    return false;
+                }
+            }
+            return false;
+        },
+
+        async copyMessageLink(msg) {
+            if (!msg || !msg.id) return;
+            const url = this.messageDeepLinkUrl(msg);
+            const copied = await this.copyTextToClipboard(url);
+            if (copied) {
+                this.showToast('Message link copied');
+            } else {
+                this.showToast('Unable to access clipboard — link: ' + url, 'error');
+            }
+        },
+
+        isTypingInEditableTarget(event) {
+            const checkEl = (el) => {
+                if (!el || typeof el !== 'object') return false;
+                const tag = String(el.tagName || '').toUpperCase();
+                if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+                if (el.isContentEditable) return true;
+                return false;
+            };
+            if (checkEl(event?.target)) return true;
+            if (typeof document !== 'undefined' && checkEl(document.activeElement)) return true;
+            return false;
+        },
+
+        hasOpenOverlayOrModal() {
+            return Boolean(
+                this.showProfileModal ||
+                this.showStatusModal ||
+                this.showInviteModal ||
+                this.showChannelModal ||
+                this.showCustomScheduleModal ||
+                this.showBrowseChannelsModal ||
+                this.showLeaveChannelModal ||
+                this.showChannelMembersModal ||
+                this.showGroupMembersModal ||
+                this.showForwardModal ||
+                this.showReminderModal ||
+                this.showDetailsDrawer ||
+                this.searchFocused ||
+                this.showMentionPicker ||
+                this.showEmojiPicker
+            );
+        },
+
+        getShortcutTargetMessage() {
+            const targetId = this.activeMoreMenuId || this.activeReactionPickerId || (() => {
+                if (typeof document !== 'undefined' && document.activeElement && typeof document.activeElement.closest === 'function') {
+                    const row = document.activeElement.closest('[data-message-id]');
+                    if (row) return Number(row.getAttribute('data-message-id'));
+                }
+                return this.focusedMessageId || this.hoveredMessageId || null;
+            })();
+
+            if (!targetId) return null;
+            return this.messages.find((m) => m.id === targetId)
+                || this.threadReplies.find((r) => r.id === targetId)
+                || null;
+        },
+
+        handleGlobalKeydown(event) {
+            if (!event || !event.key) return;
+            if (this.isTypingInEditableTarget(event)) return;
+            if (this.hasOpenOverlayOrModal()) return;
+            if (this.editingMessageId !== null || this.editingScheduledId !== null) return;
+
+            const keyLower = String(event.key).toLowerCase();
+            const isSaveCombo = (event.ctrlKey || event.metaKey) && event.shiftKey && keyLower === 's';
+            const isPlainU = !event.ctrlKey && !event.metaKey && !event.altKey && keyLower === 'u';
+            const isPlainL = !event.ctrlKey && !event.metaKey && !event.altKey && keyLower === 'l';
+
+            if (!isSaveCombo && !isPlainU && !isPlainL) return;
+
+            const target = this.getShortcutTargetMessage();
+            if (!target) return;
+
+            if (typeof event.preventDefault === 'function') {
+                event.preventDefault();
+            }
+            this.activeMoreMenuId = null;
+            this.activeReminderMenuId = null;
+
+            if (isSaveCombo) {
+                this.toggleSaveMessage(target);
+            } else if (isPlainU) {
+                this.markMessageUnread(target);
+            } else if (isPlainL) {
+                this.copyMessageLink(target);
+            }
+        },
+
+        resolveInitialDeepLink() {
+            if (initial?.deep_link_error) {
+                this.showToast(initial.deep_link_error, 'error');
+                return false;
+            }
+
+            let target = initial?.deep_link || null;
+            if (!target && typeof window !== 'undefined' && window.location) {
+                const params = new URLSearchParams(window.location.search || '');
+                const msgParam = Number(params.get('message') || 0);
+                const hashMatch = String(window.location.hash || '').match(/^#relay-msg-(\d+)$/);
+                const messageId = msgParam > 0 ? msgParam : (hashMatch ? Number(hashMatch[1]) : 0);
+                if (messageId > 0) {
+                    const channelId = Number(params.get('channel') || 0) || null;
+                    const dmId = Number(params.get('dm') || 0) || null;
+                    target = { message_id: messageId, parent_id: null, channel_id: channelId, conversation_id: dmId };
+                }
+            }
+
+            if (!target || !target.message_id) return false;
+
+            const type = target.channel_id ? 'channel' : (target.conversation_id ? 'dm' : null);
+            const targetObj = type === 'channel'
+                ? (this.channels.find((c) => c.id === target.channel_id) || this.browsableChannels.find((c) => c.id === target.channel_id))
+                : (type === 'dm' ? this.conversations.find((d) => d.id === target.conversation_id) : null);
+
+            if (!type || !targetObj) {
+                this.showToast('Linked message could not be found or is inaccessible.', 'error');
+                return false;
+            }
+
+            this.jumpToSentMessage({
+                id: target.message_id,
+                parent_id: target.parent_id || null,
+                channel_id: target.channel_id || null,
+                conversation_id: target.conversation_id || null,
+            });
+            return true;
         },
 
         isReactionPending(messageId, emoji) {
@@ -6418,6 +7109,14 @@ function relayApp() {
                     if (shouldScroll) {
                         this.scrollThreadToBottom();
                     }
+                }
+            }
+
+            if (event.reply?.sender_id !== this.currentUser?.id) {
+                const parent = this.messages.find((m) => m.id === parentId) || this.activeThreadParent;
+                if (parent?.thread_subscribed) {
+                    const senderName = event.reply?.sender?.name || 'Someone';
+                    this.showToast(`New thread reply from ${senderName}`);
                 }
             }
         },
@@ -6845,6 +7544,16 @@ function relayApp() {
             if (Array.isArray(data.scheduled) && (scheduledEpochBefore === null || scheduledEpochBefore === this.scheduledSyncEpoch)) {
                 scheduledDispatched = this.reconcileServerScheduled(data.scheduled);
             }
+            if (Array.isArray(data.saved_message_ids)) {
+                this.savedMessageIds = data.saved_message_ids.map((id) => Number(id));
+            }
+            if (Array.isArray(data.reminders)) {
+                this.reminders = data.reminders;
+            }
+            if (Array.isArray(data.due_reminders)) {
+                this.dueReminders = data.due_reminders;
+                this.syncDueReminderToasts();
+            }
             this.subscribeAll();
             return scheduledDispatched;
         },
@@ -6853,8 +7562,8 @@ function relayApp() {
             if (!this.activeItem || this.hasMoreNewer) return;
             const expectedKey = this.activeThreadKey();
             const url = this.activeType === 'channel'
-                ? `${baseUrl}/channels/${this.activeId}/messages`
-                : `${baseUrl}/dms/${this.activeId}/messages`;
+                ? `${baseUrl}/channels/${this.activeId}/messages?peek=1`
+                : `${baseUrl}/dms/${this.activeId}/messages?peek=1`;
             const data = await this.fetchJson(url, {}, true);
             if (expectedKey !== this.activeThreadKey()) return;
             const incoming = data.messages || [];
@@ -7026,6 +7735,7 @@ function relayApp() {
             this.closeReactionPicker();
             this.activeMoreMenuId = null;
             this.replyingToMessage = null;
+            this.unreadFromMessageId = null;
             this.closeThread();
             if (this.highlightTimer) {
                 clearTimeout(this.highlightTimer);
@@ -7038,6 +7748,7 @@ function relayApp() {
             if (switchingThread && this.activeItem && (this.draftDirty || this.draft.trim().length > 0 || this.activeDraftId)) {
                 await this.flushActiveDraft();
             }
+            this.viewingSaved = false;
             this.viewingDrafts = false;
             this.composingNew = false;
             this.closeMentionPicker();
@@ -7046,6 +7757,7 @@ function relayApp() {
             this.activeId = channel.id;
             this.activeItem = channel;
             this.sidebarOpen = false;
+            this.unreadFromMessageId = null;
             channel.unread_count = 0;
             this.resetThreadViewState();
             if (switchingThread) {
@@ -7065,6 +7777,7 @@ function relayApp() {
             if (switchingThread && this.activeItem && (this.draftDirty || this.draft.trim().length > 0 || this.activeDraftId)) {
                 await this.flushActiveDraft();
             }
+            this.viewingSaved = false;
             this.viewingDrafts = false;
             this.composingNew = false;
             this.closeMentionPicker();
@@ -7073,6 +7786,7 @@ function relayApp() {
             this.activeId = dm.id;
             this.activeItem = dm;
             this.sidebarOpen = false;
+            this.unreadFromMessageId = null;
             dm.unread_count = 0;
             this.resetThreadViewState();
             if (switchingThread) {
@@ -7233,6 +7947,7 @@ function relayApp() {
                 this.draft = '';
                 this.composerMentions = [];
                 this.replyingToMessage = null;
+                this.unreadFromMessageId = null;
                 this.draftSaveStatus = '';
                 this.closeMentionPicker();
                 if (this.$refs.composerInput) {
@@ -7271,6 +7986,7 @@ function relayApp() {
 
         async openNewMessageView() {
             await this.flushActiveDraft();
+            this.viewingSaved = false;
             this.viewingDrafts = false;
             this.composingNew = true;
             this.sidebarOpen = false;
