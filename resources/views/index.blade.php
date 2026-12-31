@@ -406,6 +406,19 @@
                                 </svg>
                                 <span>Create a channel</span>
                             </button>
+                            <hr class="my-1 border-white/[0.08]" />
+                            <button
+                                type="button"
+                                role="menuitem"
+                                @click="showWorkspaceMenu = false; openSettingsPage('general')"
+                                class="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs text-zinc-200 transition hover:bg-white/10 hover:text-white"
+                            >
+                                <svg class="h-4 w-4 text-zinc-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/>
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
+                                </svg>
+                                <span>Preferences &amp; settings</span>
+                            </button>
                         </div>
                     </div>
                 </div>
@@ -446,6 +459,21 @@
             </div>
 
             <div class="flex flex-col items-center gap-3">
+                <!-- Rail Settings Trigger -->
+                <button
+                    type="button"
+                    @click="openSettingsPage('general')"
+                    aria-label="Open settings"
+                    title="Settings &amp; themes"
+                    :class="showSettingsModal ? 'bg-white/20 text-white' : 'text-white/60 hover:bg-white/10 hover:text-white'"
+                    class="flex h-9 w-9 items-center justify-center rounded-xl transition-all duration-150 active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                >
+                    <svg class="h-4.5 w-4.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/>
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
+                    </svg>
+                </button>
+
                 <!-- Bottom-Left "+" Quick-Create Menu -->
                 <div class="relative" @click.away="showQuickCreateMenu = false">
                     <button
@@ -726,6 +754,17 @@
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/>
                                 </svg>
                                 <span>View &amp; edit profile</span>
+                            </button>
+                            <button
+                                type="button"
+                                role="menuitem"
+                                @click="showProfileMenu = false; openSettingsPage('theme')"
+                                class="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs text-zinc-200 transition hover:bg-white/10 hover:text-white"
+                            >
+                                <svg class="h-3.5 w-3.5 text-zinc-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M7 21a4 4 0 01-4-4V5a2 2 0 012-2h4a2 2 0 012 2v12a4 4 0 01-4 4zm0 0h12a2 2 0 002-2v-4a2 2 0 00-2-2h-2.343M11 7.343l1.657-1.657a2 2 0 012.828 0l2.829 2.829a2 2 0 010 2.828l-8.486 8.485M7 17h.01"/>
+                                </svg>
+                                <span>Preferences &amp; themes</span>
                             </button>
                             <button
                                 type="button"
@@ -3606,6 +3645,359 @@
         </div>
     </div>
 
+    <!-- Centralized Slack-Style Settings & Preferences Page Modal -->
+    <div
+        x-show="showSettingsModal"
+        x-cloak
+        x-transition.opacity.duration.150ms
+        role="dialog"
+        aria-modal="true"
+        aria-label="Settings and preferences"
+        class="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-[2px]"
+    >
+        <div @click.away="closeSettingsPage()" class="flex h-[min(86vh,650px)] w-full max-w-3xl overflow-hidden rounded-2xl border border-white/10 bg-[#1e2025] shadow-2xl">
+            <!-- Settings Left Side Tabs -->
+            <aside class="flex w-48 shrink-0 flex-col border-r border-white/[0.08] bg-[#15171b] p-3 sm:w-52" aria-label="Settings sections">
+                <div class="mb-3 px-2.5 pt-1">
+                    <h2 class="text-sm font-bold text-white">Settings</h2>
+                    <p class="text-[11px] text-zinc-500" x-text="workspace.name || 'Workspace'"></p>
+                </div>
+                <nav class="space-y-1 flex-1" role="tablist" aria-orientation="vertical">
+                    <template x-for="tab in [
+                        { key: 'general', label: 'General' },
+                        { key: 'theme', label: 'Themes & Colors' },
+                        { key: 'profile', label: 'Profile' },
+                        { key: 'notifications', label: 'Notifications & Status' },
+                        { key: 'workspace', label: 'Workspace' }
+                    ]" :key="'set-tab-' + tab.key">
+                        <button
+                            type="button"
+                            role="tab"
+                            :aria-selected="settingsTab === tab.key"
+                            @click="openSettingsPage(tab.key)"
+                            :class="settingsTab === tab.key ? 'bg-white/12 text-white font-semibold' : 'text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-200'"
+                            class="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs transition"
+                            x-text="tab.label"
+                        ></button>
+                    </template>
+                </nav>
+                <div class="border-t border-white/[0.08] pt-2">
+                    <button
+                        type="button"
+                        @click="closeSettingsPage()"
+                        class="w-full rounded-lg px-2.5 py-1.5 text-left text-[11px] text-zinc-400 transition hover:bg-white/5 hover:text-white"
+                    >Close (Esc)</button>
+                </div>
+            </aside>
+
+            <!-- Settings Right Content Panel -->
+            <div class="flex flex-1 flex-col overflow-hidden">
+                <div class="flex items-center justify-between border-b border-white/[0.08] px-6 py-3.5">
+                    <h3
+                        class="text-sm font-semibold text-white"
+                        x-text="settingsTab === 'general' ? 'General Preferences' : (settingsTab === 'theme' ? 'Themes & Colors' : (settingsTab === 'profile' ? 'Profile' : (settingsTab === 'notifications' ? 'Notifications & Status' : 'Workspace & Account')))"
+                    ></h3>
+                    <button type="button" @click="closeSettingsPage()" class="rounded-lg p-1 text-zinc-400 transition hover:bg-white/10 hover:text-white" aria-label="Close settings">&times;</button>
+                </div>
+
+                <div class="relay-scroll flex-1 overflow-y-auto p-6 space-y-5">
+                    <p x-show="settingsError" class="rounded-xl border border-red-500/30 bg-red-950/30 px-3 py-2 text-xs text-red-300" x-text="settingsError"></p>
+
+                    <!-- TAB 1: GENERAL -->
+                    <section x-show="settingsTab === 'general'" class="space-y-4">
+                        <div class="rounded-xl border border-white/10 bg-[#15171b] p-4 space-y-3">
+                            <h4 class="text-xs font-semibold uppercase tracking-wide text-zinc-400">Display &amp; Formatting</h4>
+                            <div class="flex items-center justify-between gap-4">
+                                <div>
+                                    <p class="text-xs font-medium text-white">Time format</p>
+                                    <p class="text-[11px] text-zinc-400">Choose how message timestamps are shown</p>
+                                </div>
+                                <select x-model="generalSettings.time_format" class="rounded-lg border border-white/10 bg-[#1e2025] px-2.5 py-1.5 text-xs text-white">
+                                    <option value="12h">12-hour (e.g. 2:30 PM)</option>
+                                    <option value="24h">24-hour (e.g. 14:30)</option>
+                                </select>
+                            </div>
+                            <label class="flex items-center justify-between gap-4 cursor-pointer">
+                                <div>
+                                    <p class="text-xs font-medium text-white">Compact message density</p>
+                                    <p class="text-[11px] text-zinc-400">Tighter vertical spacing between messages</p>
+                                </div>
+                                <input type="checkbox" x-model="generalSettings.compact_mode" class="h-4 w-4 rounded border-white/20 bg-transparent" />
+                            </label>
+                            <label class="flex items-center justify-between gap-4 cursor-pointer">
+                                <div>
+                                    <p class="text-xs font-medium text-white">Show formatting toolbar</p>
+                                    <p class="text-[11px] text-zinc-400">Display bold, italic, link, and list buttons in the composer</p>
+                                </div>
+                                <input type="checkbox" x-model="generalSettings.show_formatting_bar" @change="showFormattingBar = generalSettings.show_formatting_bar" class="h-4 w-4 rounded border-white/20 bg-transparent" />
+                            </label>
+                        </div>
+
+                        <div class="rounded-xl border border-white/10 bg-[#15171b] p-4 space-y-3">
+                            <h4 class="text-xs font-semibold uppercase tracking-wide text-zinc-400">Messaging Behavior</h4>
+                            <label class="flex items-center justify-between gap-4 cursor-pointer">
+                                <div>
+                                    <p class="text-xs font-medium text-white">Press Enter to send</p>
+                                    <p class="text-[11px] text-zinc-400">When disabled, use Ctrl/Cmd+Enter to send messages</p>
+                                </div>
+                                <input type="checkbox" x-model="generalSettings.enter_to_send" class="h-4 w-4 rounded border-white/20 bg-transparent" />
+                            </label>
+                        </div>
+
+                        <div class="rounded-xl border border-white/10 bg-[#15171b] p-4 space-y-2">
+                            <h4 class="text-xs font-semibold uppercase tracking-wide text-zinc-400">Keyboard Shortcuts</h4>
+                            <div class="grid grid-cols-2 gap-2 text-[11px] text-zinc-300">
+                                <div class="flex items-center justify-between rounded-lg bg-white/[0.03] px-2.5 py-1.5"><span>Global search</span><kbd class="rounded bg-white/10 px-1.5 py-0.5 font-mono text-[10px]">Ctrl+K</kbd></div>
+                                <div class="flex items-center justify-between rounded-lg bg-white/[0.03] px-2.5 py-1.5"><span>Mark unread</span><kbd class="rounded bg-white/10 px-1.5 py-0.5 font-mono text-[10px]">U</kbd></div>
+                                <div class="flex items-center justify-between rounded-lg bg-white/[0.03] px-2.5 py-1.5"><span>Copy link</span><kbd class="rounded bg-white/10 px-1.5 py-0.5 font-mono text-[10px]">L</kbd></div>
+                                <div class="flex items-center justify-between rounded-lg bg-white/[0.03] px-2.5 py-1.5"><span>Save message</span><kbd class="rounded bg-white/10 px-1.5 py-0.5 font-mono text-[10px]">Ctrl+Shift+S</kbd></div>
+                            </div>
+                        </div>
+
+                        <div class="flex justify-end">
+                            <button
+                                type="button"
+                                :disabled="savingSettings"
+                                @click="saveSettings('general')"
+                                style="background-color: var(--relay-primary);"
+                                class="rounded-xl px-4 py-2 text-xs font-medium text-white transition hover:opacity-90 disabled:opacity-50"
+                                x-text="savingSettings ? 'Saving...' : 'Save general settings'"
+                            ></button>
+                        </div>
+                    </section>
+
+                    <!-- TAB 2: THEMES & COLORS -->
+                    <section x-show="settingsTab === 'theme'" class="space-y-4">
+                        <div>
+                            <h4 class="text-xs font-semibold uppercase tracking-wide text-zinc-400">Slack-Style Presets</h4>
+                            <div class="mt-2.5 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+                                <template x-for="preset in themePresets" :key="'tp-' + preset.id">
+                                    <button
+                                        type="button"
+                                        @click="selectThemePreset(preset)"
+                                        :class="themeForm.preset === preset.id ? 'border-white/50 bg-white/10 ring-1 ring-white/30' : 'border-white/10 bg-[#15171b] hover:border-white/25'"
+                                        class="flex items-center gap-2.5 rounded-xl border p-2.5 text-left transition"
+                                    >
+                                        <span class="flex shrink-0 -space-x-1">
+                                            <span :style="{ backgroundColor: preset.sidebar_bg }" class="h-5 w-5 rounded-full border border-white/20"></span>
+                                            <span :style="{ backgroundColor: preset.primary_color }" class="h-5 w-5 rounded-full border border-white/20"></span>
+                                            <span :style="{ backgroundColor: preset.accent_color }" class="h-5 w-5 rounded-full border border-white/20"></span>
+                                        </span>
+                                        <span class="truncate text-xs font-medium text-white" x-text="preset.name"></span>
+                                    </button>
+                                </template>
+                            </div>
+                        </div>
+
+                        <!-- Custom Color Pickers -->
+                        <div class="rounded-xl border border-white/10 bg-[#15171b] p-4 space-y-3">
+                            <div class="flex items-center justify-between">
+                                <h4 class="text-xs font-semibold uppercase tracking-wide text-zinc-400">Custom Theme Colors</h4>
+                                <button type="button" @click="resetThemeToDefault()" class="text-[11px] font-medium text-indigo-300 hover:text-indigo-200">Reset to default</button>
+                            </div>
+                            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                                <template x-for="field in [
+                                    { key: 'sidebar_bg', label: 'Workspace & rail background' },
+                                    { key: 'sidebar_text', label: 'Sidebar text' },
+                                    { key: 'primary_color', label: 'Active channel & primary buttons' },
+                                    { key: 'accent_color', label: 'Badges & highlights' }
+                                ]" :key="'tf-' + field.key">
+                                    <div class="flex items-center justify-between gap-2 rounded-lg border border-white/[0.08] bg-[#1e2025] px-3 py-2">
+                                        <span class="text-xs text-zinc-300" x-text="field.label"></span>
+                                        <div class="flex items-center gap-2">
+                                            <input
+                                                type="color"
+                                                x-model="themeForm[field.key]"
+                                                @input="themeForm.preset = 'custom'; applyThemeVariables(themeForm)"
+                                                :aria-label="field.label"
+                                                class="h-6 w-7 cursor-pointer rounded border border-white/10 bg-transparent p-0"
+                                            />
+                                            <span class="font-mono text-[11px] uppercase text-zinc-400" x-text="themeForm[field.key]"></span>
+                                        </div>
+                                    </div>
+                                </template>
+                            </div>
+                        </div>
+
+                        <!-- Live Mini Preview -->
+                        <div class="overflow-hidden rounded-xl border border-white/10">
+                            <div :style="{ backgroundColor: themeForm.sidebar_bg, color: themeForm.sidebar_text }" class="flex items-center justify-between px-4 py-2.5">
+                                <div class="flex items-center gap-2">
+                                    <span :style="{ backgroundColor: themeForm.primary_color }" class="rounded-md px-2 py-0.5 text-xs font-semibold text-white"># general</span>
+                                    <span class="text-xs opacity-80">Live theme preview</span>
+                                </div>
+                                <span :style="{ backgroundColor: themeForm.accent_color }" class="rounded-full px-2 py-0.5 text-[10px] font-semibold text-white">3 unread</span>
+                            </div>
+                        </div>
+
+                        <div class="flex justify-end gap-2">
+                            <button
+                                type="button"
+                                :disabled="savingSettings"
+                                @click="saveSettings('theme')"
+                                style="background-color: var(--relay-primary);"
+                                class="rounded-xl px-4 py-2 text-xs font-medium text-white transition hover:opacity-90 disabled:opacity-50"
+                                x-text="savingSettings ? 'Saving...' : 'Save theme'"
+                            ></button>
+                        </div>
+                    </section>
+
+                    <!-- TAB 3: PROFILE -->
+                    <section x-show="settingsTab === 'profile'">
+                        <form @submit.prevent="saveProfile()" class="space-y-4">
+                            <div class="flex items-center gap-4 rounded-xl border border-white/10 bg-[#15171b] p-4">
+                                <div class="relative shrink-0">
+                                    <template x-if="profileForm.avatarPreview || (currentUser.avatar && !profileForm.removeAvatar)">
+                                        <img :src="profileForm.avatarPreview || currentUser.avatar" :alt="currentUser.name" class="h-16 w-16 rounded-2xl object-cover ring-1 ring-white/15" />
+                                    </template>
+                                    <template x-if="!profileForm.avatarPreview && (!currentUser.avatar || profileForm.removeAvatar)">
+                                        <div
+                                            :style="`background-color: ${avatarColor(currentUser.id)}`"
+                                            class="flex h-16 w-16 items-center justify-center rounded-2xl text-lg font-bold text-white ring-1 ring-white/15"
+                                            x-text="currentUser.initials"
+                                        ></div>
+                                    </template>
+                                    <span
+                                        :class="presenceDotClass(currentUser.id, 'border-[#15171b]')"
+                                        class="absolute -bottom-0.5 -right-0.5 h-3.5 w-3.5 rounded-full border-2"
+                                    ></span>
+                                </div>
+                                <div class="min-w-0 flex-1 space-y-1.5">
+                                    <p class="truncate text-sm font-semibold text-white" x-text="currentUser.name"></p>
+                                    <p class="truncate text-xs text-zinc-400" x-text="currentUser.email || ''"></p>
+                                    <div class="flex flex-wrap items-center gap-2 pt-0.5">
+                                        <label class="cursor-pointer rounded-lg border border-white/10 bg-white/[0.05] px-2.5 py-1 text-[11px] font-medium text-zinc-200 transition hover:bg-white/10">
+                                            Upload photo
+                                            <input type="file" accept="image/*" class="hidden" @change="handleAvatarSelected($event)" />
+                                        </label>
+                                        <button
+                                            x-show="currentUser.avatar || profileForm.avatarPreview"
+                                            type="button"
+                                            @click="removeAvatarPreview()"
+                                            class="rounded-lg px-2 py-1 text-[11px] text-zinc-400 transition hover:bg-red-500/10 hover:text-red-400"
+                                        >
+                                            Remove
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div>
+                                <label class="block text-xs font-medium text-zinc-400">Display name</label>
+                                <input
+                                    type="text"
+                                    required
+                                    maxlength="80"
+                                    x-model="profileForm.displayName"
+                                    class="mt-1.5 w-full rounded-xl border border-white/10 bg-[#15171b] px-3.5 py-2 text-sm text-white placeholder-zinc-500 focus:border-white/25 focus:outline-none"
+                                />
+                            </div>
+
+                            <div class="rounded-xl border border-white/[0.08] bg-[#15171b] p-3 text-xs text-zinc-300 space-y-1">
+                                <div class="flex items-center justify-between">
+                                    <span class="text-zinc-500">Presence</span>
+                                    <span class="capitalize font-medium text-white" x-text="presenceLabel(currentUser.id)"></span>
+                                </div>
+                                <div class="flex items-center justify-between">
+                                    <span class="text-zinc-500">Role</span>
+                                    <span class="font-medium text-white" x-text="currentUser.is_admin ? 'Workspace Admin' : 'Member'"></span>
+                                </div>
+                            </div>
+
+                            <div class="flex justify-end">
+                                <button
+                                    type="submit"
+                                    :disabled="savingProfile"
+                                    style="background-color: var(--relay-primary);"
+                                    class="rounded-xl px-4 py-2 text-xs font-medium text-white transition hover:opacity-90 disabled:opacity-50"
+                                    x-text="savingProfile ? 'Saving...' : 'Save profile'"
+                                ></button>
+                            </div>
+                        </form>
+                    </section>
+
+                    <!-- TAB 4: NOTIFICATIONS & STATUS -->
+                    <section x-show="settingsTab === 'notifications'" class="space-y-4">
+                        <div class="rounded-xl border border-white/10 bg-[#15171b] p-4 space-y-3">
+                            <h4 class="text-xs font-semibold uppercase tracking-wide text-zinc-400">Availability</h4>
+                            <div class="flex flex-wrap gap-2">
+                                <button type="button" @click="setAvailability('active')" :class="userPresence(currentUser.id) === 'active' ? 'border-emerald-400/50 bg-emerald-500/20 text-emerald-200' : 'border-white/10 text-zinc-300 hover:bg-white/5'" class="rounded-lg border px-3 py-1.5 text-xs font-medium transition">Active</button>
+                                <button type="button" @click="setAvailability('away')" :class="userPresence(currentUser.id) === 'away' ? 'border-amber-400/50 bg-amber-500/20 text-amber-200' : 'border-white/10 text-zinc-300 hover:bg-white/5'" class="rounded-lg border px-3 py-1.5 text-xs font-medium transition">Away</button>
+                            </div>
+                        </div>
+
+                        <div class="rounded-xl border border-white/10 bg-[#15171b] p-4 space-y-3">
+                            <h4 class="text-xs font-semibold uppercase tracking-wide text-zinc-400">Custom Status</h4>
+                            <div class="flex items-center gap-2">
+                                <input type="text" maxlength="16" x-model="statusForm.emoji" placeholder="😊" class="w-12 rounded-lg border border-white/10 bg-[#1e2025] px-2 py-1.5 text-center text-sm text-white" />
+                                <input type="text" maxlength="100" x-model="statusForm.text" placeholder="What's your status?" class="flex-1 rounded-lg border border-white/10 bg-[#1e2025] px-3 py-1.5 text-xs text-white" />
+                                <select x-model="statusForm.expiresIn" class="rounded-lg border border-white/10 bg-[#1e2025] px-2 py-1.5 text-xs text-white">
+                                    <option value="never">Don't clear</option>
+                                    <option value="30m">30 min</option>
+                                    <option value="1h">1 hour</option>
+                                    <option value="4h">4 hours</option>
+                                    <option value="today">Today</option>
+                                </select>
+                            </div>
+                            <div class="flex flex-wrap gap-1.5">
+                                <template x-for="preset in statusPresets" :key="'st-set-' + preset.text">
+                                    <button type="button" @click="statusForm.emoji = preset.emoji; statusForm.text = preset.text" class="rounded-lg border border-white/10 bg-white/[0.04] px-2 py-1 text-[11px] text-zinc-300 hover:bg-white/10" x-text="preset.emoji + ' ' + preset.text"></button>
+                                </template>
+                            </div>
+                            <div class="flex justify-end gap-2">
+                                <button type="button" @click="clearCustomStatus()" class="rounded-lg border border-white/10 px-3 py-1.5 text-xs text-zinc-300 hover:bg-white/5">Clear status</button>
+                                <button type="button" @click="saveCustomStatus()" style="background-color: var(--relay-primary);" class="rounded-lg px-3 py-1.5 text-xs font-medium text-white hover:opacity-90">Save status</button>
+                            </div>
+                        </div>
+
+                        <div class="rounded-xl border border-white/10 bg-[#15171b] p-4 space-y-2.5">
+                            <div class="flex items-center justify-between">
+                                <h4 class="text-xs font-semibold uppercase tracking-wide text-zinc-400">Pause Notifications (Do Not Disturb)</h4>
+                                <span x-show="isNotificationsPaused(currentUser.id)" class="rounded-full bg-amber-500/20 px-2 py-0.5 text-[10px] font-medium text-amber-200">Paused</span>
+                            </div>
+                            <div class="flex flex-wrap gap-2">
+                                <button type="button" @click="pauseNotifications('30m')" class="rounded-lg border border-white/10 px-2.5 py-1 text-xs text-zinc-200 hover:bg-white/10">30 minutes</button>
+                                <button type="button" @click="pauseNotifications('1h')" class="rounded-lg border border-white/10 px-2.5 py-1 text-xs text-zinc-200 hover:bg-white/10">1 hour</button>
+                                <button type="button" @click="pauseNotifications('2h')" class="rounded-lg border border-white/10 px-2.5 py-1 text-xs text-zinc-200 hover:bg-white/10">2 hours</button>
+                                <button type="button" @click="pauseNotifications('tomorrow')" class="rounded-lg border border-white/10 px-2.5 py-1 text-xs text-zinc-200 hover:bg-white/10">Until tomorrow</button>
+                                <button x-show="isNotificationsPaused(currentUser.id)" type="button" @click="pauseNotifications('resume')" class="rounded-lg border border-emerald-500/30 bg-emerald-500/15 px-2.5 py-1 text-xs font-medium text-emerald-200 hover:bg-emerald-500/25">Resume</button>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- TAB 5: WORKSPACE -->
+                    <section x-show="settingsTab === 'workspace'" class="space-y-4">
+                        <div class="rounded-xl border border-white/10 bg-[#15171b] p-4 space-y-2">
+                            <h4 class="text-xs font-semibold uppercase tracking-wide text-zinc-400">Workspace Overview</h4>
+                            <div class="flex items-center justify-between text-xs"><span class="text-zinc-400">Workspace name</span><span class="font-medium text-white" x-text="workspace.name || 'Relay'"></span></div>
+                            <div x-show="workspace.domain" class="flex items-center justify-between text-xs"><span class="text-zinc-400">Domain</span><span class="text-zinc-200" x-text="workspace.domain"></span></div>
+                            <div class="flex items-center justify-between text-xs"><span class="text-zinc-400">Members</span><span class="text-zinc-200" x-text="(workspace.member_count || 0) + ' total · ' + (workspace.online_count || 0) + ' online'"></span></div>
+                        </div>
+
+                        <div class="flex flex-wrap gap-2">
+                            <button
+                                x-show="currentUser.can_invite"
+                                type="button"
+                                @click="closeSettingsPage(); openInviteModal()"
+                                class="rounded-xl border border-white/10 bg-[#15171b] px-4 py-2 text-xs font-medium text-zinc-200 transition hover:bg-white/10"
+                            >Manage invitations</button>
+                            <button
+                                type="button"
+                                @click="closeSettingsPage(); openBrowseChannelsModal()"
+                                class="rounded-xl border border-white/10 bg-[#15171b] px-4 py-2 text-xs font-medium text-zinc-200 transition hover:bg-white/10"
+                            >Browse channels</button>
+                            <button
+                                type="button"
+                                @click="signOut()"
+                                class="ml-auto rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-2 text-xs font-medium text-red-300 transition hover:bg-red-500/20"
+                            >Sign out</button>
+                        </div>
+                    </section>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- View & Edit Profile Modal -->
     <div
         x-show="showProfileModal"
@@ -4753,6 +5145,37 @@ function relayApp() {
         showProfileMenu: false,
         showNotificationPauseOptions: false,
 
+        showSettingsModal: false,
+        settingsTab: 'general',
+        savingSettings: false,
+        settingsError: '',
+        defaultTheme: {
+            sidebar_bg: (initial.default_theme?.sidebar_bg || '#111827'),
+            sidebar_text: (initial.default_theme?.sidebar_text || '#f9fafb'),
+            primary_color: (initial.default_theme?.primary_color || '#4f46e5'),
+            accent_color: (initial.default_theme?.accent_color || '#6366f1'),
+        },
+        themePresets: [
+            { id: 'default', name: 'Workspace Default', sidebar_bg: (initial.default_theme?.sidebar_bg || '#111827'), sidebar_text: (initial.default_theme?.sidebar_text || '#f9fafb'), primary_color: (initial.default_theme?.primary_color || '#4f46e5'), accent_color: (initial.default_theme?.accent_color || '#6366f1') },
+            { id: 'aubergine', name: 'Aubergine', sidebar_bg: '#3f0e40', sidebar_text: '#f8f0f9', primary_color: '#611f69', accent_color: '#cd2553' },
+            { id: 'midnight', name: 'Midnight Indigo', sidebar_bg: '#0f172a', sidebar_text: '#f1f5f9', primary_color: '#4f46e5', accent_color: '#38bdf8' },
+            { id: 'oceanic', name: 'Oceanic Slate', sidebar_bg: '#0c2233', sidebar_text: '#eef6fb', primary_color: '#0284c7', accent_color: '#14b8a6' },
+            { id: 'emerald', name: 'Emerald Forest', sidebar_bg: '#062c22', sidebar_text: '#ecfdf5', primary_color: '#059669', accent_color: '#10b981' },
+            { id: 'charcoal', name: 'Warm Charcoal', sidebar_bg: '#1c1917', sidebar_text: '#fafaf9', primary_color: '#d97706', accent_color: '#f59e0b' },
+        ],
+        themeForm: {
+            preset: initial.user_preferences?.theme?.preset || 'default',
+            sidebar_bg: initial.user_preferences?.theme?.sidebar_bg || initial.default_theme?.sidebar_bg || '#111827',
+            sidebar_text: initial.user_preferences?.theme?.sidebar_text || initial.default_theme?.sidebar_text || '#f9fafb',
+            primary_color: initial.user_preferences?.theme?.primary_color || initial.default_theme?.primary_color || '#4f46e5',
+            accent_color: initial.user_preferences?.theme?.accent_color || initial.default_theme?.accent_color || '#6366f1',
+        },
+        generalSettings: {
+            time_format: initial.user_preferences?.general?.time_format === '24h' ? '24h' : '12h',
+            compact_mode: Boolean(initial.user_preferences?.general?.compact_mode),
+            enter_to_send: initial.user_preferences?.general?.enter_to_send !== false,
+            show_formatting_bar: initial.user_preferences?.general?.show_formatting_bar !== false,
+        },
         showProfileModal: false,
         savingProfile: false,
         profileForm: {
@@ -4978,6 +5401,8 @@ function relayApp() {
         lastInteractionAt: Date.now(),
 
         init() {
+            this.applyThemeVariables(this.themeForm);
+            this.showFormattingBar = this.generalSettings.show_formatting_bar !== false;
             this.initEcho();
             this.syncDueReminderToasts();
 
@@ -5098,6 +5523,7 @@ function relayApp() {
             this.forwardError = '';
             this.closeThread();
             this.closeGlobalSearch();
+            this.showSettingsModal = false;
             this.showProfileModal = false;
             this.showStatusModal = false;
             this.showInviteModal = false;
@@ -5254,7 +5680,8 @@ function relayApp() {
             if (!iso) return '';
             const d = new Date(iso);
             if (Number.isNaN(d.getTime())) return '';
-            return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+            const use24 = this.generalSettings?.time_format === '24h';
+            return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: !use24 });
         },
 
         localCalendarDayDiff(targetDate, baseDate = new Date()) {
@@ -6731,7 +7158,12 @@ function relayApp() {
                 }
             }
 
-            if (event.key === 'Enter' && !event.shiftKey) {
+            if (this.generalSettings?.enter_to_send !== false) {
+                if (event.key === 'Enter' && !event.shiftKey) {
+                    event.preventDefault();
+                    this.sendMessage();
+                }
+            } else if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
                 event.preventDefault();
                 this.sendMessage();
             }
@@ -7657,6 +8089,7 @@ function relayApp() {
 
         hasOpenOverlayOrModal() {
             return Boolean(
+                this.showSettingsModal ||
                 this.showProfileModal ||
                 this.showStatusModal ||
                 this.showInviteModal ||
@@ -7700,6 +8133,7 @@ function relayApp() {
             // Cmd/Ctrl+K focuses Global Search (unless another blocking modal is open)
             if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && keyLower === 'k') {
                 const anyNonSearchModal = Boolean(
+                    this.showSettingsModal ||
                     this.showProfileModal ||
                     this.showStatusModal ||
                     this.showInviteModal ||
@@ -9597,8 +10031,108 @@ function relayApp() {
             }
         },
 
-        openProfileModal() {
+        openSettingsPage(tab = 'general') {
+            this.showWorkspaceMenu = false;
             this.showProfileMenu = false;
+            this.settingsError = '';
+            this.settingsTab = tab || 'general';
+            if (this.settingsTab === 'profile') {
+                this.hydrateProfileForm();
+            } else if (this.settingsTab === 'notifications') {
+                const me = this.presences[this.currentUser.id] || {};
+                this.statusForm = {
+                    emoji: me.status_emoji || '',
+                    text: me.status_text || '',
+                    expiresIn: 'never',
+                };
+            }
+            this.showSettingsModal = true;
+        },
+
+        closeSettingsPage() {
+            this.showSettingsModal = false;
+            this.settingsError = '';
+        },
+
+        applyThemeVariables(theme) {
+            if (typeof document === 'undefined' || !document.documentElement?.style) return;
+            const root = document.documentElement.style;
+            if (theme?.primary_color) root.setProperty('--relay-primary', theme.primary_color);
+            if (theme?.sidebar_bg) root.setProperty('--relay-sidebar-bg', theme.sidebar_bg);
+            if (theme?.sidebar_text) root.setProperty('--relay-sidebar-text', theme.sidebar_text);
+            if (theme?.accent_color) root.setProperty('--relay-accent', theme.accent_color);
+        },
+
+        selectThemePreset(preset) {
+            if (!preset) return;
+            this.themeForm = {
+                preset: preset.id,
+                sidebar_bg: preset.sidebar_bg,
+                sidebar_text: preset.sidebar_text,
+                primary_color: preset.primary_color,
+                accent_color: preset.accent_color,
+            };
+            this.applyThemeVariables(this.themeForm);
+        },
+
+        async resetThemeToDefault() {
+            this.themeForm = {
+                preset: 'default',
+                sidebar_bg: this.defaultTheme.sidebar_bg,
+                sidebar_text: this.defaultTheme.sidebar_text,
+                primary_color: this.defaultTheme.primary_color,
+                accent_color: this.defaultTheme.accent_color,
+            };
+            this.applyThemeVariables(this.themeForm);
+            this.savingSettings = true;
+            this.settingsError = '';
+            try {
+                await this.fetchJson(`${baseUrl}/settings`, {
+                    method: 'POST',
+                    body: JSON.stringify({ reset_theme: true }),
+                });
+                this.showToast('Theme reset to workspace default');
+            } catch (err) {
+                this.settingsError = err?.message || 'Unable to reset theme.';
+            } finally {
+                this.savingSettings = false;
+            }
+        },
+
+        async saveSettings(section = 'all') {
+            if (this.savingSettings) return;
+            this.savingSettings = true;
+            this.settingsError = '';
+            const payload = {};
+            if (section === 'theme' || section === 'all') {
+                payload.theme = { ...this.themeForm };
+                this.applyThemeVariables(this.themeForm);
+            }
+            if (section === 'general' || section === 'all') {
+                payload.general = { ...this.generalSettings };
+                this.showFormattingBar = this.generalSettings.show_formatting_bar !== false;
+            }
+            try {
+                const data = await this.fetchJson(`${baseUrl}/settings`, {
+                    method: 'POST',
+                    body: JSON.stringify(payload),
+                });
+                if (data?.preferences?.theme) {
+                    this.themeForm = { ...this.themeForm, ...data.preferences.theme };
+                    this.applyThemeVariables(this.themeForm);
+                }
+                if (data?.preferences?.general) {
+                    this.generalSettings = { ...this.generalSettings, ...data.preferences.general };
+                }
+                this.showToast(section === 'theme' ? 'Theme saved' : 'Settings saved');
+            } catch (err) {
+                this.settingsError = err?.message || 'Unable to save settings.';
+            } finally {
+                this.savingSettings = false;
+            }
+        },
+
+        hydrateProfileForm() {
             if (this.profileForm.avatarPreview && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
                 URL.revokeObjectURL(this.profileForm.avatarPreview);
             }
@@ -9608,7 +10142,14 @@ function relayApp() {
                 avatarPreview: null,
                 removeAvatar: false,
             };
-            this.showProfileModal = true;
+        },
+
+        openProfileModal() {
+            this.showProfileMenu = false;
+            this.hydrateProfileForm();
+            this.settingsTab = 'profile';
+            this.showProfileModal = false;
+            this.showSettingsModal = true;
         },
 
         handleAvatarSelected(event) {
@@ -9657,6 +10198,7 @@ function relayApp() {
                     this.applyPresenceUpdate(this.currentUser.id, data.presence || {}, data.current_user);
                 }
                 this.showProfileModal = false;
+                this.showSettingsModal = false;
                 this.showToast('Profile updated');
             } catch (_) {
                 // Error toast handled by fetchJson

@@ -20,6 +20,7 @@ Route::prefix('presence')->name('presence.')->group(function () {
 });
 
 Route::post('/profile', [ProfileController::class, 'update'])->name('profile.update');
+Route::post('/settings', [ProfileController::class, 'updateSettings'])->name('settings.update');
 Route::get('/avatars/{userId}', [ProfileController::class, 'avatar'])->whereNumber('userId')->name('profile.avatar');
 Route::post('/logout', [ProfileController::class, 'logout'])->name('logout');
 

@@ -1796,6 +1796,8 @@ class ChatController extends Controller
             'due_reminders' => $reminderState['due'],
             'app_actions' => $this->chat->registeredAppActions($user),
             'can_create_code_channel' => $this->access->canCreateCodeChannel($user),
+            'user_preferences' => is_array($myPresenceRecord?->preferences) ? $myPresenceRecord->preferences : [],
+            'default_theme' => (array) config('relay.theme', []),
             'channels' => $channels->map(fn (ChatChannel $channel) => $this->chat->serializeChannel(
                 $channel,
                 $user,

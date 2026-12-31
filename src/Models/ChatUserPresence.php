@@ -18,6 +18,7 @@ class ChatUserPresence extends Model
         'status_emoji',
         'status_expires_at',
         'notifications_paused_until',
+        'preferences',
         'last_seen_at',
         'last_active_at',
     ];
@@ -27,6 +28,7 @@ class ChatUserPresence extends Model
         'is_manual_away' => 'boolean',
         'status_expires_at' => 'datetime',
         'notifications_paused_until' => 'datetime',
+        'preferences' => 'array',
         'last_seen_at' => 'datetime',
         'last_active_at' => 'datetime',
     ];

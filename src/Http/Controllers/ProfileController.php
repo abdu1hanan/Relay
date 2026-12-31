@@ -113,6 +113,59 @@ class ProfileController extends Controller
         ]);
     }
 
+    public function updateSettings(Request $request): JsonResponse
+    {
+        /** @var Authenticatable $user */
+        $user = $request->user();
+        $userId = (int) $user->getAuthIdentifier();
+
+        $validated = $request->validate([
+            'reset_theme' => ['sometimes', 'boolean'],
+            'theme' => ['sometimes', 'array'],
+            'theme.preset' => ['nullable', 'string', 'max:40'],
+            'theme.sidebar_bg' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
+            'theme.sidebar_text' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
+            'theme.primary_color' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
+            'theme.accent_color' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
+            'general' => ['sometimes', 'array'],
+            'general.time_format' => ['sometimes', 'in:12h,24h'],
+            'general.compact_mode' => ['sometimes', 'boolean'],
+            'general.enter_to_send' => ['sometimes', 'boolean'],
+            'general.show_formatting_bar' => ['sometimes', 'boolean'],
+        ]);
+
+        $record = $this->presence->getOrCreateForUser($userId);
+        $prefs = is_array($record->preferences) ? $record->preferences : [];
+
+        if ($request->boolean('reset_theme')) {
+            unset($prefs['theme']);
+        } elseif (array_key_exists('theme', $validated)) {
+            $existingTheme = is_array($prefs['theme'] ?? null) ? $prefs['theme'] : [];
+            $incomingTheme = array_filter([
+                'preset' => $validated['theme']['preset'] ?? null,
+                'sidebar_bg' => isset($validated['theme']['sidebar_bg']) ? strtolower($validated['theme']['sidebar_bg']) : null,
+                'sidebar_text' => isset($validated['theme']['sidebar_text']) ? strtolower($validated['theme']['sidebar_text']) : null,
+                'primary_color' => isset($validated['theme']['primary_color']) ? strtolower($validated['theme']['primary_color']) : null,
+                'accent_color' => isset($validated['theme']['accent_color']) ? strtolower($validated['theme']['accent_color']) : null,
+            ], static fn ($v) => $v !== null && $v !== '');
+
+            $prefs['theme'] = array_merge($existingTheme, $incomingTheme);
+        }
+
+        if (array_key_exists('general', $validated)) {
+            $existingGeneral = is_array($prefs['general'] ?? null) ? $prefs['general'] : [];
+            $prefs['general'] = array_merge($existingGeneral, $validated['general']);
+        }
+
+        $record->update(['preferences' => $prefs]);
+        $record->refresh();
+
+        return response()->json([
+            'ok' => true,
+            'preferences' => is_array($record->preferences) ? $record->preferences : [],
+        ]);
+    }
+
     public function logout(Request $request): JsonResponse|RedirectResponse
     {
         /** @var Authenticatable|null $user */
