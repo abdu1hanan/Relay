@@ -1825,7 +1825,7 @@
 
                             <div>
                                 <template x-for="(msg, index) in messages" :key="'msg-' + msg.id">
-                                    <div class="relay-msg-enter">
+                                    <div class="relay-msg-enter" :class="{ 'relative z-30': activeReactionPickerId === msg.id || activeMoreMenuId === msg.id }">
                                         <!-- Date Divider Pill -->
                                         <div x-show="shouldShowDateDivider(index)" class="my-4 flex items-center gap-3 px-5">
                                             <div class="h-px flex-1 bg-white/[0.08]"></div>
@@ -1838,61 +1838,154 @@
                                             :id="'relay-msg-' + msg.id"
                                             :data-message-id="msg.id"
                                             :class="[isGroupedWithPrevious(index) ? 'py-0.5' : 'mt-2.5 py-1.5', highlightedMessageId === msg.id ? 'relay-msg-highlight ring-2 ring-amber-400/70 bg-amber-400/15' : '']"
-                                            class="group relative flex items-start gap-3 px-5 transition-colors duration-150 hover:bg-white/[0.03]"
+                                            class="group relative flex items-start gap-3 px-5 transition-colors duration-150 hover:bg-white/[0.03] focus-within:bg-white/[0.02]"
                                         >
-                                            <!-- Hover Action Pill (Top-Right) -->
-                                            <div class="pointer-events-none absolute right-5 -top-3 z-10 flex items-center gap-0.5 rounded-lg border border-white/10 bg-[#222529] p-0.5 opacity-0 shadow-lg transition-all duration-150 group-hover:pointer-events-auto group-hover:opacity-100">
+                                            <!-- Hover / Keyboard-Focusable Action Bar (Top-Right) -->
+                                            <div
+                                                role="toolbar"
+                                                aria-label="Message actions"
+                                                :class="(activeReactionPickerId === msg.id || activeMoreMenuId === msg.id) ? 'pointer-events-auto opacity-100' : 'pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100'"
+                                                class="absolute right-5 -top-3 z-20 flex items-center gap-0.5 rounded-lg border border-white/10 bg-[#222529] p-0.5 shadow-lg transition-opacity duration-150"
+                                            >
+                                                <!-- Add Reaction (Emoji) -->
+                                                <div class="relative" @click.away="if (activeReactionPickerId === msg.id) closeReactionPicker()">
+                                                    <button
+                                                        type="button"
+                                                        @click.stop="toggleMessageReactionPicker(msg)"
+                                                        :aria-expanded="activeReactionPickerId === msg.id"
+                                                        :class="activeReactionPickerId === msg.id ? 'bg-white/15 text-white' : 'text-zinc-400 hover:bg-white/10 hover:text-white'"
+                                                        class="rounded-md p-1.5 transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
+                                                        title="Add reaction"
+                                                        aria-label="Add reaction"
+                                                    >
+                                                        <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M14.828 14.828a4 4 0 01-5.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                                                        </svg>
+                                                    </button>
+
+                                                    <div
+                                                        x-show="activeReactionPickerId === msg.id"
+                                                        x-cloak
+                                                        role="dialog"
+                                                        aria-label="Pick a reaction"
+                                                        class="absolute right-0 top-8 z-40 rounded-xl border border-white/10 bg-[#1e2025] p-1.5 shadow-2xl"
+                                                    >
+                                                        <div class="flex items-center gap-0.5">
+                                                            <template x-for="emoji in quickReactionEmojis" :key="'qr-' + msg.id + '-' + emoji">
+                                                                <button
+                                                                    type="button"
+                                                                    @click="toggleReaction(msg, emoji); closeReactionPicker()"
+                                                                    class="flex h-7 w-7 items-center justify-center rounded-md text-sm transition hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
+                                                                    :title="'React with ' + emoji"
+                                                                    :aria-label="'React with ' + emoji"
+                                                                    x-text="emoji"
+                                                                ></button>
+                                                            </template>
+                                                            <button
+                                                                type="button"
+                                                                @click.stop="showFullReactionPicker = !showFullReactionPicker"
+                                                                class="flex h-7 w-7 items-center justify-center rounded-md text-xs font-semibold text-zinc-400 transition hover:bg-white/10 hover:text-white"
+                                                                title="More emojis"
+                                                                aria-label="More emojis"
+                                                            >+</button>
+                                                        </div>
+                                                        <div x-show="showFullReactionPicker" class="mt-1.5 border-t border-white/10 pt-1.5">
+                                                            <emoji-picker
+                                                                class="relay-emoji dark"
+                                                                @emoji-click="toggleReaction(msg, $event.detail.unicode); closeReactionPicker()"
+                                                            ></emoji-picker>
+                                                        </div>
+                                                    </div>
+                                                </div>
+
+                                                <!-- Reply in Thread -->
                                                 <button
-                                                    @click="togglePinMessage(msg)"
-                                                    :class="msg.is_pinned ? 'text-amber-400' : 'text-zinc-400 hover:text-white'"
-                                                    class="rounded-md p-1.5 transition hover:bg-white/10"
-                                                    :title="msg.is_pinned ? 'Unpin message' : 'Pin message'"
+                                                    type="button"
+                                                    @click="replyToMessage(msg)"
+                                                    class="rounded-md p-1.5 text-zinc-400 transition hover:bg-white/10 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
+                                                    title="Reply in thread"
+                                                    aria-label="Reply in thread"
                                                 >
                                                     <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M16 3l5 5-4 4v5l-3-3-6 6-2-2 6-6-3-3h5l4-4z"/>
+                                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M3 10h10a5 5 0 015 5v4m0 0l-3-3m3 3l3-3M3 10l4-4m-4 4l4 4"/>
                                                     </svg>
                                                 </button>
 
+                                                <!-- Forward / Share Message -->
                                                 <button
-                                                    @click="copyMessage(msg)"
-                                                    class="rounded-md p-1.5 text-zinc-400 transition hover:bg-white/10 hover:text-white"
-                                                    :title="copiedId === msg.id ? 'Copied!' : 'Copy text'"
+                                                    type="button"
+                                                    @click="openForwardModal(msg)"
+                                                    class="rounded-md p-1.5 text-zinc-400 transition hover:bg-white/10 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
+                                                    title="Forward message"
+                                                    aria-label="Forward message"
                                                 >
-                                                    <template x-if="copiedId === msg.id">
-                                                        <svg class="h-3.5 w-3.5 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
-                                                        </svg>
-                                                    </template>
-                                                    <template x-if="copiedId !== msg.id">
-                                                        <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/>
-                                                        </svg>
-                                                    </template>
+                                                    <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M13 5l7 7-7 7M5 5l7 7-7 7"/>
+                                                    </svg>
                                                 </button>
 
-                                                <template x-if="msg.sender_id === currentUser.id">
+                                                <!-- More Actions (⋮) -->
+                                                <div class="relative" @click.away="if (activeMoreMenuId === msg.id) activeMoreMenuId = null">
                                                     <button
-                                                        @click="startEditMessage(msg)"
-                                                        class="rounded-md p-1.5 text-zinc-400 transition hover:bg-white/10 hover:text-white"
-                                                        title="Edit message"
+                                                        type="button"
+                                                        @click.stop="toggleMoreMenu(msg)"
+                                                        aria-haspopup="menu"
+                                                        :aria-expanded="activeMoreMenuId === msg.id"
+                                                        :class="activeMoreMenuId === msg.id ? 'bg-white/15 text-white' : 'text-zinc-400 hover:bg-white/10 hover:text-white'"
+                                                        class="rounded-md p-1.5 transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
+                                                        title="More actions"
+                                                        aria-label="More message actions"
                                                     >
-                                                        <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
+                                                        <svg class="h-3.5 w-3.5" fill="currentColor" viewBox="0 0 20 20">
+                                                            <path d="M10 6a1.5 1.5 0 110-3 1.5 1.5 0 010 3zm0 5.5a1.5 1.5 0 110-3 1.5 1.5 0 010 3zm0 5.5a1.5 1.5 0 110-3 1.5 1.5 0 010 3z"/>
                                                         </svg>
                                                     </button>
-                                                </template>
 
-                                                <template x-if="msg.sender_id === currentUser.id || currentUser.is_admin">
-                                                    <button
-                                                        @click="deleteMessage(msg)"
-                                                        class="rounded-md p-1.5 text-zinc-400 transition hover:bg-red-500/15 hover:text-red-400"
-                                                        title="Delete message"
+                                                    <div
+                                                        x-show="activeMoreMenuId === msg.id"
+                                                        x-cloak
+                                                        role="menu"
+                                                        aria-label="Message options"
+                                                        class="absolute right-0 top-8 z-40 w-44 overflow-hidden rounded-xl border border-white/10 bg-[#1e2025] p-1 shadow-2xl"
                                                     >
-                                                        <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
-                                                        </svg>
-                                                    </button>
-                                                </template>
+                                                        <button
+                                                            type="button"
+                                                            role="menuitem"
+                                                            @click="togglePinMessage(msg); activeMoreMenuId = null"
+                                                            class="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs text-zinc-200 transition hover:bg-white/10"
+                                                        >
+                                                            <span x-text="msg.is_pinned ? 'Unpin message' : 'Pin message'"></span>
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            role="menuitem"
+                                                            @click="copyMessage(msg); activeMoreMenuId = null"
+                                                            class="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs text-zinc-200 transition hover:bg-white/10"
+                                                        >
+                                                            <span x-text="copiedId === msg.id ? 'Copied!' : 'Copy text'"></span>
+                                                        </button>
+                                                        <template x-if="msg.sender_id === currentUser.id">
+                                                            <button
+                                                                type="button"
+                                                                role="menuitem"
+                                                                @click="startEditMessage(msg); activeMoreMenuId = null"
+                                                                class="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs text-zinc-200 transition hover:bg-white/10"
+                                                            >
+                                                                <span>Edit message</span>
+                                                            </button>
+                                                        </template>
+                                                        <template x-if="msg.sender_id === currentUser.id || currentUser.is_admin">
+                                                            <button
+                                                                type="button"
+                                                                role="menuitem"
+                                                                @click="deleteMessage(msg); activeMoreMenuId = null"
+                                                                class="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs text-red-400 transition hover:bg-red-500/15"
+                                                            >
+                                                                <span>Delete message</span>
+                                                            </button>
+                                                        </template>
+                                                    </div>
+                                                </div>
                                             </div>
 
                                             <!-- Left Avatar or Hover Timestamp -->
@@ -1919,7 +2012,7 @@
                                             </template>
                                             <template x-if="isGroupedWithPrevious(index)">
                                                 <div class="flex w-9 shrink-0 items-center justify-end pt-1">
-                                                    <span class="hidden whitespace-nowrap text-[10px] tabular-nums text-zinc-500 group-hover:inline" x-text="formatLocalTime(msg.created_at)"></span>
+                                                    <span class="opacity-0 whitespace-nowrap text-[10px] tabular-nums text-zinc-500 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100" x-text="formatLocalTime(msg.created_at)"></span>
                                                 </div>
                                             </template>
 
@@ -1971,6 +2064,38 @@
                                                         </div>
                                                     </div>
                                                 </template>
+
+                                                <!-- Aggregated Emoji Reaction Pills -->
+                                                <div
+                                                    x-show="Array.isArray(msg.reactions) && msg.reactions.length > 0"
+                                                    class="mt-1.5 flex flex-wrap items-center gap-1.5"
+                                                    role="group"
+                                                    aria-label="Message reactions"
+                                                >
+                                                    <template x-for="r in (msg.reactions || [])" :key="'rx-' + msg.id + '-' + r.emoji">
+                                                        <button
+                                                            type="button"
+                                                            @click="toggleReaction(msg, r.emoji)"
+                                                            :disabled="isReactionPending(msg.id, r.emoji)"
+                                                            :aria-pressed="r.reacted ? 'true' : 'false'"
+                                                            :aria-label="reactionPillAriaLabel(r)"
+                                                            :class="r.reacted
+                                                                ? 'border-indigo-400/60 bg-indigo-500/20 text-indigo-200 ring-1 ring-indigo-400/30 hover:bg-indigo-500/30'
+                                                                : 'border-white/10 bg-white/[0.05] text-zinc-300 hover:border-white/25 hover:bg-white/10'"
+                                                            class="inline-flex h-6 items-center gap-1 rounded-full border px-2 text-xs transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 disabled:opacity-60"
+                                                        >
+                                                            <span class="leading-none" x-text="r.emoji"></span>
+                                                            <span class="text-[11px] font-medium tabular-nums" x-text="r.count"></span>
+                                                        </button>
+                                                    </template>
+                                                    <button
+                                                        type="button"
+                                                        @click.stop="openReactionPicker(msg)"
+                                                        class="inline-flex h-6 w-6 items-center justify-center rounded-full border border-dashed border-white/15 bg-white/[0.02] text-xs text-zinc-400 transition hover:border-white/30 hover:bg-white/10 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
+                                                        title="Add reaction"
+                                                        aria-label="Add another reaction"
+                                                    >+</button>
+                                                </div>
                                             </div>
                                         </div>
                                     </div>
@@ -2192,6 +2317,24 @@
                                     @submit.prevent="sendMessage()"
                                     class="relative rounded-xl border border-white/10 bg-[#222529] transition duration-150 focus-within:border-white/25 focus-within:shadow-lg"
                                 >
+                                    <!-- Reply-in-Thread Banner -->
+                                    <div
+                                        x-show="replyingToMessage"
+                                        x-cloak
+                                        class="flex items-center justify-between gap-2 border-b border-white/[0.08] bg-white/[0.03] px-3 py-1.5 text-xs"
+                                    >
+                                        <div class="min-w-0 flex-1 truncate text-zinc-300">
+                                            <span class="font-semibold text-indigo-300" x-text="'Replying to ' + (replyingToMessage?.sender?.name || 'User') + ': '"></span>
+                                            <span class="text-zinc-400" x-text="replyingToMessage?.body || ''"></span>
+                                        </div>
+                                        <button
+                                            type="button"
+                                            @click="cancelReplyToMessage()"
+                                            class="shrink-0 rounded p-0.5 text-zinc-400 transition hover:bg-white/10 hover:text-white"
+                                            aria-label="Cancel reply"
+                                        >&times;</button>
+                                    </div>
+
                                     <!-- Formatting Toolbar (toggled by Aa) -->
                                     <div
                                         x-show="showFormattingBar"
@@ -2484,6 +2627,51 @@
                     </div>
                 </template>
             </main>
+        </div>
+    </div>
+
+    <!-- Forward Message Modal -->
+    <div
+        x-show="showForwardModal"
+        x-cloak
+        x-transition.opacity.duration.150ms
+        class="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-[2px]"
+    >
+        <div @click.away="closeForwardModal()" class="w-full max-w-md rounded-2xl border border-white/10 bg-[#1e2025] p-5 shadow-2xl">
+            <div class="flex items-center justify-between">
+                <h3 class="text-sm font-semibold text-white">Forward message</h3>
+                <button type="button" @click="closeForwardModal()" class="rounded-lg p-1 text-zinc-400 hover:bg-white/10 hover:text-white" aria-label="Close forward modal">&times;</button>
+            </div>
+            <div x-show="forwardingMessage" class="mt-2.5 rounded-xl border border-white/10 bg-[#15171b] p-3">
+                <p class="text-[11px] font-semibold text-zinc-400" x-text="forwardingMessage?.sender?.name || 'User'"></p>
+                <p class="mt-0.5 line-clamp-3 whitespace-pre-wrap text-xs text-zinc-200" x-text="forwardingMessage?.body || ''"></p>
+            </div>
+            <input
+                type="text"
+                x-model="forwardNote"
+                placeholder="Add a note (optional)"
+                class="mt-3 w-full rounded-xl border border-white/10 bg-[#15171b] px-3 py-2 text-xs text-white placeholder-zinc-500 focus:border-white/25 focus:outline-none"
+            />
+            <input
+                type="text"
+                x-model="forwardTargetQuery"
+                placeholder="Filter channels or people..."
+                class="mt-2 w-full rounded-xl border border-white/10 bg-[#15171b] px-3 py-2 text-xs text-white placeholder-zinc-500 focus:border-white/25 focus:outline-none"
+            />
+            <div class="relay-scroll mt-2.5 max-h-48 space-y-1 overflow-y-auto">
+                <template x-for="tgt in forwardTargets()" :key="'fwd-' + tgt.type + '-' + tgt.id">
+                    <button
+                        type="button"
+                        :disabled="forwardingBusy"
+                        @click="submitForwardMessage(tgt)"
+                        class="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs text-zinc-200 transition hover:bg-white/10 disabled:opacity-50"
+                    >
+                        <span class="truncate font-medium" x-text="tgt.label"></span>
+                        <span class="shrink-0 text-[10px] text-zinc-400" x-text="tgt.type === 'channel' ? 'Channel' : 'Direct Message'"></span>
+                    </button>
+                </template>
+                <p x-show="forwardTargets().length === 0" class="py-4 text-center text-xs text-zinc-500">No matching conversations</p>
+            </div>
         </div>
     </div>
 
@@ -3718,6 +3906,17 @@ function relayApp() {
         editingMessageId: null,
         editingBody: '',
         copiedId: null,
+        activeReactionPickerId: null,
+        showFullReactionPicker: false,
+        activeMoreMenuId: null,
+        pendingReactionKeys: {},
+        quickReactionEmojis: ['👍', '❤️', '😂', '🎉', '🔥', '👀', '✅', '🙏'],
+        replyingToMessage: null,
+        showForwardModal: false,
+        forwardingMessage: null,
+        forwardNote: '',
+        forwardTargetQuery: '',
+        forwardingBusy: false,
 
         showFormattingBar: true,
         showEmojiPicker: false,
@@ -3834,6 +4033,13 @@ function relayApp() {
             this.showDraftPopover = false;
             this.showScheduleMenu = false;
             this.activeRescheduleMenuId = null;
+            this.activeReactionPickerId = null;
+            this.showFullReactionPicker = false;
+            this.activeMoreMenuId = null;
+            this.showForwardModal = false;
+            this.forwardingMessage = null;
+            this.forwardNote = '';
+            this.forwardTargetQuery = '';
             this.searchFocused = false;
             this.showProfileModal = false;
             this.showStatusModal = false;
@@ -4761,8 +4967,9 @@ function relayApp() {
         },
 
         async scheduleMessageAt(iso) {
-            const body = this.draft.trim();
-            if (!body || !this.activeItem) return;
+            const rawBody = this.draft.trim();
+            if (!rawBody || !this.activeItem) return;
+            const body = this.composeBodyWithReply(rawBody);
             const parsed = new Date(iso);
             if (Number.isNaN(parsed.getTime()) || parsed.getTime() <= Date.now()) {
                 this.showToast('Scheduled time must be in the future.', 'error');
@@ -4801,6 +5008,7 @@ function relayApp() {
                 }
                 this.draft = '';
                 this.composerMentions = [];
+                this.replyingToMessage = null;
                 this.draftDirty = false;
                 this.draftSaveStatus = '';
                 this.showToast(`Message scheduled for ${this.formatScheduledDateTime(data?.draft?.scheduled_at || normalizedIso)}`);
@@ -5570,6 +5778,260 @@ function relayApp() {
             }
         },
 
+        toggleMessageReactionPicker(msg) {
+            if (!msg) return;
+            this.activeMoreMenuId = null;
+            if (this.activeReactionPickerId === msg.id) {
+                this.closeReactionPicker();
+            } else {
+                this.activeReactionPickerId = msg.id;
+                this.showFullReactionPicker = false;
+            }
+        },
+
+        openReactionPicker(msg) {
+            if (!msg) return;
+            this.activeMoreMenuId = null;
+            this.activeReactionPickerId = msg.id;
+            this.showFullReactionPicker = false;
+        },
+
+        closeReactionPicker() {
+            this.activeReactionPickerId = null;
+            this.showFullReactionPicker = false;
+        },
+
+        toggleMoreMenu(msg) {
+            if (!msg) return;
+            this.closeReactionPicker();
+            this.activeMoreMenuId = this.activeMoreMenuId === msg.id ? null : msg.id;
+        },
+
+        isReactionPending(messageId, emoji) {
+            return Boolean(this.pendingReactionKeys[`${messageId}:${emoji}`]);
+        },
+
+        reactionPillAriaLabel(r) {
+            const count = Number(r?.count || 0);
+            const unit = count === 1 ? 'reaction' : 'reactions';
+            return `${r?.emoji || ''} ${count} ${unit}${r?.reacted ? ', active' : ''}`;
+        },
+
+        normalizeReactionsForViewer(reactions) {
+            const viewerId = Number(this.currentUser?.id || 0);
+            return (Array.isArray(reactions) ? reactions : []).map((r) => {
+                const userIds = Array.isArray(r.user_ids) ? r.user_ids.map((id) => Number(id)) : [];
+                return {
+                    emoji: String(r.emoji || ''),
+                    count: Number(r.count ?? userIds.length),
+                    user_ids: userIds,
+                    reacted: viewerId > 0 && userIds.length > 0 ? userIds.includes(viewerId) : Boolean(r.reacted),
+                };
+            }).filter((r) => r.emoji && r.count > 0);
+        },
+
+        computeOptimisticReactions(currentReactions, emoji) {
+            const viewerId = Number(this.currentUser?.id || 0);
+            const list = (Array.isArray(currentReactions) ? currentReactions : []).map((r) => ({
+                ...r,
+                user_ids: Array.isArray(r.user_ids) ? [...r.user_ids] : [],
+            }));
+            const idx = list.findIndex((r) => r.emoji === emoji);
+
+            if (idx === -1) {
+                list.push({
+                    emoji,
+                    count: 1,
+                    user_ids: viewerId > 0 ? [viewerId] : [],
+                    reacted: true,
+                });
+                return list;
+            }
+
+            const target = list[idx];
+            if (target.reacted) {
+                const nextCount = Math.max(0, Number(target.count || 0) - 1);
+                if (nextCount === 0) {
+                    list.splice(idx, 1);
+                } else {
+                    list[idx] = {
+                        ...target,
+                        count: nextCount,
+                        user_ids: viewerId > 0 ? target.user_ids.filter((id) => id !== viewerId) : target.user_ids,
+                        reacted: false,
+                    };
+                }
+            } else {
+                const nextUserIds = viewerId > 0 && !target.user_ids.includes(viewerId)
+                    ? [...target.user_ids, viewerId]
+                    : target.user_ids;
+                list[idx] = {
+                    ...target,
+                    count: Number(target.count || 0) + 1,
+                    user_ids: nextUserIds,
+                    reacted: true,
+                };
+            }
+
+            return list;
+        },
+
+        applyMessageReactions(messageId, reactions) {
+            const normalized = this.normalizeReactionsForViewer(reactions);
+            this.messages = this.messages.map((m) => (m.id === messageId ? { ...m, reactions: normalized } : m));
+            this.pinnedItems = this.pinnedItems.map((p) => (p.id === messageId ? { ...p, reactions: normalized } : p));
+            this.sentMessages = this.sentMessages.map((sm) => (sm.id === messageId ? { ...sm, reactions: normalized } : sm));
+        },
+
+        async toggleReaction(msg, rawEmoji) {
+            const emoji = String(rawEmoji || '').trim();
+            if (!msg || !msg.id || !emoji) return;
+            const key = `${msg.id}:${emoji}`;
+            if (this.pendingReactionKeys[key]) return;
+
+            const snapshot = JSON.parse(JSON.stringify(Array.isArray(msg.reactions) ? msg.reactions : []));
+            const optimistic = this.computeOptimisticReactions(snapshot, emoji);
+
+            this.pendingReactionKeys = { ...this.pendingReactionKeys, [key]: true };
+            this.applyMessageReactions(msg.id, optimistic);
+
+            try {
+                const data = await this.fetchJson(`${baseUrl}/messages/${msg.id}/reactions`, {
+                    method: 'POST',
+                    body: JSON.stringify({ emoji }),
+                });
+                if (Array.isArray(data?.reactions)) {
+                    this.applyMessageReactions(msg.id, data.reactions);
+                }
+            } catch (_) {
+                this.applyMessageReactions(msg.id, snapshot);
+            } finally {
+                const nextPending = { ...this.pendingReactionKeys };
+                delete nextPending[key];
+                this.pendingReactionKeys = nextPending;
+            }
+        },
+
+        handleIncomingReactionUpdate(messageId, reactions) {
+            if (!messageId || !Array.isArray(reactions)) return;
+            const hasPending = Object.keys(this.pendingReactionKeys).some((k) => k.startsWith(`${messageId}:`));
+            if (hasPending) return;
+            this.applyMessageReactions(messageId, reactions);
+        },
+
+        replyToMessage(msg) {
+            if (!msg) return;
+            this.closeReactionPicker();
+            this.activeMoreMenuId = null;
+            if (this.activeType === 'channel' && this.activeItem && !this.activeItem.can_post) {
+                this.showToast('This channel is read-only.', 'error');
+                return;
+            }
+            this.replyingToMessage = msg;
+            this.$nextTick(() => {
+                if (this.$refs?.composerInput && typeof this.$refs.composerInput.focus === 'function') {
+                    this.$refs.composerInput.focus();
+                }
+            });
+        },
+
+        cancelReplyToMessage() {
+            this.replyingToMessage = null;
+        },
+
+        composeBodyWithReply(rawBody) {
+            if (!this.replyingToMessage) return rawBody;
+            const senderName = this.replyingToMessage.sender?.name || 'User';
+            const snippet = String(this.replyingToMessage.body || '').replace(/\s+/g, ' ').trim().slice(0, 140);
+            return `> **${senderName}**: ${snippet}\n\n${rawBody}`;
+        },
+
+        openForwardModal(msg) {
+            if (!msg) return;
+            this.closeReactionPicker();
+            this.activeMoreMenuId = null;
+            this.forwardingMessage = msg;
+            this.forwardNote = '';
+            this.forwardTargetQuery = '';
+            this.showForwardModal = true;
+        },
+
+        closeForwardModal() {
+            this.showForwardModal = false;
+            this.forwardingMessage = null;
+            this.forwardNote = '';
+            this.forwardTargetQuery = '';
+        },
+
+        forwardTargets() {
+            const q = this.forwardTargetQuery.trim().toLowerCase();
+            const targets = [];
+            (this.channels || []).forEach((ch) => {
+                if (!ch.can_post || ch.is_archived) return;
+                const label = `# ${ch.name}`;
+                if (!q || label.toLowerCase().includes(q)) {
+                    targets.push({ type: 'channel', id: ch.id, label });
+                }
+            });
+            (this.conversations || []).forEach((dm) => {
+                const label = this.dmTitle(dm);
+                if (!q || label.toLowerCase().includes(q)) {
+                    targets.push({ type: 'dm', id: dm.id, label });
+                }
+            });
+            return targets;
+        },
+
+        async submitForwardMessage(target) {
+            if (!target || !this.forwardingMessage || this.forwardingBusy) return;
+            this.forwardingBusy = true;
+
+            const sourceName = this.forwardingMessage.sender?.name || 'User';
+            const sourceLabel = this.draftTargetLabel(this.forwardingMessage);
+            const quotedBody = String(this.forwardingMessage.body || '')
+                .split(/\r?\n/)
+                .map((line) => `> ${line}`)
+                .join('\n');
+            const note = this.forwardNote.trim();
+            const body = `${note ? note + '\n\n' : ''}> Forwarded from **${sourceName}** (${sourceLabel})\n${quotedBody}`;
+
+            const url = target.type === 'channel'
+                ? `${baseUrl}/channels/${target.id}/messages`
+                : `${baseUrl}/dms/${target.id}/messages`;
+
+            try {
+                const data = await this.fetchJson(url, {
+                    method: 'POST',
+                    body: JSON.stringify({ body }),
+                });
+                if (data?.message) {
+                    const isCurrent = !this.composingNew && !this.viewingDrafts && this.activeType === target.type && this.activeId === target.id;
+                    if (isCurrent && !this.hasMoreNewer && !this.messages.some((m) => m.id === data.message.id)) {
+                        this.messages.push(data.message);
+                        this.scrollToBottom();
+                    }
+                    if (target.type === 'dm') {
+                        const dm = this.conversations.find((c) => c.id === target.id);
+                        if (dm) {
+                            dm.last_message = {
+                                body: data.message.body,
+                                sender_id: data.message.sender_id,
+                                created_at: data.message.created_at,
+                            };
+                            dm.last_message_at = data.message.created_at;
+                        }
+                    }
+                    this.sentMessages = [data.message, ...this.sentMessages.filter((sm) => sm.id !== data.message.id)].slice(0, 50);
+                }
+                this.closeForwardModal();
+                this.showToast(`Forwarded to ${target.label}`);
+            } catch (_) {
+                // Error toast handled by fetchJson
+            } finally {
+                this.forwardingBusy = false;
+            }
+        },
+
         autoResize(el) {
             el.style.height = 'auto';
             el.style.height = Math.min(el.scrollHeight, 144) + 'px';
@@ -5837,14 +6299,41 @@ function relayApp() {
 
         async silentRefreshActiveMessages() {
             if (!this.activeItem || this.hasMoreNewer) return;
+            const expectedKey = this.activeThreadKey();
             const url = this.activeType === 'channel'
                 ? `${baseUrl}/channels/${this.activeId}/messages`
                 : `${baseUrl}/dms/${this.activeId}/messages`;
             const data = await this.fetchJson(url, {}, true);
+            if (expectedKey !== this.activeThreadKey()) return;
             const incoming = data.messages || [];
             if (incoming.length === 0) return;
 
+            const incomingById = new Map(incoming.map((m) => [m.id, m]));
             const existingIds = new Set(this.messages.map((m) => m.id));
+
+            this.messages = this.messages.map((existing) => {
+                const fresh = incomingById.get(existing.id);
+                if (!fresh) return existing;
+                const hasPending = Object.keys(this.pendingReactionKeys).some((k) => k.startsWith(`${existing.id}:`));
+                const nextReactions = hasPending ? existing.reactions : this.normalizeReactionsForViewer(fresh.reactions);
+                if (
+                    existing.body !== fresh.body ||
+                    existing.edited_at !== fresh.edited_at ||
+                    existing.is_pinned !== fresh.is_pinned ||
+                    JSON.stringify(existing.reactions || []) !== JSON.stringify(nextReactions)
+                ) {
+                    return {
+                        ...existing,
+                        body: fresh.body,
+                        mentions: fresh.mentions,
+                        edited_at: fresh.edited_at,
+                        is_pinned: fresh.is_pinned,
+                        reactions: nextReactions,
+                    };
+                }
+                return existing;
+            });
+
             let added = false;
             for (const msg of incoming) {
                 if (!existingIds.has(msg.id)) {
@@ -5893,18 +6382,26 @@ function relayApp() {
                 const name = `${prefix}.channel.${ch.id}`;
                 if (this.subscribedChannels.has(name)) return;
                 this.subscribedChannels.add(name);
-                this.echo.private(name).listen('.message.sent', (e) => {
-                    this.handleIncomingMessage('channel', ch.id, e.message);
-                });
+                this.echo.private(name)
+                    .listen('.message.sent', (e) => {
+                        this.handleIncomingMessage('channel', ch.id, e.message);
+                    })
+                    .listen('.message.reaction.updated', (e) => {
+                        this.handleIncomingReactionUpdate(e.message_id, e.reactions);
+                    });
             });
 
             this.conversations.forEach((dm) => {
                 const name = `${prefix}.dm.${dm.id}`;
                 if (this.subscribedChannels.has(name)) return;
                 this.subscribedChannels.add(name);
-                this.echo.private(name).listen('.message.sent', (e) => {
-                    this.handleIncomingMessage('dm', dm.id, e.message);
-                });
+                this.echo.private(name)
+                    .listen('.message.sent', (e) => {
+                        this.handleIncomingMessage('dm', dm.id, e.message);
+                    })
+                    .listen('.message.reaction.updated', (e) => {
+                        this.handleIncomingReactionUpdate(e.message_id, e.reactions);
+                    });
             });
         },
 
@@ -5958,6 +6455,9 @@ function relayApp() {
             this.highlightedMessageId = null;
             this.cancelEditScheduledItem();
             this.activeRescheduleMenuId = null;
+            this.closeReactionPicker();
+            this.activeMoreMenuId = null;
+            this.replyingToMessage = null;
             if (this.highlightTimer) {
                 clearTimeout(this.highlightTimer);
                 this.highlightTimer = null;
@@ -6115,9 +6615,10 @@ function relayApp() {
         },
 
         async sendMessage() {
-            const body = this.draft.trim();
-            if (!body || !this.activeItem || this.sending) return;
+            const rawBody = this.draft.trim();
+            if (!rawBody || !this.activeItem || this.sending) return;
 
+            const body = this.composeBodyWithReply(rawBody);
             if (this.draftAutoSaveTimer) {
                 clearTimeout(this.draftAutoSaveTimer);
                 this.draftAutoSaveTimer = null;
@@ -6141,6 +6642,17 @@ function relayApp() {
                     this.messages.push(data.message);
                 }
                 if (data.message) {
+                    if (this.activeType === 'dm') {
+                        const dm = this.conversations.find((c) => c.id === this.activeId);
+                        if (dm) {
+                            dm.last_message = {
+                                body: data.message.body,
+                                sender_id: data.message.sender_id,
+                                created_at: data.message.created_at,
+                            };
+                            dm.last_message_at = data.message.created_at;
+                        }
+                    }
                     this.sentMessages = [data.message, ...this.sentMessages.filter((sm) => sm.id !== data.message.id)].slice(0, 50);
                 }
                 if (this.activeDraftId) {
@@ -6151,6 +6663,7 @@ function relayApp() {
                 }
                 this.draft = '';
                 this.composerMentions = [];
+                this.replyingToMessage = null;
                 this.draftSaveStatus = '';
                 this.closeMentionPicker();
                 if (this.$refs.composerInput) {

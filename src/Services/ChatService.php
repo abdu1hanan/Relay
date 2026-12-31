@@ -901,14 +901,51 @@ class ChatService
     }
 
     /**
+     * Aggregate ChatMessageReaction rows by emoji in deterministic first-seen order.
+     *
+     * @return array<int, array{emoji: string, count: int, user_ids: array<int, int>, reacted: bool}>
+     */
+    public function aggregateMessageReactions(Collection $reactions, ?int $viewerId = null): array
+    {
+        if ($reactions->isEmpty()) {
+            return [];
+        }
+
+        return $reactions
+            ->sortBy('id')
+            ->groupBy('emoji')
+            ->map(function (Collection $group, string $emoji) use ($viewerId) {
+                $userIds = $group->pluck('user_id')
+                    ->map(fn ($id) => (int) $id)
+                    ->unique()
+                    ->values()
+                    ->all();
+
+                return [
+                    'emoji' => $emoji,
+                    'count' => count($userIds),
+                    'user_ids' => $userIds,
+                    'reacted' => $viewerId !== null && in_array($viewerId, $userIds, true),
+                ];
+            })
+            ->values()
+            ->all();
+    }
+
+    /**
      * Serialize a ChatMessage for JSON responses and broadcast payloads.
      */
     public function serializeMessage(
         ChatMessage $message,
         ?object $sender = null,
-        ?ChatUserPresence $senderPresence = null
+        ?ChatUserPresence $senderPresence = null,
+        ?int $viewerId = null
     ): array {
         $senderObj = $sender ?? ($message->relationLoaded('sender') ? $message->sender : null);
+        $resolvedViewerId = $viewerId ?? (auth()->id() ? (int) auth()->id() : null);
+        $reactions = $message->relationLoaded('reactions')
+            ? $message->reactions
+            : $message->reactions()->orderBy('id')->get();
 
         $dateLabel = null;
         if ($message->created_at) {
@@ -928,6 +965,7 @@ class ChatService
             'sender_id' => $message->sender_id,
             'body' => $message->body,
             'mentions' => is_array($message->mentions) ? array_values($message->mentions) : [],
+            'reactions' => $this->aggregateMessageReactions($reactions, $resolvedViewerId),
             'is_pinned' => (bool) $message->is_pinned,
             'pinned_at' => $message->pinned_at?->toIso8601String(),
             'edited_at' => $message->edited_at?->toIso8601String(),

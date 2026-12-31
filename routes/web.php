@@ -49,6 +49,7 @@ Route::post('/dms', [ChatController::class, 'startDm'])->name('dms.start');
 Route::patch('/messages/{message}', [ChatController::class, 'updateMessage'])->name('messages.update');
 Route::delete('/messages/{message}', [ChatController::class, 'deleteMessage'])->name('messages.destroy');
 Route::post('/messages/{message}/pin', [ChatController::class, 'togglePin'])->name('messages.pin');
+Route::post('/messages/{message}/reactions', [ChatController::class, 'toggleReaction'])->name('messages.reactions.toggle');
 
 Route::get('/drafts', [ChatController::class, 'draftsIndex'])->name('drafts.index');
 Route::post('/drafts', [ChatController::class, 'storeDraft'])->name('drafts.store');

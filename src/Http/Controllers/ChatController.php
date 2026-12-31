@@ -2,6 +2,7 @@
 
 namespace Abdu1hanan\Relay\Http\Controllers;
 
+use Abdu1hanan\Relay\Events\MessageReactionUpdated;
 use Abdu1hanan\Relay\Events\MessageSent;
 use Abdu1hanan\Relay\Models\ChatChannel;
 use Abdu1hanan\Relay\Models\ChatChannelMember;
@@ -9,12 +10,14 @@ use Abdu1hanan\Relay\Models\ChatConversation;
 use Abdu1hanan\Relay\Models\ChatConversationPreference;
 use Abdu1hanan\Relay\Models\ChatDraft;
 use Abdu1hanan\Relay\Models\ChatMessage;
+use Abdu1hanan\Relay\Models\ChatMessageReaction;
 use Abdu1hanan\Relay\Services\ChatAccessResolver;
 use Abdu1hanan\Relay\Services\ChatService;
 use Abdu1hanan\Relay\Services\PresenceService;
 use Carbon\Carbon;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
@@ -654,7 +657,7 @@ class ChatController extends Controller
         $myPresence = $this->presence->loadByUserIds([$userId])->get($userId);
 
         return response()->json([
-            'message' => $this->chat->serializeMessage($message->fresh(), $user, $myPresence),
+            'message' => $this->chat->serializeMessage($message->fresh(['reactions']), $user, $myPresence, $userId),
         ]);
     }
 
@@ -707,10 +710,91 @@ class ChatController extends Controller
 
         return response()->json([
             'message' => $this->chat->serializeMessage(
-                $message->fresh(),
+                $message->fresh(['reactions']),
                 $senders->get($message->sender_id),
-                $presences->get($message->sender_id)
+                $presences->get($message->sender_id),
+                $userId
             ),
+        ]);
+    }
+
+    public function toggleReaction(Request $request, ChatMessage $message): JsonResponse
+    {
+        /** @var Authenticatable $user */
+        $user = $request->user();
+        $userId = (int) $user->getAuthIdentifier();
+
+        if ($message->channel_id) {
+            $channel = ChatChannel::query()->with(['permissions', 'members'])->findOrFail($message->channel_id);
+            if (! $this->chat->canViewChannel($user, $channel)) {
+                abort(403, 'You do not have permission to react in this channel.');
+            }
+            if ($channel->is_archived) {
+                return response()->json(['message' => 'Cannot react to messages in an archived channel.'], 422);
+            }
+        } elseif ($message->conversation_id) {
+            $conversation = ChatConversation::query()->with('participants')->findOrFail($message->conversation_id);
+            if (! $conversation->includesUser($userId)) {
+                abort(403, 'You do not have access to this conversation.');
+            }
+        } else {
+            abort(404);
+        }
+
+        $validated = $request->validate([
+            'emoji' => ['required', 'string', 'max:32'],
+        ]);
+
+        $emoji = trim(strip_tags((string) $validated['emoji']));
+        $emoji = preg_replace('/[\x00-\x1F\x7F]/u', '', $emoji) ?? '';
+        if ($emoji === '' || mb_strlen($emoji) > 32) {
+            return response()->json([
+                'message' => 'Please provide a valid emoji reaction.',
+                'errors' => ['emoji' => ['Please provide a valid emoji reaction.']],
+            ], 422);
+        }
+
+        $added = DB::transaction(function () use ($message, $userId, $emoji) {
+            $existing = ChatMessageReaction::query()
+                ->where('message_id', $message->id)
+                ->where('user_id', $userId)
+                ->where('emoji', $emoji)
+                ->lockForUpdate()
+                ->first();
+
+            if ($existing) {
+                $existing->delete();
+                return false;
+            }
+
+            try {
+                ChatMessageReaction::create([
+                    'message_id' => $message->id,
+                    'user_id' => $userId,
+                    'emoji' => $emoji,
+                ]);
+                return true;
+            } catch (QueryException $e) {
+                return true;
+            }
+        });
+
+        $rows = ChatMessageReaction::query()
+            ->where('message_id', $message->id)
+            ->orderBy('id')
+            ->get();
+
+        $broadcastReactions = $this->chat->aggregateMessageReactions($rows, null);
+        $viewerReactions = $this->chat->aggregateMessageReactions($rows, $userId);
+
+        $this->dispatchReactionBroadcast($message, $broadcastReactions);
+
+        return response()->json([
+            'ok' => true,
+            'message_id' => $message->id,
+            'emoji' => $emoji,
+            'added' => $added,
+            'reactions' => $viewerReactions,
         ]);
     }
 
@@ -728,6 +812,7 @@ class ChatController extends Controller
             ->get();
 
         $sentMessages = ChatMessage::query()
+            ->with('reactions')
             ->where('sender_id', $userId)
             ->orderByDesc('id')
             ->limit(50)
@@ -736,7 +821,7 @@ class ChatController extends Controller
         return response()->json([
             'drafts' => $draftsAndScheduled->where('status', 'draft')->values()->map(fn (ChatDraft $d) => $this->serializeDraft($d)),
             'scheduled' => $draftsAndScheduled->where('status', 'scheduled')->sortBy('scheduled_at')->values()->map(fn (ChatDraft $d) => $this->serializeDraft($d)),
-            'sent' => $sentMessages->map(fn (ChatMessage $m) => $this->chat->serializeMessage($m, $user))->values(),
+            'sent' => $sentMessages->map(fn (ChatMessage $m) => $this->chat->serializeMessage($m, $user, null, $userId))->values(),
         ]);
     }
 
@@ -1250,13 +1335,16 @@ class ChatController extends Controller
         $senderIds = $messages->pluck('sender_id')->all();
         $senders = $this->chat->loadUsersByIds($senderIds);
         $presences = $this->presence->loadByUserIds($senderIds);
+        $messages->loadMissing('reactions');
+        $viewerId = $request->user() ? (int) $request->user()->getAuthIdentifier() : null;
 
         $payload = [
             'messages' => $messages->map(
                 fn (ChatMessage $m) => $this->chat->serializeMessage(
                     $m,
                     $senders->get($m->sender_id),
-                    $presences->get($m->sender_id)
+                    $presences->get($m->sender_id),
+                    $viewerId
                 )
             )->values(),
             'has_more_older' => $hasMoreOlder,
@@ -1273,6 +1361,7 @@ class ChatController extends Controller
     protected function serializePinnedMessages(Builder $baseQuery): array
     {
         $pins = (clone $baseQuery)
+            ->with('reactions')
             ->where('is_pinned', true)
             ->orderByDesc('pinned_at')
             ->orderByDesc('id')
@@ -1281,12 +1370,14 @@ class ChatController extends Controller
         $senderIds = $pins->pluck('sender_id')->all();
         $senders = $this->chat->loadUsersByIds($senderIds);
         $presences = $this->presence->loadByUserIds($senderIds);
+        $viewerId = auth()->id() ? (int) auth()->id() : null;
 
         return $pins->map(
             fn (ChatMessage $m) => $this->chat->serializeMessage(
                 $m,
                 $senders->get($m->sender_id),
-                $presences->get($m->sender_id)
+                $presences->get($m->sender_id),
+                $viewerId
             )
         )->values()->all();
     }
@@ -1299,6 +1390,19 @@ class ChatController extends Controller
 
         try {
             broadcast(new MessageSent($message, $payload))->toOthers();
+        } catch (\Throwable $e) {
+            report($e);
+        }
+    }
+
+    protected function dispatchReactionBroadcast(ChatMessage $message, array $reactions): void
+    {
+        if (! config('relay.broadcasting.enabled', true)) {
+            return;
+        }
+
+        try {
+            broadcast(new MessageReactionUpdated($message, $reactions))->toOthers();
         } catch (\Throwable $e) {
             report($e);
         }
