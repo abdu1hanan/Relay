@@ -1644,7 +1644,7 @@
                                                         <span class="ml-auto text-[11px] font-medium text-amber-300/80 opacity-0 transition group-hover:opacity-100 group-focus-within:opacity-100" x-text="jumpingToMessageId === pmsg.id ? 'Jumping...' : 'Jump to message →'"></span>
                                                     </div>
                                                     <div class="mt-2 text-[14px] leading-relaxed text-zinc-200">
-                                                        <span class="whitespace-pre-wrap break-words" x-html="formatMessageBody(pmsg.body)"></span>
+                                                        <span class="whitespace-pre-wrap break-words" x-html="formatMessageBody(pmsg.body, pmsg.mentions)"></span>
                                                     </div>
                                                 </div>
                                             </button>
@@ -1820,7 +1820,7 @@
 
                                                 <!-- Normal Rendered Message -->
                                                 <template x-if="editingMessageId !== msg.id">
-                                                    <div class="mt-0.5 break-words text-[14px] leading-relaxed text-zinc-200 select-text"><span class="whitespace-pre-wrap" x-html="formatMessageBody(msg.body)"></span><span x-show="msg.edited_at" class="ml-1 text-[11px] text-zinc-500">(edited)</span></div>
+                                                    <div class="mt-0.5 break-words text-[14px] leading-relaxed text-zinc-200 select-text"><span class="whitespace-pre-wrap" x-html="formatMessageBody(msg.body, msg.mentions)"></span><span x-show="msg.edited_at" class="ml-1 text-[11px] text-zinc-500">(edited)</span></div>
                                                 </template>
 
                                                 <!-- Inline Edit Form -->
@@ -1935,12 +1935,14 @@
                                     </div>
 
                                     <!-- Textarea -->
-                                    <div class="px-3.5 pt-2.5 pb-1">
+                                    <div class="relative px-3.5 pt-2.5 pb-1">
                                         <textarea
                                             x-ref="composerInput"
                                             x-model="draft"
-                                            @input="autoResize($event.target)"
-                                            @keydown.enter="if (!$event.shiftKey) { $event.preventDefault(); sendMessage(); }"
+                                            @input="handleComposerInput($event)"
+                                            @click="detectInlineMention($event.target)"
+                                            @keyup="handleComposerKeyup($event)"
+                                            @keydown="handleComposerKeydown($event)"
                                             rows="1"
                                             :placeholder="composerPlaceholder()"
                                             class="relay-scroll max-h-36 min-h-[36px] w-full resize-none bg-transparent text-[14px] text-zinc-100 placeholder-zinc-500 focus:outline-none"
@@ -1988,14 +1990,15 @@
                                                 </div>
                                             </div>
 
-                                            <!-- @ Mention Button -->
-                                            <div class="relative" @click.away="showMentionPicker = false">
+                                            <!-- @ Mention Button & Unified Autocomplete Popover -->
+                                            <div class="relative" @click.away="closeMentionPicker()">
                                                 <button
                                                     type="button"
                                                     @click="toggleMentionPicker()"
                                                     :class="showMentionPicker ? 'bg-white/15 text-white' : 'text-zinc-400 hover:bg-white/10 hover:text-white'"
                                                     class="rounded-md px-2 py-1 text-xs font-semibold transition"
-                                                    title="Mention someone"
+                                                    title="Mention person, department, or channel (@)"
+                                                    aria-label="Mention person, department, or channel"
                                                 >
                                                     @
                                                 </button>
@@ -2004,36 +2007,68 @@
                                                     x-show="showMentionPicker"
                                                     x-cloak
                                                     x-transition.opacity.duration.150ms
-                                                    class="relay-scroll absolute bottom-9 left-0 z-40 max-h-52 w-56 overflow-y-auto rounded-xl border border-white/10 bg-[#1e2025] p-1.5 shadow-2xl"
+                                                    role="listbox"
+                                                    aria-label="Mention suggestions"
+                                                    class="relay-scroll absolute bottom-9 left-0 z-40 max-h-64 w-72 overflow-y-auto rounded-xl border border-white/10 bg-[#1e2025] p-1.5 shadow-2xl"
                                                 >
-                                                    <template x-for="u in allUsers" :key="'m-' + u.id">
+                                                    <div class="flex items-center justify-between px-2.5 py-1">
+                                                        <span class="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">Mention</span>
+                                                        <span x-show="mentionQuery" class="text-[10px] text-zinc-400" x-text="'@' + mentionQuery"></span>
+                                                    </div>
+                                                    <template x-for="(item, mIdx) in filteredMentionCandidates()" :key="'mc-' + item.type + '-' + item.id">
                                                         <button
                                                             type="button"
-                                                            @click="insertAtCursor('@' + u.name + ' '); showMentionPicker = false"
-                                                            class="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs text-zinc-200 transition hover:bg-white/10"
+                                                            role="option"
+                                                            :aria-selected="mentionActiveIndex === mIdx"
+                                                            @mouseenter="mentionActiveIndex = mIdx"
+                                                            @click="selectMentionItem(item)"
+                                                            :class="mentionActiveIndex === mIdx ? 'bg-white/15 text-white' : 'text-zinc-200 hover:bg-white/10'"
+                                                            class="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition"
                                                         >
-                                                            <span class="relative shrink-0">
-                                                                <span
-                                                                    :style="`background-color: ${avatarColor(u.id)}`"
-                                                                    class="flex h-5 w-5 items-center justify-center rounded text-[9px] font-semibold text-white"
-                                                                    x-text="u.initials"
-                                                                ></span>
-                                                                <span
-                                                                    :class="presenceDotClass(u.id, 'border-[#1e2025]')"
-                                                                    class="absolute -bottom-0.5 -right-0.5 h-2 w-2 rounded-full border"
-                                                                ></span>
+                                                            <span class="flex items-center gap-2 min-w-0">
+                                                                <template x-if="item.type === 'user'">
+                                                                    <span class="relative shrink-0">
+                                                                        <span
+                                                                            :style="`background-color: ${avatarColor(item.id)}`"
+                                                                            class="flex h-5 w-5 items-center justify-center rounded text-[9px] font-semibold text-white"
+                                                                            x-text="item.initials || '?'"
+                                                                        ></span>
+                                                                        <span
+                                                                            :class="presenceDotClass(item.id, 'border-[#1e2025]')"
+                                                                            class="absolute -bottom-0.5 -right-0.5 h-2 w-2 rounded-full border"
+                                                                        ></span>
+                                                                    </span>
+                                                                </template>
+                                                                <template x-if="item.type === 'department'">
+                                                                    <span class="flex h-5 w-5 shrink-0 items-center justify-center rounded bg-indigo-500/20 text-[10px] font-bold text-indigo-300">D</span>
+                                                                </template>
+                                                                <template x-if="item.type === 'channel'">
+                                                                    <span class="flex h-5 w-5 shrink-0 items-center justify-center rounded bg-white/10 font-mono text-[10px] text-zinc-300" x-text="item.isPrivate ? '🔒' : '#'"></span>
+                                                                </template>
+                                                                <span class="min-w-0">
+                                                                    <span class="block truncate font-medium" x-text="item.label"></span>
+                                                                    <span class="block truncate text-[10px] text-zinc-400" x-text="item.sublabel"></span>
+                                                                </span>
                                                             </span>
-                                                            <span class="truncate" x-text="u.name"></span>
+                                                            <span
+                                                                class="shrink-0 rounded bg-white/[0.08] px-1.5 py-0.5 text-[9px] uppercase tracking-wide text-zinc-400"
+                                                                x-text="item.type === 'user' ? 'Person' : (item.type === 'department' ? 'Dept' : 'Channel')"
+                                                            ></span>
                                                         </button>
                                                     </template>
-                                                    <div x-show="allUsers.length === 0" class="px-3 py-2 text-xs text-zinc-500">
-                                                        No users available
+                                                    <div x-show="filteredMentionCandidates().length === 0" class="px-3 py-3 text-center text-xs text-zinc-500">
+                                                        No matching people, departments, or channels
                                                     </div>
                                                 </div>
                                             </div>
                                         </div>
 
                                         <div class="flex items-center gap-1.5">
+                                            <span
+                                                x-show="draftSaveStatus === 'saving' || draftSaveStatus === 'saved'"
+                                                class="text-[10px] text-zinc-500"
+                                                x-text="draftSaveStatus === 'saving' ? 'Saving draft...' : 'Draft saved'"
+                                            ></span>
                                             <!-- Draft Pencil Icon + Popover -->
                                             <div
                                                 class="relative"
@@ -3370,6 +3405,14 @@ function relayApp() {
         showFormattingBar: true,
         showEmojiPicker: false,
         showMentionPicker: false,
+        mentionQuery: '',
+        mentionTriggerIndex: null,
+        mentionActiveIndex: 0,
+        composerMentions: [],
+        draftAutoSaveTimer: null,
+        draftDirty: false,
+        draftSaveStatus: '',
+        draftSyncSeq: 0,
         quickEmojis: ['👍', '❤️', '😂', '🎉', '🔥', '👀', '✅', '🙏', '🚀', '💯', '👏', '😊'],
 
         showChannelModal: false,
@@ -3403,6 +3446,11 @@ function relayApp() {
         },
 
         destroy() {
+            this.flushActiveDraftOnUnload();
+            if (this.draftAutoSaveTimer) {
+                clearTimeout(this.draftAutoSaveTimer);
+                this.draftAutoSaveTimer = null;
+            }
             if (this.liveSyncInterval) {
                 clearInterval(this.liveSyncInterval);
                 this.liveSyncInterval = null;
@@ -3465,7 +3513,7 @@ function relayApp() {
             this.showProfileMenu = false;
             this.showNotificationPauseOptions = false;
             this.showEmojiPicker = false;
-            this.showMentionPicker = false;
+            this.closeMentionPicker();
             this.showDraftPopover = false;
             this.showScheduleMenu = false;
             this.searchFocused = false;
@@ -3698,6 +3746,7 @@ function relayApp() {
         },
 
         async openDraftsView() {
+            await this.flushActiveDraft();
             this.viewingDrafts = true;
             this.composingNew = false;
             this.showDetailsDrawer = false;
@@ -3712,18 +3761,167 @@ function relayApp() {
             }
         },
 
+        findThreadDraft(type, id) {
+            if (!type || !id) return null;
+            return this.drafts.find((d) => (type === 'channel' ? d.channel_id === id : d.conversation_id === id)) || null;
+        },
+
+        hydrateThreadDraft(type, id) {
+            const existing = this.findThreadDraft(type, id);
+            if (existing) {
+                this.draft = existing.body || '';
+                this.activeDraftId = existing.id;
+                this.composerMentions = Array.isArray(existing.mentions) ? [...existing.mentions] : [];
+                this.draftDirty = false;
+                this.draftSaveStatus = 'saved';
+            } else {
+                this.draft = '';
+                this.activeDraftId = null;
+                this.composerMentions = [];
+                this.draftDirty = false;
+                this.draftSaveStatus = '';
+            }
+            this.$nextTick(() => {
+                if (this.$refs?.composerInput) {
+                    this.autoResize(this.$refs.composerInput);
+                }
+            });
+        },
+
+        scheduleDraftAutoSave() {
+            if (!this.activeItem || !this.activeType || !this.activeId) return;
+            if (this.draftAutoSaveTimer) {
+                clearTimeout(this.draftAutoSaveTimer);
+            }
+            this.draftAutoSaveTimer = setTimeout(() => {
+                this.draftAutoSaveTimer = null;
+                this.flushActiveDraft();
+            }, 600);
+        },
+
+        async flushActiveDraft() {
+            if (this.draftAutoSaveTimer) {
+                clearTimeout(this.draftAutoSaveTimer);
+                this.draftAutoSaveTimer = null;
+            }
+            if (!this.activeItem || !this.activeType || !this.activeId) return;
+
+            const type = this.activeType;
+            const id = this.activeId;
+            const body = this.draft.trim();
+            const draftId = this.activeDraftId;
+            const mentions = this.activeComposerMentions();
+
+            if (!body) {
+                if (draftId) {
+                    this.draftDirty = false;
+                    this.draftSaveStatus = '';
+                    this.activeDraftId = null;
+                    this.drafts = this.drafts.filter((d) => d.id !== draftId);
+                    try {
+                        await this.fetchJson(`${baseUrl}/drafts/${draftId}`, { method: 'DELETE' }, true);
+                    } catch (_) {
+                        // Ignore silent cleanup failure
+                    }
+                }
+                return;
+            }
+
+            if (!this.draftDirty && draftId) return;
+
+            const seq = ++this.draftSyncSeq;
+            this.draftDirty = false;
+            this.draftSaveStatus = 'saving';
+
+            const payload = {
+                body,
+                mentions,
+                status: 'draft',
+                auto_save: true,
+                channel_id: type === 'channel' ? id : null,
+                conversation_id: type === 'dm' ? id : null,
+            };
+
+            try {
+                const data = draftId
+                    ? await this.fetchJson(`${baseUrl}/drafts/${draftId}`, { method: 'PATCH', body: JSON.stringify({ body, mentions }) }, true)
+                    : await this.fetchJson(`${baseUrl}/drafts`, { method: 'POST', body: JSON.stringify(payload) }, true);
+
+                if (data?.draft) {
+                    this.drafts = [data.draft, ...this.drafts.filter((d) => d.id !== data.draft.id)];
+                    if (this.activeType === type && this.activeId === id) {
+                        this.activeDraftId = data.draft.id;
+                    }
+                }
+                if (seq === this.draftSyncSeq) {
+                    this.draftSaveStatus = 'saved';
+                }
+            } catch (_) {
+                if (this.activeType === type && this.activeId === id) {
+                    this.draftDirty = true;
+                }
+                if (seq === this.draftSyncSeq) {
+                    this.draftSaveStatus = 'error';
+                }
+            }
+        },
+
+        flushActiveDraftOnUnload() {
+            if (!this.activeItem || !this.activeType || !this.activeId) return;
+            const body = this.draft.trim();
+            if (!body || (!this.draftDirty && this.activeDraftId)) return;
+
+            this.draftDirty = false;
+            const csrf = typeof document !== 'undefined'
+                ? (document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '')
+                : '';
+            const mentions = this.activeComposerMentions();
+            const isUpdate = Boolean(this.activeDraftId);
+            const url = isUpdate ? `${baseUrl}/drafts/${this.activeDraftId}` : `${baseUrl}/drafts`;
+            const method = isUpdate ? 'PATCH' : 'POST';
+            const payload = isUpdate
+                ? { body, mentions }
+                : {
+                    body,
+                    mentions,
+                    status: 'draft',
+                    auto_save: true,
+                    channel_id: this.activeType === 'channel' ? this.activeId : null,
+                    conversation_id: this.activeType === 'dm' ? this.activeId : null,
+                };
+
+            if (typeof fetch === 'function') {
+                fetch(url, {
+                    method,
+                    keepalive: true,
+                    headers: {
+                        'Accept': 'application/json',
+                        'Content-Type': 'application/json',
+                        'X-CSRF-TOKEN': csrf,
+                    },
+                    body: JSON.stringify(payload),
+                }).catch(() => {});
+            }
+        },
+
         async saveCurrentAsDraft() {
             const body = this.draft.trim();
             if (!body || !this.activeItem) return;
+            if (this.draftAutoSaveTimer) {
+                clearTimeout(this.draftAutoSaveTimer);
+                this.draftAutoSaveTimer = null;
+            }
+            const mentions = this.activeComposerMentions();
             const payload = {
                 body,
+                mentions,
                 status: 'draft',
                 channel_id: this.activeType === 'channel' ? this.activeId : null,
                 conversation_id: this.activeType === 'dm' ? this.activeId : null,
             };
             try {
                 const data = this.activeDraftId
-                    ? await this.fetchJson(`${baseUrl}/drafts/${this.activeDraftId}`, { method: 'PATCH', body: JSON.stringify({ body }) })
+                    ? await this.fetchJson(`${baseUrl}/drafts/${this.activeDraftId}`, { method: 'PATCH', body: JSON.stringify({ body, mentions }) })
                     : await this.fetchJson(`${baseUrl}/drafts`, { method: 'POST', body: JSON.stringify(payload) });
 
                 if (data.draft) {
@@ -3731,16 +3929,27 @@ function relayApp() {
                     this.drafts.unshift(data.draft);
                 }
                 this.draft = '';
+                this.composerMentions = [];
                 this.activeDraftId = null;
+                this.draftDirty = false;
+                this.draftSaveStatus = '';
             } catch (_) {
                 // Error toast handled by fetchJson
             }
         },
 
         loadDraftIntoComposer(d) {
-            this.draft = d.body;
+            this.draft = d.body || '';
             this.activeDraftId = d.id;
-            this.$nextTick(() => this.$refs.composerInput?.focus());
+            this.composerMentions = Array.isArray(d.mentions) ? [...d.mentions] : [];
+            this.draftDirty = false;
+            this.draftSaveStatus = 'saved';
+            this.$nextTick(() => {
+                if (this.$refs?.composerInput) {
+                    this.autoResize(this.$refs.composerInput);
+                    this.$refs.composerInput.focus();
+                }
+            });
         },
 
         async openDraftInThread(d) {
@@ -3812,8 +4021,14 @@ function relayApp() {
         async scheduleMessageAt(iso) {
             const body = this.draft.trim();
             if (!body || !this.activeItem) return;
+            if (this.draftAutoSaveTimer) {
+                clearTimeout(this.draftAutoSaveTimer);
+                this.draftAutoSaveTimer = null;
+            }
+            const mentions = this.activeComposerMentions();
             const payload = {
                 body,
+                mentions,
                 status: 'scheduled',
                 scheduled_at: iso,
                 channel_id: this.activeType === 'channel' ? this.activeId : null,
@@ -3833,6 +4048,9 @@ function relayApp() {
                     this.activeDraftId = null;
                 }
                 this.draft = '';
+                this.composerMentions = [];
+                this.draftDirty = false;
+                this.draftSaveStatus = '';
             } catch (_) {
                 // Error toast handled by fetchJson
             }
@@ -3999,34 +4217,211 @@ function relayApp() {
             this.wrapSelection('[', `](${trimmed})`);
         },
 
-        formatMessageBody(body) {
-            const escaped = String(body || '')
+        escapeHtml(str) {
+            return String(str || '')
                 .replace(/&/g, '&amp;')
                 .replace(/</g, '&lt;')
                 .replace(/>/g, '&gt;')
                 .replace(/"/g, '&quot;')
                 .replace(/'/g, '&#39;');
+        },
 
+        escapeRegExp(str) {
+            return String(str || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        },
+
+        highlightMentionsInHtml(html, mentions = []) {
+            if (!Array.isArray(mentions) || mentions.length === 0) return html;
+            const normalized = mentions
+                .filter((m) => m && m.label && ['user', 'department', 'channel'].includes(m.type) && Number(m.id) > 0)
+                .sort((a, b) => String(b.label).length - String(a.label).length);
+
+            if (normalized.length === 0) return html;
+
+            const parts = html.split(/(<[^>]+>)/g);
+            const currentUserId = Number(this.currentUser?.id || 0);
+
+            return parts.map((segment) => {
+                if (!segment || segment.startsWith('<')) return segment;
+                let out = segment;
+                for (const m of normalized) {
+                    const escapedLabel = this.escapeHtml(String(m.label).trim());
+                    if (!escapedLabel) continue;
+                    const pattern = new RegExp(`(^|[\\s(>])(@${this.escapeRegExp(escapedLabel)})(?=$|[\\s.,!?;:)<])`, 'g');
+                    const isSelf = m.type === 'user' && Number(m.id) === currentUserId;
+                    const cls = isSelf
+                        ? 'rounded bg-amber-400/20 px-1 py-0.5 font-medium text-amber-200 ring-1 ring-amber-400/40'
+                        : 'rounded bg-indigo-500/20 px-1 py-0.5 font-medium text-indigo-300';
+                    const safeType = m.type;
+                    const safeId = Number(m.id);
+                    out = out.replace(pattern, (_, lead, token) => `${lead}<span class="${cls}" data-mention-type="${safeType}" data-mention-id="${safeId}">${token}</span>`);
+                }
+                return out;
+            }).join('');
+        },
+
+        formatInlineText(escapedLine, mentions = []) {
             const codeTokens = [];
             const stashCode = (html) => {
                 const idx = codeTokens.length;
                 codeTokens.push(html);
-                return `\u0000CODE${idx}\u0000`;
+                return `\u0000ICODE${idx}\u0000`;
             };
 
-            const withCodePlaceholders = escaped
-                .replace(/```([\s\S]*?)```/g, (_, code) => stashCode(`<pre class="my-1 overflow-x-auto rounded-lg bg-black/40 p-2.5 font-mono text-xs text-zinc-200"><code>${code}</code></pre>`))
-                .replace(/`([^`]+)`/g, (_, code) => stashCode(`<code class="rounded bg-white/10 px-1.5 py-0.5 font-mono text-[12.5px] text-amber-300">${code}</code>`));
+            const withInlineCode = escapedLine.replace(
+                /`([^`]+)`/g,
+                (_, code) => stashCode(`<code class="rounded bg-white/10 px-1.5 py-0.5 font-mono text-[12.5px] text-amber-300">${code}</code>`)
+            );
 
-            const formatted = withCodePlaceholders
+            let formatted = withInlineCode
                 .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)<>"']+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer" class="text-indigo-400 underline hover:text-indigo-300">$1</a>')
                 .replace(/\*\*([^*]+)\*\*/g, '<strong class="font-semibold text-white">$1</strong>')
                 .replace(/__([^_]+)__/g, '<span class="underline">$1</span>')
                 .replace(/\*([^*]+)\*/g, '<em class="italic">$1</em>')
-                .replace(/~~([^~]+)~~/g, '<del class="line-through opacity-75">$1</del>')
-                .replace(/^&gt;\s?(.*)$/gm, '<span class="block border-l-2 border-zinc-500 pl-2.5 text-zinc-300">$1</span>');
+                .replace(/~~([^~]+)~~/g, '<del class="line-through opacity-75">$1</del>');
 
-            return formatted.replace(/\u0000CODE(\d+)\u0000/g, (_, idx) => codeTokens[Number(idx)] || '');
+            formatted = this.highlightMentionsInHtml(formatted, mentions);
+
+            return formatted.replace(/\u0000ICODE(\d+)\u0000/g, (_, idx) => codeTokens[Number(idx)] || '');
+        },
+
+        formatMessageBody(body, mentions = []) {
+            const escaped = this.escapeHtml(body);
+            const blockTokens = [];
+            const stashBlock = (html) => {
+                const idx = blockTokens.length;
+                blockTokens.push(html);
+                return `\u0000FBLOCK${idx}\u0000`;
+            };
+
+            const withFencedCode = escaped.replace(
+                /```([\s\S]*?)```/g,
+                (_, code) => stashBlock(`<pre class="my-1 overflow-x-auto rounded-lg bg-black/40 p-2.5 font-mono text-xs text-zinc-200"><code>${code}</code></pre>`)
+            );
+
+            const lines = withFencedCode.split('\n');
+            const blocks = [];
+            const listStack = [];
+            let pendingPlain = [];
+
+            const flushPlain = () => {
+                if (pendingPlain.length > 0) {
+                    blocks.push({ kind: 'plain', html: pendingPlain.join('\n') });
+                    pendingPlain = [];
+                }
+            };
+
+            const closeListsTo = (targetDepth = 0) => {
+                let html = '';
+                while (listStack.length > targetDepth) {
+                    const top = listStack.pop();
+                    if (top.hasOpenLi) {
+                        html += '</li>';
+                    }
+                    html += `</${top.type}>`;
+                }
+                return html;
+            };
+
+            const openListTag = (type, nested = false) => {
+                const base = type === 'ol' ? 'list-decimal' : 'list-disc';
+                const margin = nested ? 'mt-0.5' : 'my-1';
+                return `<${type} class="${margin} ${base} space-y-0.5 pl-5">`;
+            };
+
+            let activeListHtml = '';
+            const flushList = () => {
+                if (listStack.length > 0) {
+                    activeListHtml += closeListsTo(0);
+                    blocks.push({ kind: 'block', html: activeListHtml });
+                    activeListHtml = '';
+                }
+            };
+
+            for (const line of lines) {
+                const blockMatch = line.match(/^\u0000FBLOCK(\d+)\u0000$/);
+                if (blockMatch) {
+                    flushList();
+                    flushPlain();
+                    blocks.push({ kind: 'block', html: blockTokens[Number(blockMatch[1])] || '' });
+                    continue;
+                }
+
+                const ulMatch = line.match(/^([ \t]*)[-*]\s+(.*)$/);
+                const olMatch = !ulMatch ? line.match(/^([ \t]*)\d+\.\s+(.*)$/) : null;
+
+                if (ulMatch || olMatch) {
+                    flushPlain();
+                    const rawIndent = (ulMatch || olMatch)[1].replace(/\t/g, '  ');
+                    const indent = rawIndent.length;
+                    const type = ulMatch ? 'ul' : 'ol';
+                    const content = (ulMatch || olMatch)[2];
+
+                    if (listStack.length === 0) {
+                        activeListHtml += openListTag(type, false);
+                        listStack.push({ type, indent, hasOpenLi: false });
+                    } else {
+                        let top = listStack[listStack.length - 1];
+                        if (indent > top.indent) {
+                            activeListHtml += openListTag(type, true);
+                            listStack.push({ type, indent, hasOpenLi: false });
+                        } else {
+                            while (listStack.length > 1 && indent < listStack[listStack.length - 1].indent) {
+                                const closed = listStack.pop();
+                                if (closed.hasOpenLi) activeListHtml += '</li>';
+                                activeListHtml += `</${closed.type}>`;
+                            }
+                            top = listStack[listStack.length - 1];
+                            if (top.type !== type) {
+                                if (top.hasOpenLi) activeListHtml += '</li>';
+                                activeListHtml += `</${top.type}>`;
+                                listStack.pop();
+                                activeListHtml += openListTag(type, listStack.length > 0);
+                                listStack.push({ type, indent, hasOpenLi: false });
+                            } else if (top.hasOpenLi) {
+                                activeListHtml += '</li>';
+                                top.hasOpenLi = false;
+                            }
+                        }
+                    }
+
+                    activeListHtml += `<li>${this.formatInlineText(content, mentions)}`;
+                    listStack[listStack.length - 1].hasOpenLi = true;
+                    continue;
+                }
+
+                flushList();
+
+                const quoteMatch = line.match(/^&gt;\s?(.*)$/);
+                if (quoteMatch) {
+                    flushPlain();
+                    blocks.push({
+                        kind: 'block',
+                        html: `<span class="block border-l-2 border-zinc-500 pl-2.5 text-zinc-300">${this.formatInlineText(quoteMatch[1], mentions)}</span>`,
+                    });
+                    continue;
+                }
+
+                const inlineHtml = this.formatInlineText(line, mentions).replace(
+                    /\u0000FBLOCK(\d+)\u0000/g,
+                    (_, idx) => blockTokens[Number(idx)] || ''
+                );
+                pendingPlain.push(inlineHtml);
+            }
+
+            flushList();
+            flushPlain();
+
+            let result = '';
+            for (let i = 0; i < blocks.length; i++) {
+                const curr = blocks[i];
+                const prev = i > 0 ? blocks[i - 1] : null;
+                if (prev && prev.kind === 'plain' && curr.kind === 'plain') {
+                    result += '\n';
+                }
+                result += curr.html;
+            }
+            return result;
         },
 
         wrapSelection(prefix, suffix) {
@@ -4036,6 +4431,8 @@ function relayApp() {
             const end = el.selectionEnd ?? this.draft.length;
             const selected = this.draft.slice(start, end) || 'text';
             this.draft = this.draft.slice(0, start) + prefix + selected + suffix + this.draft.slice(end);
+            this.draftDirty = true;
+            this.scheduleDraftAutoSave();
             this.$nextTick(() => {
                 el.focus();
                 el.setSelectionRange(start + prefix.length, start + prefix.length + selected.length);
@@ -4045,6 +4442,8 @@ function relayApp() {
         prefixLine(prefix) {
             const el = this.$refs.composerInput;
             this.draft = this.draft ? `${this.draft}\n${prefix}` : prefix;
+            this.draftDirty = true;
+            this.scheduleDraftAutoSave();
             this.$nextTick(() => el?.focus());
         },
 
@@ -4052,11 +4451,15 @@ function relayApp() {
             const el = this.$refs.composerInput;
             if (!el) {
                 this.draft += text;
+                this.draftDirty = true;
+                this.scheduleDraftAutoSave();
                 return;
             }
             const start = el.selectionStart ?? this.draft.length;
             const end = el.selectionEnd ?? this.draft.length;
             this.draft = this.draft.slice(0, start) + text + this.draft.slice(end);
+            this.draftDirty = true;
+            this.scheduleDraftAutoSave();
             this.$nextTick(() => {
                 el.focus();
                 const pos = start + text.length;
@@ -4064,12 +4467,192 @@ function relayApp() {
             });
         },
 
+        mentionCandidates() {
+            const candidates = [];
+            const seenUsers = new Set();
+
+            const addUser = (u) => {
+                if (!u || !u.id || seenUsers.has(u.id)) return;
+                seenUsers.add(u.id);
+                candidates.push({
+                    type: 'user',
+                    id: Number(u.id),
+                    label: String(u.name || 'User'),
+                    sublabel: u.email || 'Member',
+                    initials: u.initials || '?',
+                });
+            };
+
+            (this.allUsers || []).forEach(addUser);
+            (this.conversations || []).forEach((dm) => {
+                if (!dm.is_group && dm.other_user) addUser(dm.other_user);
+                if (Array.isArray(dm.participants)) dm.participants.forEach(addUser);
+            });
+
+            (this.departments || []).forEach((dept) => {
+                if (!dept || !dept.id) return;
+                candidates.push({
+                    type: 'department',
+                    id: Number(dept.id),
+                    label: String(dept.name || 'Department'),
+                    sublabel: `${dept.member_count ?? 0} members`,
+                });
+            });
+
+            const seenChannels = new Set();
+            const channelSources = [...(this.channels || []), ...(this.browsableChannels || [])];
+            channelSources.forEach((ch) => {
+                if (!ch || !ch.id || seenChannels.has(ch.id)) return;
+                seenChannels.add(ch.id);
+                candidates.push({
+                    type: 'channel',
+                    id: Number(ch.id),
+                    label: String(ch.name || 'channel'),
+                    sublabel: ch.visibility === 'private' ? 'Private channel' : 'Public channel',
+                    isPrivate: ch.visibility === 'private',
+                });
+            });
+
+            return candidates;
+        },
+
+        filteredMentionCandidates() {
+            const q = this.mentionQuery.trim().toLowerCase();
+            const all = this.mentionCandidates();
+            if (!q) return all.slice(0, 15);
+            return all.filter((item) =>
+                item.label.toLowerCase().includes(q) || item.sublabel.toLowerCase().includes(q)
+            ).slice(0, 15);
+        },
+
+        detectInlineMention(el) {
+            if (!el) return;
+            const cursor = el.selectionStart ?? this.draft.length;
+            const before = this.draft.slice(0, cursor);
+            const match = before.match(/(^|\s)@([^\s@\n]{0,40})$/);
+            if (match) {
+                const nextQuery = match[2];
+                const triggerIdx = cursor - nextQuery.length - 1;
+                const changedQuery = nextQuery !== this.mentionQuery || !this.showMentionPicker;
+                this.mentionTriggerIndex = triggerIdx;
+                this.mentionQuery = nextQuery;
+                this.showMentionPicker = true;
+                this.showEmojiPicker = false;
+                if (changedQuery) {
+                    this.mentionActiveIndex = 0;
+                }
+                if (this.allUsers.length === 0) {
+                    this.ensureAllUsersLoaded();
+                }
+            } else if (this.mentionTriggerIndex !== null) {
+                this.closeMentionPicker();
+            }
+        },
+
+        handleComposerInput(event) {
+            const target = event?.target || this.$refs?.composerInput;
+            if (target) {
+                this.autoResize(target);
+            }
+            this.draftDirty = true;
+            this.scheduleDraftAutoSave();
+            this.detectInlineMention(target);
+        },
+
+        handleComposerKeyup(event) {
+            if (['ArrowUp', 'ArrowDown', 'Enter', 'Escape', 'Tab'].includes(event?.key)) return;
+            this.detectInlineMention(event?.target || this.$refs?.composerInput);
+        },
+
+        handleComposerKeydown(event) {
+            if (this.showMentionPicker) {
+                const candidates = this.filteredMentionCandidates();
+                if (event.key === 'ArrowDown' && candidates.length > 0) {
+                    event.preventDefault();
+                    this.mentionActiveIndex = (this.mentionActiveIndex + 1) % candidates.length;
+                    return;
+                }
+                if (event.key === 'ArrowUp' && candidates.length > 0) {
+                    event.preventDefault();
+                    this.mentionActiveIndex = (this.mentionActiveIndex - 1 + candidates.length) % candidates.length;
+                    return;
+                }
+                if ((event.key === 'Enter' || event.key === 'Tab') && !event.shiftKey && candidates.length > 0) {
+                    event.preventDefault();
+                    const picked = candidates[this.mentionActiveIndex] || candidates[0];
+                    this.selectMentionItem(picked);
+                    return;
+                }
+                if (event.key === 'Escape') {
+                    event.preventDefault();
+                    this.closeMentionPicker();
+                    return;
+                }
+            }
+
+            if (event.key === 'Enter' && !event.shiftKey) {
+                event.preventDefault();
+                this.sendMessage();
+            }
+        },
+
+        selectMentionItem(item) {
+            if (!item) return;
+            const el = this.$refs?.composerInput;
+            const token = `@${item.label} `;
+
+            if (this.mentionTriggerIndex !== null) {
+                const start = this.mentionTriggerIndex;
+                const replaceEnd = start + 1 + this.mentionQuery.length;
+                this.draft = this.draft.slice(0, start) + token + this.draft.slice(replaceEnd);
+                const nextPos = start + token.length;
+                this.$nextTick(() => {
+                    if (el && typeof el.focus === 'function') {
+                        el.focus();
+                        if (typeof el.setSelectionRange === 'function') {
+                            el.setSelectionRange(nextPos, nextPos);
+                        }
+                    }
+                });
+            } else {
+                this.insertAtCursor(token);
+            }
+
+            if (!this.composerMentions.some((m) => m.type === item.type && Number(m.id) === Number(item.id))) {
+                this.composerMentions = [
+                    ...this.composerMentions,
+                    { type: item.type, id: Number(item.id), label: item.label },
+                ];
+            }
+
+            this.draftDirty = true;
+            this.scheduleDraftAutoSave();
+            this.closeMentionPicker();
+        },
+
+        activeComposerMentions() {
+            const bodyLower = this.draft.toLowerCase();
+            return this.composerMentions.filter((m) => m && m.label && bodyLower.includes(`@${String(m.label).toLowerCase()}`));
+        },
+
+        closeMentionPicker() {
+            this.showMentionPicker = false;
+            this.mentionQuery = '';
+            this.mentionTriggerIndex = null;
+            this.mentionActiveIndex = 0;
+        },
+
         async toggleMentionPicker() {
             this.showEmojiPicker = false;
-            this.showMentionPicker = !this.showMentionPicker;
             if (this.showMentionPicker) {
-                await this.ensureAllUsersLoaded();
+                this.closeMentionPicker();
+                return;
             }
+            this.mentionQuery = '';
+            this.mentionTriggerIndex = null;
+            this.mentionActiveIndex = 0;
+            this.showMentionPicker = true;
+            await this.ensureAllUsersLoaded();
         },
 
         copyMessage(msg) {
@@ -4208,6 +4791,7 @@ function relayApp() {
                 }
             };
             this._boundPageHide = () => {
+                this.flushActiveDraftOnUnload();
                 this.markPresenceOffline();
             };
 
@@ -4513,9 +5097,13 @@ function relayApp() {
         },
 
         async selectChannel(channel) {
+            const switchingThread = this.activeType !== 'channel' || this.activeId !== channel.id;
+            if (switchingThread && this.activeItem && (this.draftDirty || this.draft.trim().length > 0 || this.activeDraftId)) {
+                await this.flushActiveDraft();
+            }
             this.viewingDrafts = false;
             this.composingNew = false;
-            this.activeDraftId = null;
+            this.closeMentionPicker();
             this.activeTab = 'messages';
             this.activeType = 'channel';
             this.activeId = channel.id;
@@ -4523,6 +5111,9 @@ function relayApp() {
             this.sidebarOpen = false;
             channel.unread_count = 0;
             this.resetThreadViewState();
+            if (switchingThread) {
+                this.hydrateThreadDraft('channel', channel.id);
+            }
 
             if (this.showDetailsDrawer) {
                 this.loadDrawerMembers();
@@ -4533,9 +5124,13 @@ function relayApp() {
         },
 
         async selectDm(dm) {
+            const switchingThread = this.activeType !== 'dm' || this.activeId !== dm.id;
+            if (switchingThread && this.activeItem && (this.draftDirty || this.draft.trim().length > 0 || this.activeDraftId)) {
+                await this.flushActiveDraft();
+            }
             this.viewingDrafts = false;
             this.composingNew = false;
-            this.activeDraftId = null;
+            this.closeMentionPicker();
             this.activeTab = 'messages';
             this.activeType = 'dm';
             this.activeId = dm.id;
@@ -4543,6 +5138,9 @@ function relayApp() {
             this.sidebarOpen = false;
             dm.unread_count = 0;
             this.resetThreadViewState();
+            if (switchingThread) {
+                this.hydrateThreadDraft('dm', dm.id);
+            }
 
             if (this.showDetailsDrawer) {
                 this.loadDrawerMembers();
@@ -4652,6 +5250,13 @@ function relayApp() {
             const body = this.draft.trim();
             if (!body || !this.activeItem || this.sending) return;
 
+            if (this.draftAutoSaveTimer) {
+                clearTimeout(this.draftAutoSaveTimer);
+                this.draftAutoSaveTimer = null;
+            }
+            this.draftDirty = false;
+            const mentions = this.activeComposerMentions();
+
             this.sending = true;
             const url = this.activeType === 'channel'
                 ? `${baseUrl}/channels/${this.activeId}/messages`
@@ -4660,7 +5265,7 @@ function relayApp() {
             try {
                 const data = await this.fetchJson(url, {
                     method: 'POST',
-                    body: JSON.stringify({ body }),
+                    body: JSON.stringify({ body, mentions }),
                 });
                 if (this.hasMoreNewer) {
                     await this.jumpToLatestMessages();
@@ -4668,11 +5273,15 @@ function relayApp() {
                     this.messages.push(data.message);
                 }
                 if (this.activeDraftId) {
-                    await this.fetchJson(`${baseUrl}/drafts/${this.activeDraftId}`, { method: 'DELETE' }, true).catch(() => {});
-                    this.drafts = this.drafts.filter((d) => d.id !== this.activeDraftId);
+                    const deletedId = this.activeDraftId;
+                    await this.fetchJson(`${baseUrl}/drafts/${deletedId}`, { method: 'DELETE' }, true).catch(() => {});
+                    this.drafts = this.drafts.filter((d) => d.id !== deletedId);
                     this.activeDraftId = null;
                 }
                 this.draft = '';
+                this.composerMentions = [];
+                this.draftSaveStatus = '';
+                this.closeMentionPicker();
                 if (this.$refs.composerInput) {
                     this.$refs.composerInput.style.height = 'auto';
                 }
@@ -4708,6 +5317,7 @@ function relayApp() {
         },
 
         async openNewMessageView() {
+            await this.flushActiveDraft();
             this.viewingDrafts = false;
             this.composingNew = true;
             this.sidebarOpen = false;
@@ -4971,6 +5581,14 @@ function relayApp() {
                         : c
                 ));
                 if (this.activeType === 'channel' && this.activeId === channel.id) {
+                    if (this.draftAutoSaveTimer) {
+                        clearTimeout(this.draftAutoSaveTimer);
+                        this.draftAutoSaveTimer = null;
+                    }
+                    this.draftDirty = false;
+                    this.activeItem = null;
+                    this.activeType = null;
+                    this.activeId = null;
                     this.selectFallbackThread();
                 }
                 this.showLeaveChannelModal = false;
@@ -5565,6 +6183,14 @@ function relayApp() {
                 this.channels = this.channels.filter((c) => c.id !== channelId);
                 this.browsableChannels = this.browsableChannels.filter((c) => c.id !== channelId);
                 if (this.activeType === 'channel' && this.activeId === channelId) {
+                    if (this.draftAutoSaveTimer) {
+                        clearTimeout(this.draftAutoSaveTimer);
+                        this.draftAutoSaveTimer = null;
+                    }
+                    this.draftDirty = false;
+                    this.activeItem = null;
+                    this.activeType = null;
+                    this.activeId = null;
                     this.selectFallbackThread();
                 }
                 this.showChannelModal = false;

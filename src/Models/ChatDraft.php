@@ -14,6 +14,7 @@ class ChatDraft extends Model
         'channel_id',
         'conversation_id',
         'body',
+        'mentions',
         'status',
         'scheduled_at',
     ];
@@ -22,6 +23,7 @@ class ChatDraft extends Model
         'user_id' => 'integer',
         'channel_id' => 'integer',
         'conversation_id' => 'integer',
+        'mentions' => 'array',
         'scheduled_at' => 'datetime',
     ];
 

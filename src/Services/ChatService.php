@@ -927,6 +927,7 @@ class ChatService
             'conversation_id' => $message->conversation_id,
             'sender_id' => $message->sender_id,
             'body' => $message->body,
+            'mentions' => is_array($message->mentions) ? array_values($message->mentions) : [],
             'is_pinned' => (bool) $message->is_pinned,
             'pinned_at' => $message->pinned_at?->toIso8601String(),
             'edited_at' => $message->edited_at?->toIso8601String(),
@@ -937,6 +938,58 @@ class ChatService
                 ? $this->access->serializeUser($senderObj, $senderPresence, $this->presence)
                 : $this->unknownUserPayload((int) $message->sender_id, $senderPresence),
         ];
+    }
+
+    /**
+     * Normalize, deduplicate, and reconcile structured mention metadata against message body.
+     *
+     * @return array<int, array{type: string, id: int, label: string}>
+     */
+    public function sanitizeMentions(mixed $rawMentions, string $body): array
+    {
+        if (! is_array($rawMentions) || $rawMentions === []) {
+            return [];
+        }
+
+        $allowedTypes = ['user', 'department', 'channel'];
+        $seen = [];
+        $sanitized = [];
+
+        foreach ($rawMentions as $item) {
+            if (! is_array($item)) {
+                continue;
+            }
+
+            $type = isset($item['type']) ? (string) $item['type'] : '';
+            $id = isset($item['id']) ? (int) $item['id'] : 0;
+            $label = isset($item['label']) ? trim(strip_tags((string) $item['label'])) : '';
+            $label = preg_replace('/[\x00-\x1F\x7F]/u', '', $label) ?? '';
+
+            if (! in_array($type, $allowedTypes, true) || $id <= 0 || $label === '') {
+                continue;
+            }
+
+            $tokenPresent = mb_stripos($body, '@' . $label) !== false
+                || ($type === 'channel' && mb_stripos($body, '#' . $label) !== false);
+
+            if (! $tokenPresent) {
+                continue;
+            }
+
+            $key = $type . ':' . $id;
+            if (isset($seen[$key])) {
+                continue;
+            }
+            $seen[$key] = true;
+
+            $sanitized[] = [
+                'type' => $type,
+                'id' => $id,
+                'label' => mb_substr($label, 0, 120),
+            ];
+        }
+
+        return $sanitized;
     }
 
     /**
@@ -978,6 +1031,7 @@ class ChatService
                     'conversation_id' => $locked->conversation_id,
                     'sender_id' => $locked->user_id,
                     'body' => $locked->body,
+                    'mentions' => $this->sanitizeMentions($locked->mentions ?? [], (string) $locked->body),
                 ]);
 
                 if ($locked->conversation_id) {

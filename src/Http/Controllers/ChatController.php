@@ -344,15 +344,19 @@ class ChatController extends Controller
             abort(403, 'You do not have permission to post in this channel.');
         }
 
-        $validated = $request->validate([
+        $validated = $request->validate(array_merge([
             'body' => ['required', 'string', 'max:5000'],
-        ]);
+        ], $this->mentionValidationRules()));
+
+        $body = trim($validated['body']);
+        $mentions = $this->chat->sanitizeMentions($validated['mentions'] ?? [], $body);
 
         $userId = (int) $user->getAuthIdentifier();
         $message = ChatMessage::create([
             'channel_id' => $channel->id,
             'sender_id' => $userId,
-            'body' => trim($validated['body']),
+            'body' => $body,
+            'mentions' => $mentions,
         ]);
 
         $this->chat->markChannelAsRead($user, $channel);
@@ -452,14 +456,18 @@ class ChatController extends Controller
             abort(403, 'You do not have access to this conversation.');
         }
 
-        $validated = $request->validate([
+        $validated = $request->validate(array_merge([
             'body' => ['required', 'string', 'max:5000'],
-        ]);
+        ], $this->mentionValidationRules()));
+
+        $body = trim($validated['body']);
+        $mentions = $this->chat->sanitizeMentions($validated['mentions'] ?? [], $body);
 
         $message = ChatMessage::create([
             'conversation_id' => $conversation->id,
             'sender_id' => $userId,
-            'body' => trim($validated['body']),
+            'body' => $body,
+            'mentions' => $mentions,
         ]);
 
         $conversation->update(['last_message_at' => now()]);
@@ -624,12 +632,18 @@ class ChatController extends Controller
             abort(403, 'You can only edit your own messages.');
         }
 
-        $validated = $request->validate([
+        $validated = $request->validate(array_merge([
             'body' => ['required', 'string', 'max:5000'],
-        ]);
+        ], $this->mentionValidationRules()));
+
+        $body = trim($validated['body']);
+        $mentions = array_key_exists('mentions', $validated)
+            ? $this->chat->sanitizeMentions($validated['mentions'] ?? [], $body)
+            : $this->chat->sanitizeMentions($message->mentions ?? [], $body);
 
         $message->update([
-            'body' => trim($validated['body']),
+            'body' => $body,
+            'mentions' => $mentions,
             'edited_at' => now(),
         ]);
 
@@ -729,13 +743,14 @@ class ChatController extends Controller
         $user = $request->user();
         $userId = (int) $user->getAuthIdentifier();
 
-        $validated = $request->validate([
+        $validated = $request->validate(array_merge([
             'channel_id' => ['nullable', 'integer', 'required_without:conversation_id'],
             'conversation_id' => ['nullable', 'integer', 'required_without:channel_id'],
             'body' => ['required', 'string', 'max:5000'],
             'status' => ['sometimes', Rule::in(['draft', 'scheduled'])],
             'scheduled_at' => ['nullable', 'date', 'required_if:status,scheduled'],
-        ]);
+            'auto_save' => ['sometimes', 'boolean'],
+        ], $this->mentionValidationRules()));
 
         if (! empty($validated['channel_id'])) {
             $channel = ChatChannel::query()->with('permissions')->findOrFail($validated['channel_id']);
@@ -755,12 +770,37 @@ class ChatController extends Controller
         $scheduledAt = $status === 'scheduled' && ! empty($validated['scheduled_at'])
             ? Carbon::parse($validated['scheduled_at'])
             : null;
+        $body = trim($validated['body']);
+        $mentions = $this->chat->sanitizeMentions($validated['mentions'] ?? [], $body);
+
+        if (! empty($validated['auto_save']) && $status === 'draft') {
+            $existing = ChatDraft::query()
+                ->where('user_id', $userId)
+                ->where('status', 'draft')
+                ->when(
+                    ! empty($validated['channel_id']),
+                    fn ($q) => $q->where('channel_id', (int) $validated['channel_id'])->whereNull('conversation_id'),
+                    fn ($q) => $q->where('conversation_id', (int) $validated['conversation_id'])->whereNull('channel_id')
+                )
+                ->orderByDesc('updated_at')
+                ->first();
+
+            if ($existing) {
+                $existing->update([
+                    'body' => $body,
+                    'mentions' => $mentions,
+                ]);
+
+                return response()->json(['draft' => $this->serializeDraft($existing->fresh())], 200);
+            }
+        }
 
         $draft = ChatDraft::create([
             'user_id' => $userId,
             'channel_id' => $validated['channel_id'] ?? null,
             'conversation_id' => $validated['conversation_id'] ?? null,
-            'body' => trim($validated['body']),
+            'body' => $body,
+            'mentions' => $mentions,
             'status' => $status,
             'scheduled_at' => $scheduledAt,
         ]);
@@ -777,19 +817,24 @@ class ChatController extends Controller
             abort(403);
         }
 
-        $validated = $request->validate([
+        $validated = $request->validate(array_merge([
             'body' => ['sometimes', 'required', 'string', 'max:5000'],
             'status' => ['sometimes', Rule::in(['draft', 'scheduled'])],
             'scheduled_at' => ['nullable', 'date'],
-        ]);
+        ], $this->mentionValidationRules()));
 
         $status = $validated['status'] ?? $draft->status;
         $scheduledAt = array_key_exists('scheduled_at', $validated)
             ? ($validated['scheduled_at'] ? Carbon::parse($validated['scheduled_at']) : null)
             : $draft->scheduled_at;
+        $body = isset($validated['body']) ? trim($validated['body']) : (string) $draft->body;
+        $mentions = array_key_exists('mentions', $validated)
+            ? $this->chat->sanitizeMentions($validated['mentions'] ?? [], $body)
+            : $this->chat->sanitizeMentions($draft->mentions ?? [], $body);
 
         $draft->update([
-            'body' => isset($validated['body']) ? trim($validated['body']) : $draft->body,
+            'body' => $body,
+            'mentions' => $mentions,
             'status' => $status,
             'scheduled_at' => $status === 'scheduled' ? $scheduledAt : null,
         ]);
@@ -839,6 +884,7 @@ class ChatController extends Controller
             'conversation_id' => $draft->conversation_id,
             'sender_id' => $userId,
             'body' => $draft->body,
+            'mentions' => $this->chat->sanitizeMentions($draft->mentions ?? [], (string) $draft->body),
         ]);
 
         if ($draft->conversation_id) {
@@ -863,11 +909,25 @@ class ChatController extends Controller
             'channel_id' => $draft->channel_id,
             'conversation_id' => $draft->conversation_id,
             'body' => $draft->body,
+            'mentions' => is_array($draft->mentions) ? array_values($draft->mentions) : [],
             'status' => $draft->status,
             'scheduled_at' => $draft->scheduled_at?->toIso8601String(),
             'scheduled_at_human' => $draft->scheduled_at?->format('M j, g:i A'),
             'updated_at' => $draft->updated_at?->toIso8601String(),
             'updated_at_human' => $draft->updated_at?->format('g:i A'),
+        ];
+    }
+
+    /**
+     * @return array<string, array<int, mixed>>
+     */
+    protected function mentionValidationRules(): array
+    {
+        return [
+            'mentions' => ['sometimes', 'nullable', 'array', 'max:50'],
+            'mentions.*.type' => ['required_with:mentions', Rule::in(['user', 'department', 'channel'])],
+            'mentions.*.id' => ['required_with:mentions', 'integer', 'min:1'],
+            'mentions.*.label' => ['required_with:mentions', 'string', 'max:120'],
         ];
     }
 
