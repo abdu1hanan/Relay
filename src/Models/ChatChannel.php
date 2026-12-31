@@ -29,6 +29,16 @@ class ChatChannel extends Model
         return $this->hasMany(ChatChannelPermission::class, 'channel_id');
     }
 
+    public function members(): HasMany
+    {
+        return $this->hasMany(ChatChannelMember::class, 'channel_id');
+    }
+
+    public function activeMembers(): HasMany
+    {
+        return $this->hasMany(ChatChannelMember::class, 'channel_id')->whereNull('left_at');
+    }
+
     public function reads(): HasMany
     {
         return $this->hasMany(ChatChannelRead::class, 'channel_id');

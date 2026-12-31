@@ -81,12 +81,18 @@
                         @click="selectDm(dm); searchFocused = false; sidebarFilter = '';"
                         class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs text-zinc-200 transition hover:bg-white/10"
                     >
-                        <span
-                            :style="`background-color: ${avatarColor(dm.other_user.id)}`"
-                            class="flex h-4 w-4 items-center justify-center rounded text-[9px] font-bold text-white"
-                            x-text="dm.other_user.initials"
-                        ></span>
-                        <span class="font-medium" x-text="dm.other_user.name"></span>
+                        <template x-if="dm.is_group">
+                            <span class="flex h-4 w-4 shrink-0 items-center justify-center rounded bg-indigo-500/30 text-[9px] font-bold text-indigo-200" x-text="dm.participant_count"></span>
+                        </template>
+                        <template x-if="!dm.is_group">
+                            <span
+                                :style="`background-color: ${avatarColor(dm.other_user?.id || dm.id)}`"
+                                class="flex h-4 w-4 shrink-0 items-center justify-center rounded text-[9px] font-bold text-white"
+                                x-text="dm.other_user?.initials || '?'"
+                            ></span>
+                        </template>
+                        <span class="truncate font-medium" x-text="dmTitle(dm)"></span>
+                        <span x-show="dm.is_group" class="ml-auto text-[10px] text-zinc-400" x-text="dm.participant_count + ' members'"></span>
                     </button>
                 </template>
                 <div
@@ -198,6 +204,17 @@
                         </template>
 
                         <div class="p-1.5 space-y-0.5">
+                            <button
+                                type="button"
+                                role="menuitem"
+                                @click="showWorkspaceMenu = false; openBrowseChannelsModal()"
+                                class="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs text-zinc-200 transition hover:bg-white/10 hover:text-white"
+                            >
+                                <svg class="h-4 w-4 text-zinc-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+                                </svg>
+                                <span>Browse channels</span>
+                            </button>
                             <button
                                 x-show="currentUser.can_invite"
                                 type="button"
@@ -327,7 +344,25 @@
                             </span>
                             <span class="min-w-0 flex-1">
                                 <span class="block text-xs font-medium">Start DM / Group chat</span>
-                                <span class="block text-[11px] text-zinc-400">Message one person or a group</span>
+                                <span class="block text-[11px] text-zinc-400">Message one person, group, or dept</span>
+                            </span>
+                        </button>
+
+                        <!-- Browse channels -->
+                        <button
+                            type="button"
+                            role="menuitem"
+                            @click="showQuickCreateMenu = false; openBrowseChannelsModal()"
+                            class="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left text-zinc-200 transition hover:bg-white/10 hover:text-white"
+                        >
+                            <span class="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-white/[0.08] text-zinc-300">
+                                <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+                                </svg>
+                            </span>
+                            <span class="min-w-0 flex-1">
+                                <span class="block text-xs font-medium">Browse channels</span>
+                                <span class="block text-[11px] text-zinc-400">Join public or private channels</span>
                             </span>
                         </button>
 
@@ -648,17 +683,30 @@
                                 </span>
                                 <span>Channels</span>
                             </button>
-                            <template x-if="currentUser.is_admin">
+                            <div class="flex items-center gap-0.5">
                                 <button
-                                    @click.stop="openCreateChannelModal()"
+                                    type="button"
+                                    @click.stop="openBrowseChannelsModal()"
                                     class="rounded p-0.5 text-zinc-400 opacity-0 transition duration-150 hover:bg-white/10 hover:text-white group-hover:opacity-100"
-                                    title="Create channel"
+                                    title="Browse channels"
+                                    aria-label="Browse channels"
                                 >
                                     <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
                                     </svg>
                                 </button>
-                            </template>
+                                <template x-if="currentUser.is_admin">
+                                    <button
+                                        @click.stop="openCreateChannelModal()"
+                                        class="rounded p-0.5 text-zinc-400 opacity-0 transition duration-150 hover:bg-white/10 hover:text-white group-hover:opacity-100"
+                                        title="Create channel"
+                                    >
+                                        <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>
+                                        </svg>
+                                    </button>
+                                </template>
+                            </div>
                         </div>
 
                         <div x-show="channelsExpanded" x-transition.opacity.duration.150ms class="space-y-0.5">
@@ -668,7 +716,7 @@
                                     :style="!composingNew && activeType === 'channel' && activeId === channel.id ? 'background-color: var(--relay-primary);' : ''"
                                     :class="!composingNew && activeType === 'channel' && activeId === channel.id
                                         ? 'text-white font-medium shadow-xs'
-                                        : 'text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-100'"
+                                        : (channel.unread_count > 0 ? 'text-white font-semibold hover:bg-white/[0.06]' : 'text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-100')"
                                     class="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-[13.5px] transition-all duration-150 active:scale-[0.99]"
                                 >
                                     <span class="flex items-center gap-2 min-w-0">
@@ -700,6 +748,19 @@
                                     </span>
                                 </button>
                             </template>
+
+                            <button
+                                type="button"
+                                @click="openBrowseChannelsModal()"
+                                class="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[13px] text-zinc-500 transition duration-150 hover:bg-white/[0.05] hover:text-zinc-200"
+                            >
+                                <span class="flex h-4 w-4 items-center justify-center rounded bg-white/[0.08] text-[10px]">
+                                    <svg class="h-3 w-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+                                    </svg>
+                                </span>
+                                <span>Browse channels</span>
+                            </button>
 
                             <template x-if="currentUser.is_admin">
                                 <button
@@ -752,13 +813,36 @@
                                     :style="!composingNew && activeType === 'dm' && activeId === dm.id ? 'background-color: var(--relay-primary);' : ''"
                                     :class="!composingNew && activeType === 'dm' && activeId === dm.id
                                         ? 'text-white font-medium shadow-xs'
-                                        : 'text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-100'"
+                                        : (dm.unread_count > 0 ? 'text-white font-semibold hover:bg-white/[0.06]' : 'text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-100')"
                                     class="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-[13.5px] transition-all duration-150 active:scale-[0.99]"
                                 >
                                     <span class="flex items-center gap-2.5 min-w-0">
                                         <span class="relative shrink-0">
                                             <template x-if="dm.is_group">
-                                                <span class="flex h-5 w-5 items-center justify-center rounded-md bg-white/15 text-[10px] font-bold text-white" x-text="dm.participant_count"></span>
+                                                <span class="relative block h-5 w-5">
+                                                    <span
+                                                        :style="`background-color: ${avatarColor(groupAvatarMembers(dm)[0]?.id || dm.id)}`"
+                                                        class="absolute left-0 top-0 flex h-3.5 w-3.5 items-center justify-center overflow-hidden rounded text-[8px] font-bold text-white ring-1 ring-[#15171b]"
+                                                    >
+                                                        <template x-if="groupAvatarMembers(dm)[0]?.avatar">
+                                                            <img :src="groupAvatarMembers(dm)[0].avatar" :alt="groupAvatarMembers(dm)[0].name" class="h-full w-full object-cover" />
+                                                        </template>
+                                                        <template x-if="!groupAvatarMembers(dm)[0]?.avatar">
+                                                            <span x-text="groupAvatarMembers(dm)[0]?.initials || 'G'"></span>
+                                                        </template>
+                                                    </span>
+                                                    <span
+                                                        :style="`background-color: ${avatarColor(groupAvatarMembers(dm)[1]?.id || (dm.id + 3))}`"
+                                                        class="absolute bottom-0 right-0 flex h-3.5 w-3.5 items-center justify-center overflow-hidden rounded text-[8px] font-bold text-white ring-1 ring-[#15171b]"
+                                                    >
+                                                        <template x-if="groupAvatarMembers(dm)[1]?.avatar">
+                                                            <img :src="groupAvatarMembers(dm)[1].avatar" :alt="groupAvatarMembers(dm)[1].name" class="h-full w-full object-cover" />
+                                                        </template>
+                                                        <template x-if="!groupAvatarMembers(dm)[1]?.avatar">
+                                                            <span x-text="groupAvatarMembers(dm)[1]?.initials || dm.participant_count"></span>
+                                                        </template>
+                                                    </span>
+                                                </span>
                                             </template>
                                             <template x-if="!dm.is_group">
                                                 <span class="block">
@@ -780,6 +864,7 @@
                                             </template>
                                         </span>
                                         <span class="truncate" x-text="dmTitle(dm)"></span>
+                                        <span x-show="dm.is_group" class="shrink-0 rounded bg-white/10 px-1 py-0.2 text-[9px] font-medium tabular-nums text-zinc-300" x-text="dm.participant_count"></span>
                                         <span x-show="!dm.is_group && userStatusEmoji(dm.other_user.id)" class="shrink-0 text-xs" x-text="userStatusEmoji(dm.other_user.id)" :title="userStatusText(dm.other_user.id)"></span>
                                     </span>
                                     <span class="ml-2 flex shrink-0 items-center gap-1.5">
@@ -862,7 +947,31 @@
                             >
                                 <div class="relative mt-0.5 shrink-0">
                                     <template x-if="dm.is_group">
-                                        <div class="flex h-9 w-9 items-center justify-center rounded-lg bg-white/15 text-xs font-bold text-white" x-text="dm.participant_count"></div>
+                                        <div class="relative h-9 w-9">
+                                            <div
+                                                :style="`background-color: ${avatarColor(groupAvatarMembers(dm)[0]?.id || dm.id)}`"
+                                                class="absolute left-0 top-0 flex h-6 w-6 items-center justify-center overflow-hidden rounded-md text-[10px] font-bold text-white ring-2 ring-[#15171b]"
+                                            >
+                                                <template x-if="groupAvatarMembers(dm)[0]?.avatar">
+                                                    <img :src="groupAvatarMembers(dm)[0].avatar" :alt="groupAvatarMembers(dm)[0].name" class="h-full w-full object-cover" />
+                                                </template>
+                                                <template x-if="!groupAvatarMembers(dm)[0]?.avatar">
+                                                    <span x-text="groupAvatarMembers(dm)[0]?.initials || 'G'"></span>
+                                                </template>
+                                            </div>
+                                            <div
+                                                :style="`background-color: ${avatarColor(groupAvatarMembers(dm)[1]?.id || (dm.id + 3))}`"
+                                                class="absolute bottom-0 right-0 flex h-6 w-6 items-center justify-center overflow-hidden rounded-md text-[10px] font-bold text-white ring-2 ring-[#15171b]"
+                                            >
+                                                <template x-if="groupAvatarMembers(dm)[1]?.avatar">
+                                                    <img :src="groupAvatarMembers(dm)[1].avatar" :alt="groupAvatarMembers(dm)[1].name" class="h-full w-full object-cover" />
+                                                </template>
+                                                <template x-if="!groupAvatarMembers(dm)[1]?.avatar">
+                                                    <span x-text="groupAvatarMembers(dm)[1]?.initials || dm.participant_count"></span>
+                                                </template>
+                                            </div>
+                                            <span class="absolute -top-1 -right-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-zinc-800 px-1 text-[9px] font-bold text-zinc-200 ring-1 ring-white/15" x-text="dm.participant_count"></span>
+                                        </div>
                                     </template>
                                     <template x-if="!dm.is_group">
                                         <div>
@@ -1049,7 +1158,7 @@
                             </button>
                         </header>
 
-                        <!-- To: Input Bar with multi-user chips -->
+                        <!-- To: Input Bar with multi-user chips & scope filter -->
                         <div class="relative border-b border-white/[0.07] px-5 py-2.5 space-y-2">
                             <div class="flex flex-wrap items-center gap-2">
                                 <span class="text-xs font-medium text-zinc-400">To:</span>
@@ -1065,9 +1174,37 @@
                                     x-model="userSearch"
                                     @input.debounce.200ms="searchUsers()"
                                     @keydown.escape="composingNew = false"
-                                    placeholder="#a-channel, @somebody, or select multiple for a group chat"
+                                    placeholder="#channel, department, @person, or select multiple for group DM"
                                     class="min-w-[180px] flex-1 bg-transparent text-sm text-white placeholder-zinc-500 focus:outline-none"
                                 />
+                            </div>
+
+                            <div x-show="selectedGroupUsers.length === 0" class="flex flex-wrap items-center gap-1.5 pt-0.5">
+                                <button
+                                    type="button"
+                                    @click="newMessageCategory = 'all'"
+                                    :class="newMessageCategory === 'all' ? 'bg-white/15 text-white' : 'text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-200'"
+                                    class="rounded-md px-2.5 py-1 text-[11px] font-medium transition"
+                                >All</button>
+                                <button
+                                    type="button"
+                                    @click="newMessageCategory = 'people'"
+                                    :class="newMessageCategory === 'people' ? 'bg-white/15 text-white' : 'text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-200'"
+                                    class="rounded-md px-2.5 py-1 text-[11px] font-medium transition"
+                                >People</button>
+                                <button
+                                    type="button"
+                                    @click="newMessageCategory = 'channels'"
+                                    :class="newMessageCategory === 'channels' ? 'bg-white/15 text-white' : 'text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-200'"
+                                    class="rounded-md px-2.5 py-1 text-[11px] font-medium transition"
+                                >Channels</button>
+                                <button
+                                    x-show="departments.length > 0"
+                                    type="button"
+                                    @click="newMessageCategory = 'departments'"
+                                    :class="newMessageCategory === 'departments' ? 'bg-white/15 text-white' : 'text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-200'"
+                                    class="rounded-md px-2.5 py-1 text-[11px] font-medium transition"
+                                >Departments</button>
                             </div>
 
                             <div x-show="selectedGroupUsers.length > 0" class="flex flex-wrap items-center gap-2 pt-1">
@@ -1080,76 +1217,125 @@
                                 />
                                 <button
                                     type="button"
+                                    :disabled="startingConversation"
                                     @click="startSelectedConversation()"
                                     style="background-color: #007a5a;"
-                                    class="rounded-lg px-3 py-1.5 text-xs font-medium text-white transition hover:opacity-90"
-                                    x-text="selectedGroupUsers.length > 1 ? 'Start group chat (' + selectedGroupUsers.length + ')' : 'Start DM'"
+                                    class="rounded-lg px-3 py-1.5 text-xs font-medium text-white transition hover:opacity-90 disabled:opacity-50"
+                                    x-text="startingConversation ? 'Starting...' : (selectedGroupUsers.length > 1 ? 'Start group chat (' + selectedGroupUsers.length + ')' : 'Start DM')"
                                 ></button>
                             </div>
                         </div>
 
-                        <!-- Matching Channels & People List -->
+                        <!-- Matching Channels, Departments & People List -->
                         <div class="relay-scroll flex-1 overflow-y-auto p-4">
                             <div class="mx-auto max-w-3xl rounded-xl border border-white/10 bg-[#15171b] p-1.5 shadow-xl">
-                                <template x-if="selectedGroupUsers.length === 0">
-                                    <div>
+                                <template x-if="selectedGroupUsers.length === 0 && (newMessageCategory === 'all' || newMessageCategory === 'channels') && newMessageChannels().length > 0">
+                                    <div class="mb-1">
+                                        <p class="px-3.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">Channels</p>
                                         <template x-for="ch in newMessageChannels()" :key="'nm-ch-' + ch.id">
                                             <button
-                                                @click="selectChannel(ch)"
-                                                class="flex w-full items-center justify-between rounded-lg px-3.5 py-2.5 text-left transition duration-100 hover:bg-white/[0.07]"
+                                                type="button"
+                                                :disabled="startingConversation"
+                                                @click="openOrJoinChannelFromComposer(ch)"
+                                                class="flex w-full items-center justify-between rounded-lg px-3.5 py-2.5 text-left transition duration-100 hover:bg-white/[0.07] disabled:opacity-50"
                                             >
-                                                <span class="flex items-center gap-2.5">
-                                                    <span class="flex h-6 w-6 items-center justify-center rounded-md bg-white/[0.08] font-mono text-xs text-zinc-300" x-text="ch.visibility === 'private' ? '🔒' : '#'"></span>
-                                                    <span class="text-sm font-medium text-white" x-text="ch.name"></span>
+                                                <span class="flex items-center gap-2.5 min-w-0">
+                                                    <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-white/[0.08] font-mono text-xs text-zinc-300" x-text="ch.visibility === 'private' ? '🔒' : '#'"></span>
+                                                    <span class="truncate text-sm font-medium text-white" x-text="ch.name"></span>
+                                                    <span x-show="ch.description" class="hidden truncate text-xs text-zinc-500 sm:inline" x-text="ch.description"></span>
                                                 </span>
-                                                <span class="rounded border border-white/10 px-1.5 py-0.5 text-[10px] text-zinc-400">Channel</span>
+                                                <span
+                                                    :class="ch.is_member ? 'border-white/10 text-zinc-400' : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'"
+                                                    class="ml-2 shrink-0 rounded border px-1.5 py-0.5 text-[10px]"
+                                                    x-text="ch.is_member ? 'Channel' : 'Join & open'"
+                                                ></span>
                                             </button>
                                         </template>
                                     </div>
                                 </template>
 
-                                <template x-for="u in userResults" :key="'nm-u-' + u.id">
-                                    <div class="flex items-center justify-between rounded-lg px-3.5 py-2.5 transition duration-100 hover:bg-white/[0.07]">
-                                        <button
-                                            type="button"
-                                            @click="selectedGroupUsers.length > 0 ? toggleGroupUserSelection(u) : startDmWith(u)"
-                                            class="flex flex-1 items-center gap-2.5 min-w-0 text-left"
-                                        >
-                                            <span class="relative shrink-0">
-                                                <template x-if="u.avatar">
-                                                    <img :src="u.avatar" :alt="u.name" class="h-6 w-6 rounded-md object-cover" />
-                                                </template>
-                                                <template x-if="!u.avatar">
-                                                    <span
-                                                        :style="`background-color: ${avatarColor(u.id)}`"
-                                                        class="flex h-6 w-6 items-center justify-center rounded-md text-[10px] font-semibold text-white"
-                                                        x-text="u.initials"
-                                                    ></span>
-                                                </template>
-                                                <span
-                                                    :class="presenceDotClass(u.id, 'border-[#15171b]')"
-                                                    class="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2"
-                                                ></span>
-                                            </span>
-                                            <span class="truncate text-sm font-medium text-white" x-text="u.name"></span>
-                                            <span x-show="userStatusEmoji(u.id) || userStatusText(u.id)" class="truncate text-xs text-zinc-400" x-text="(userStatusEmoji(u.id) || '') + ' ' + (userStatusText(u.id) || '')"></span>
-                                            <span class="truncate text-xs text-zinc-500" x-text="u.email || ''"></span>
-                                        </button>
-                                        <button
-                                            type="button"
-                                            @click.stop="toggleGroupUserSelection(u)"
-                                            :class="isGroupUserSelected(u.id) ? 'border-indigo-400 bg-indigo-500/20 text-indigo-200' : 'border-white/10 text-zinc-400 hover:bg-white/10 hover:text-white'"
-                                            class="ml-2 shrink-0 rounded border px-2 py-0.5 text-[10px] font-medium transition"
-                                            x-text="isGroupUserSelected(u.id) ? 'Selected' : '+ Group'"
-                                        ></button>
+                                <template x-if="selectedGroupUsers.length === 0 && (newMessageCategory === 'all' || newMessageCategory === 'departments') && newMessageDepartments().length > 0">
+                                    <div class="mb-1">
+                                        <p class="px-3.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">Departments</p>
+                                        <template x-for="dept in newMessageDepartments()" :key="'nm-dept-' + dept.id">
+                                            <button
+                                                type="button"
+                                                :disabled="startingConversation || (dept.other_member_count !== undefined && dept.other_member_count === 0)"
+                                                @click="startDepartmentConversation(dept)"
+                                                class="flex w-full items-center justify-between rounded-lg px-3.5 py-2.5 text-left transition duration-100 hover:bg-white/[0.07] disabled:cursor-not-allowed disabled:opacity-50"
+                                            >
+                                                <span class="flex items-center gap-2.5 min-w-0">
+                                                    <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-indigo-500/20 text-xs font-bold text-indigo-300">
+                                                        <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/>
+                                                        </svg>
+                                                    </span>
+                                                    <span class="truncate text-sm font-medium text-white" x-text="dept.name"></span>
+                                                    <span class="text-xs text-zinc-400" x-text="(dept.member_count ?? 0) + ' members'"></span>
+                                                </span>
+                                                <span class="ml-2 shrink-0 rounded border border-indigo-400/30 bg-indigo-500/10 px-1.5 py-0.5 text-[10px] text-indigo-300">
+                                                    Department
+                                                </span>
+                                            </button>
+                                        </template>
+                                    </div>
+                                </template>
+
+                                <template x-if="(selectedGroupUsers.length > 0 || newMessageCategory === 'all' || newMessageCategory === 'people') && userResults.length > 0">
+                                    <div>
+                                        <p x-show="selectedGroupUsers.length === 0" class="px-3.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">People</p>
+                                        <template x-for="u in userResults" :key="'nm-u-' + u.id">
+                                            <div class="flex items-center justify-between rounded-lg px-3.5 py-2.5 transition duration-100 hover:bg-white/[0.07]">
+                                                <button
+                                                    type="button"
+                                                    :disabled="startingConversation"
+                                                    @click="selectedGroupUsers.length > 0 ? toggleGroupUserSelection(u) : startDmWith(u)"
+                                                    class="flex flex-1 items-center gap-2.5 min-w-0 text-left disabled:opacity-50"
+                                                >
+                                                    <span class="relative shrink-0">
+                                                        <template x-if="u.avatar">
+                                                            <img :src="u.avatar" :alt="u.name" class="h-6 w-6 rounded-md object-cover" />
+                                                        </template>
+                                                        <template x-if="!u.avatar">
+                                                            <span
+                                                                :style="`background-color: ${avatarColor(u.id)}`"
+                                                                class="flex h-6 w-6 items-center justify-center rounded-md text-[10px] font-semibold text-white"
+                                                                x-text="u.initials"
+                                                            ></span>
+                                                        </template>
+                                                        <span
+                                                            :class="presenceDotClass(u.id, 'border-[#15171b]')"
+                                                            class="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2"
+                                                        ></span>
+                                                    </span>
+                                                    <span class="truncate text-sm font-medium text-white" x-text="u.name"></span>
+                                                    <span x-show="userStatusEmoji(u.id) || userStatusText(u.id)" class="truncate text-xs text-zinc-400" x-text="(userStatusEmoji(u.id) || '') + ' ' + (userStatusText(u.id) || '')"></span>
+                                                    <span class="truncate text-xs text-zinc-500" x-text="u.email || ''"></span>
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    @click.stop="toggleGroupUserSelection(u)"
+                                                    :class="isGroupUserSelected(u.id) ? 'border-indigo-400 bg-indigo-500/20 text-indigo-200' : 'border-white/10 text-zinc-400 hover:bg-white/10 hover:text-white'"
+                                                    class="ml-2 shrink-0 rounded border px-2 py-0.5 text-[10px] font-medium transition"
+                                                    x-text="isGroupUserSelected(u.id) ? 'Selected' : '+ Group'"
+                                                ></button>
+                                            </div>
+                                        </template>
                                     </div>
                                 </template>
 
                                 <div
-                                    x-show="newMessageChannels().length === 0 && userResults.length === 0"
+                                    x-show="searchingUsers"
+                                    class="py-6 text-center text-xs text-zinc-400"
+                                >
+                                    Searching people...
+                                </div>
+
+                                <div
+                                    x-show="!searchingUsers && newMessageEmptyState()"
                                     class="py-10 text-center text-xs text-zinc-500"
                                 >
-                                    No matching channels or people found.
+                                    No matching channels, departments, or people found.
                                 </div>
                             </div>
                         </div>
@@ -1169,7 +1355,30 @@
                                     <template x-if="activeType === 'dm'">
                                         <div class="relative shrink-0">
                                             <template x-if="activeItem.is_group">
-                                                <div class="flex h-6 w-6 items-center justify-center rounded-md bg-white/15 text-[11px] font-bold text-white" x-text="activeItem.participant_count"></div>
+                                                <div class="relative h-6 w-6">
+                                                    <div
+                                                        :style="`background-color: ${avatarColor(groupAvatarMembers(activeItem)[0]?.id || activeItem.id)}`"
+                                                        class="absolute left-0 top-0 flex h-4 w-4 items-center justify-center overflow-hidden rounded text-[8px] font-bold text-white ring-1 ring-[#1a1d21]"
+                                                    >
+                                                        <template x-if="groupAvatarMembers(activeItem)[0]?.avatar">
+                                                            <img :src="groupAvatarMembers(activeItem)[0].avatar" :alt="groupAvatarMembers(activeItem)[0].name" class="h-full w-full object-cover" />
+                                                        </template>
+                                                        <template x-if="!groupAvatarMembers(activeItem)[0]?.avatar">
+                                                            <span x-text="groupAvatarMembers(activeItem)[0]?.initials || 'G'"></span>
+                                                        </template>
+                                                    </div>
+                                                    <div
+                                                        :style="`background-color: ${avatarColor(groupAvatarMembers(activeItem)[1]?.id || (activeItem.id + 3))}`"
+                                                        class="absolute bottom-0 right-0 flex h-4 w-4 items-center justify-center overflow-hidden rounded text-[8px] font-bold text-white ring-1 ring-[#1a1d21]"
+                                                    >
+                                                        <template x-if="groupAvatarMembers(activeItem)[1]?.avatar">
+                                                            <img :src="groupAvatarMembers(activeItem)[1].avatar" :alt="groupAvatarMembers(activeItem)[1].name" class="h-full w-full object-cover" />
+                                                        </template>
+                                                        <template x-if="!groupAvatarMembers(activeItem)[1]?.avatar">
+                                                            <span x-text="groupAvatarMembers(activeItem)[1]?.initials || activeItem.participant_count"></span>
+                                                        </template>
+                                                    </div>
+                                                </div>
                                             </template>
                                             <template x-if="!activeItem.is_group">
                                                 <div>
@@ -1206,7 +1415,13 @@
                                     </template>
 
                                     <template x-if="activeType === 'dm' && activeItem.is_group">
-                                        <span class="hidden rounded-full bg-white/[0.06] px-2 py-0.5 text-[11px] text-zinc-300 sm:inline-block" x-text="activeItem.participant_count + ' members'"></span>
+                                        <button
+                                            type="button"
+                                            @click="showGroupMembersModal = true"
+                                            class="hidden rounded-full bg-white/[0.06] px-2.5 py-0.5 text-[11px] text-zinc-300 transition hover:bg-white/10 hover:text-white sm:inline-block"
+                                            x-text="activeItem.participant_count + ' members'"
+                                            title="View group members"
+                                        ></button>
                                     </template>
 
                                     <template x-if="activeType === 'channel' && activeItem.post_policy === 'admins_only'">
@@ -1228,6 +1443,29 @@
                             </template>
 
                             <div class="flex items-center gap-2">
+                                <template x-if="activeType === 'channel' && activeItem">
+                                    <div class="flex items-center gap-1.5">
+                                        <button
+                                            type="button"
+                                            @click="openChannelMembersModal(activeItem)"
+                                            class="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1 text-xs font-medium text-zinc-300 transition duration-150 hover:bg-white/10 hover:text-white active:scale-95"
+                                            title="Channel members"
+                                        >
+                                            <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/>
+                                            </svg>
+                                            <span x-text="activeItem.member_count || 0"></span>
+                                        </button>
+                                        <button
+                                            type="button"
+                                            @click="openLeaveChannelModal(activeItem)"
+                                            class="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1 text-xs font-medium text-zinc-300 transition duration-150 hover:border-red-500/30 hover:bg-red-500/10 hover:text-red-300 active:scale-95"
+                                            title="Leave channel"
+                                        >
+                                            <span>Leave</span>
+                                        </button>
+                                    </div>
+                                </template>
                                 <template x-if="currentUser.is_admin && activeType === 'channel' && activeItem">
                                     <button
                                         @click="openEditChannelModal(activeItem)"
@@ -2211,6 +2449,328 @@
             </form>
         </div>
     </div>
+
+    <!-- Browse Channels Modal -->
+    <div
+        x-show="showBrowseChannelsModal"
+        x-cloak
+        x-transition.opacity.duration.150ms
+        role="dialog"
+        aria-modal="true"
+        aria-label="Browse channels"
+        class="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-[2px]"
+    >
+        <div @click.away="showBrowseChannelsModal = false" class="flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#1e2025] shadow-2xl">
+            <div class="flex items-center justify-between border-b border-white/[0.08] px-5 py-3.5">
+                <div>
+                    <h3 class="text-sm font-semibold text-white">Browse channels</h3>
+                    <p class="text-[11px] text-zinc-400">Discover and join public or permitted private channels.</p>
+                </div>
+                <button type="button" @click="showBrowseChannelsModal = false" class="rounded-lg p-1 text-zinc-400 transition hover:bg-white/10 hover:text-white" aria-label="Close browse channels modal">
+                    <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                </button>
+            </div>
+
+            <div class="border-b border-white/[0.08] px-5 py-3 space-y-2.5">
+                <input
+                    type="text"
+                    x-model="browseChannelQuery"
+                    placeholder="Search channels by name or description..."
+                    class="w-full rounded-xl border border-white/10 bg-white/[0.05] px-3.5 py-2 text-sm text-white placeholder-zinc-500 focus:border-white/25 focus:outline-none"
+                />
+                <div class="flex flex-wrap items-center gap-1.5">
+                    <button type="button" @click="browseChannelFilter = 'all'" :class="browseChannelFilter === 'all' ? 'bg-white/15 text-white' : 'text-zinc-400 hover:bg-white/[0.06]'" class="rounded-lg px-2.5 py-1 text-xs font-medium transition">All</button>
+                    <button type="button" @click="browseChannelFilter = 'public'" :class="browseChannelFilter === 'public' ? 'bg-white/15 text-white' : 'text-zinc-400 hover:bg-white/[0.06]'" class="rounded-lg px-2.5 py-1 text-xs font-medium transition">Public</button>
+                    <button type="button" @click="browseChannelFilter = 'private'" :class="browseChannelFilter === 'private' ? 'bg-white/15 text-white' : 'text-zinc-400 hover:bg-white/[0.06]'" class="rounded-lg px-2.5 py-1 text-xs font-medium transition">Private</button>
+                    <button type="button" @click="browseChannelFilter = 'joined'" :class="browseChannelFilter === 'joined' ? 'bg-white/15 text-white' : 'text-zinc-400 hover:bg-white/[0.06]'" class="rounded-lg px-2.5 py-1 text-xs font-medium transition">Joined</button>
+                </div>
+            </div>
+
+            <div class="relay-scroll flex-1 overflow-y-auto p-4 space-y-2">
+                <div x-show="loadingBrowseChannels" class="py-12 text-center text-xs text-zinc-400">
+                    Loading channels...
+                </div>
+
+                <div x-show="!loadingBrowseChannels && browseChannelsError" class="rounded-xl border border-red-500/30 bg-red-950/30 p-4 text-center">
+                    <p class="text-xs text-red-200" x-text="browseChannelsError"></p>
+                    <button type="button" @click="loadBrowseChannels()" class="mt-2 rounded-lg border border-white/10 px-3 py-1 text-xs text-white hover:bg-white/10">Retry</button>
+                </div>
+
+                <template x-if="!loadingBrowseChannels && !browseChannelsError">
+                    <div class="space-y-2">
+                        <template x-for="ch in filteredBrowseChannels()" :key="'br-ch-' + ch.id">
+                            <div class="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#15171b] px-4 py-3 transition hover:border-white/20">
+                                <div class="min-w-0 flex-1">
+                                    <div class="flex items-center gap-2">
+                                        <span class="font-mono text-sm text-zinc-400" x-text="ch.visibility === 'private' ? '🔒' : '#'"></span>
+                                        <span class="truncate text-sm font-semibold text-white" x-text="ch.name"></span>
+                                        <span x-show="ch.visibility === 'private'" class="rounded bg-white/10 px-1.5 py-0.5 text-[10px] text-zinc-300">Private</span>
+                                        <span x-show="ch.is_member" class="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-medium text-emerald-300">Joined</span>
+                                    </div>
+                                    <p class="mt-0.5 truncate text-xs text-zinc-400" x-text="ch.description || 'No description'"></p>
+                                    <p class="mt-1 text-[11px] text-zinc-500">
+                                        <span x-text="(ch.member_count || 0) + ' member' + ((ch.member_count || 0) === 1 ? '' : 's')"></span>
+                                        <span x-show="ch.member_role"> &middot; <span class="capitalize" x-text="ch.member_role"></span></span>
+                                    </p>
+                                </div>
+
+                                <div class="flex shrink-0 items-center gap-2">
+                                    <template x-if="ch.is_member">
+                                        <div class="flex items-center gap-1.5">
+                                            <button
+                                                type="button"
+                                                @click="openChannelFromBrowser(ch)"
+                                                class="rounded-lg border border-white/10 px-3 py-1.5 text-xs font-medium text-zinc-200 transition hover:bg-white/10"
+                                            >
+                                                Open
+                                            </button>
+                                            <button
+                                                type="button"
+                                                @click="openLeaveChannelModal(ch)"
+                                                class="rounded-lg border border-white/10 px-3 py-1.5 text-xs font-medium text-zinc-400 transition hover:border-red-500/30 hover:bg-red-500/10 hover:text-red-300"
+                                            >
+                                                Leave
+                                            </button>
+                                        </div>
+                                    </template>
+                                    <template x-if="!ch.is_member">
+                                        <button
+                                            type="button"
+                                            :disabled="channelActionLoadingId === ch.id"
+                                            @click="joinChannel(ch)"
+                                            style="background-color: #007a5a;"
+                                            class="rounded-lg px-3.5 py-1.5 text-xs font-medium text-white transition hover:opacity-90 disabled:opacity-50"
+                                            x-text="channelActionLoadingId === ch.id ? 'Joining...' : 'Join'"
+                                        ></button>
+                                    </template>
+                                </div>
+                            </div>
+                        </template>
+
+                        <div x-show="filteredBrowseChannels().length === 0" class="py-10 text-center text-xs text-zinc-500">
+                            No channels match your filter.
+                        </div>
+                    </div>
+                </template>
+            </div>
+
+            <div class="flex items-center justify-between border-t border-white/[0.08] px-5 py-3">
+                <span class="text-[11px] text-zinc-500" x-text="browsableChannels.length + ' accessible channel(s)'"></span>
+                <div class="flex items-center gap-2">
+                    <button
+                        x-show="currentUser.is_admin"
+                        type="button"
+                        @click="showBrowseChannelsModal = false; openCreateChannelModal()"
+                        style="background-color: var(--relay-primary);"
+                        class="rounded-xl px-3.5 py-1.5 text-xs font-medium text-white transition hover:opacity-90"
+                    >
+                        + Create channel
+                    </button>
+                    <button type="button" @click="showBrowseChannelsModal = false" class="rounded-xl border border-white/10 px-3.5 py-1.5 text-xs font-medium text-zinc-300 hover:bg-white/5">Close</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Leave Channel Confirmation Modal -->
+    <div
+        x-show="showLeaveChannelModal"
+        x-cloak
+        x-transition.opacity.duration.150ms
+        role="dialog"
+        aria-modal="true"
+        aria-label="Leave channel confirmation"
+        class="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-[2px]"
+    >
+        <div @click.away="showLeaveChannelModal = false" class="w-full max-w-md overflow-hidden rounded-2xl border border-white/10 bg-[#1e2025] shadow-2xl">
+            <div class="flex items-center justify-between border-b border-white/[0.08] px-5 py-3.5">
+                <h3 class="text-sm font-semibold text-white" x-text="'Leave #' + (leaveModalChannel?.name || 'channel') + '?'"></h3>
+                <button type="button" @click="showLeaveChannelModal = false" class="rounded-lg p-1 text-zinc-400 transition hover:bg-white/10 hover:text-white" aria-label="Close leave modal">
+                    <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                </button>
+            </div>
+            <div class="p-5 space-y-4">
+                <p class="text-xs leading-relaxed text-zinc-300">
+                    This channel will be removed from your sidebar.
+                    <span x-show="leaveModalChannel?.visibility === 'private'">Because this is a private channel, you will only be able to rejoin if you still have channel access permissions or are invited back.</span>
+                    <span x-show="leaveModalChannel?.visibility !== 'private'">You can rejoin this public channel anytime from Browse channels.</span>
+                </p>
+
+                <div
+                    x-show="leaveModalChannel && leaveModalChannel.can_leave === false && leaveModalChannel.leave_blocked_reason"
+                    class="rounded-xl border border-amber-500/30 bg-amber-950/30 p-3 text-xs text-amber-200 space-y-2"
+                >
+                    <p x-text="leaveModalChannel?.leave_blocked_reason"></p>
+                    <button
+                        type="button"
+                        @click="const ch = leaveModalChannel; showLeaveChannelModal = false; openChannelMembersModal(ch)"
+                        class="rounded-lg border border-amber-400/30 bg-amber-500/15 px-2.5 py-1 text-[11px] font-medium text-amber-100 hover:bg-amber-500/25"
+                    >
+                        Manage members &amp; roles
+                    </button>
+                </div>
+
+                <div class="flex justify-end gap-2">
+                    <button type="button" @click="showLeaveChannelModal = false" class="rounded-xl border border-white/10 px-4 py-2 text-xs font-medium text-zinc-300 hover:bg-white/5">Cancel</button>
+                    <button
+                        type="button"
+                        :disabled="leavingChannel || (leaveModalChannel && leaveModalChannel.can_leave === false)"
+                        @click="confirmLeaveChannel()"
+                        class="rounded-xl bg-red-600 px-4 py-2 text-xs font-medium text-white transition hover:bg-red-500 disabled:cursor-not-allowed disabled:opacity-50"
+                        x-text="leavingChannel ? 'Leaving...' : 'Leave channel'"
+                    ></button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Channel Members & Role Management Modal -->
+    <div
+        x-show="showChannelMembersModal"
+        x-cloak
+        x-transition.opacity.duration.150ms
+        role="dialog"
+        aria-modal="true"
+        aria-label="Channel members"
+        class="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-[2px]"
+    >
+        <div @click.away="showChannelMembersModal = false" class="flex max-h-[85vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#1e2025] shadow-2xl">
+            <div class="flex items-center justify-between border-b border-white/[0.08] px-5 py-3.5">
+                <h3 class="text-sm font-semibold text-white" x-text="'#' + (channelMembersTarget?.name || 'channel') + ' members'"></h3>
+                <button type="button" @click="showChannelMembersModal = false" class="rounded-lg p-1 text-zinc-400 transition hover:bg-white/10 hover:text-white" aria-label="Close channel members modal">
+                    <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                </button>
+            </div>
+            <div class="relay-scroll flex-1 overflow-y-auto p-4 space-y-2">
+                <div x-show="loadingChannelMembers" class="py-10 text-center text-xs text-zinc-400">
+                    Loading members...
+                </div>
+                <div x-show="!loadingChannelMembers && channelMembersError" class="rounded-xl border border-red-500/30 bg-red-950/30 p-4 text-center">
+                    <p class="text-xs text-red-200" x-text="channelMembersError"></p>
+                    <button type="button" @click="openChannelMembersModal(channelMembersTarget)" class="mt-2 rounded-lg border border-white/10 px-3 py-1 text-xs text-white hover:bg-white/10">Retry</button>
+                </div>
+                <div x-show="!loadingChannelMembers && !channelMembersError && channelMembersList.length === 0" class="py-10 text-center text-xs text-zinc-500">
+                    No explicit members recorded yet.
+                </div>
+                <template x-for="m in channelMembersList" :key="'ch-mem-' + m.id">
+                    <div class="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#15171b] px-3.5 py-2.5">
+                        <div class="flex items-center gap-2.5 min-w-0">
+                            <span class="relative shrink-0">
+                                <template x-if="m.avatar">
+                                    <img :src="m.avatar" :alt="m.name" class="h-8 w-8 rounded-lg object-cover" />
+                                </template>
+                                <template x-if="!m.avatar">
+                                    <span :style="`background-color: ${avatarColor(m.id)}`" class="flex h-8 w-8 items-center justify-center rounded-lg text-xs font-semibold text-white" x-text="m.initials"></span>
+                                </template>
+                                <span :class="presenceDotClass(m.id, 'border-[#15171b]')" class="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2"></span>
+                            </span>
+                            <div class="min-w-0">
+                                <p class="truncate text-xs font-semibold text-white">
+                                    <span x-text="m.name"></span>
+                                    <span x-show="m.id === currentUser.id" class="ml-1 text-[10px] font-normal text-zinc-400">(you)</span>
+                                </p>
+                                <p class="truncate text-[11px] text-zinc-400" x-text="m.email || ''"></p>
+                            </div>
+                        </div>
+
+                        <div class="flex shrink-0 items-center gap-2">
+                            <template x-if="channelMembersCanManage">
+                                <select
+                                    :value="m.role"
+                                    :disabled="updatingMemberRoleId === m.id"
+                                    @change="updateChannelMemberRole(m, $event.target.value)"
+                                    class="rounded-lg border border-white/10 bg-[#1e2025] px-2 py-1 text-xs text-white focus:outline-none disabled:opacity-50"
+                                >
+                                    <option value="owner">Owner</option>
+                                    <option value="admin">Admin</option>
+                                    <option value="member">Member</option>
+                                </select>
+                            </template>
+                            <template x-if="!channelMembersCanManage">
+                                <span class="rounded bg-white/10 px-2 py-0.5 text-[11px] capitalize text-zinc-300" x-text="m.role"></span>
+                            </template>
+                        </div>
+                    </div>
+                </template>
+            </div>
+        </div>
+    </div>
+
+    <!-- Group DM Members Modal -->
+    <div
+        x-show="showGroupMembersModal"
+        x-cloak
+        x-transition.opacity.duration.150ms
+        role="dialog"
+        aria-modal="true"
+        aria-label="Group members"
+        class="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-[2px]"
+    >
+        <div @click.away="showGroupMembersModal = false" class="flex max-h-[85vh] w-full max-w-md flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#1e2025] shadow-2xl">
+            <div class="flex items-center justify-between border-b border-white/[0.08] px-5 py-3.5">
+                <div>
+                    <h3 class="text-sm font-semibold text-white" x-text="activeItem ? dmTitle(activeItem) : 'Group members'"></h3>
+                    <p class="text-[11px] text-zinc-400" x-text="(activeItem?.participant_count || 0) + ' members in this conversation'"></p>
+                </div>
+                <button type="button" @click="showGroupMembersModal = false" class="rounded-lg p-1 text-zinc-400 transition hover:bg-white/10 hover:text-white" aria-label="Close group members modal">
+                    <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                </button>
+            </div>
+            <div class="relay-scroll flex-1 overflow-y-auto p-4 space-y-2">
+                <div class="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#15171b] px-3.5 py-2.5">
+                    <div class="flex items-center gap-2.5 min-w-0">
+                        <span class="relative shrink-0">
+                            <template x-if="currentUser.avatar">
+                                <img :src="currentUser.avatar" :alt="currentUser.name" class="h-8 w-8 rounded-lg object-cover" />
+                            </template>
+                            <template x-if="!currentUser.avatar">
+                                <span :style="`background-color: ${avatarColor(currentUser.id)}`" class="flex h-8 w-8 items-center justify-center rounded-lg text-xs font-semibold text-white" x-text="currentUser.initials"></span>
+                            </template>
+                            <span :class="presenceDotClass(currentUser.id, 'border-[#15171b]')" class="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2"></span>
+                        </span>
+                        <div class="min-w-0">
+                            <p class="truncate text-xs font-semibold text-white"><span x-text="currentUser.name"></span> <span class="text-[10px] font-normal text-zinc-400">(you)</span></p>
+                            <p class="truncate text-[11px] capitalize text-zinc-400" x-text="presenceLabel(currentUser.id)"></p>
+                        </div>
+                    </div>
+                </div>
+                <template x-for="p in (activeItem?.participants || [])" :key="'gm-p-' + p.id">
+                    <div class="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#15171b] px-3.5 py-2.5">
+                        <div class="flex items-center gap-2.5 min-w-0">
+                            <span class="relative shrink-0">
+                                <template x-if="p.avatar">
+                                    <img :src="p.avatar" :alt="p.name" class="h-8 w-8 rounded-lg object-cover" />
+                                </template>
+                                <template x-if="!p.avatar">
+                                    <span :style="`background-color: ${avatarColor(p.id)}`" class="flex h-8 w-8 items-center justify-center rounded-lg text-xs font-semibold text-white" x-text="p.initials"></span>
+                                </template>
+                                <span :class="presenceDotClass(p.id, 'border-[#15171b]')" class="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2"></span>
+                            </span>
+                            <div class="min-w-0">
+                                <p class="truncate text-xs font-semibold text-white" x-text="p.name"></p>
+                                <p class="truncate text-[11px] capitalize text-zinc-400" x-text="presenceLabel(p.id)"></p>
+                            </div>
+                        </div>
+                        <button
+                            type="button"
+                            @click="showGroupMembersModal = false; startDmWith(p)"
+                            class="shrink-0 rounded-lg border border-white/10 px-2.5 py-1 text-[11px] text-zinc-300 hover:bg-white/10 hover:text-white"
+                        >
+                            Message
+                        </button>
+                    </div>
+                </template>
+            </div>
+        </div>
+    </div>
 </div>
 
 <script>
@@ -2238,9 +2798,10 @@ function relayApp() {
         workspace: initial.workspace || { id: 'default', name: 'Relay', initials: 'R', member_count: 1, online_count: 1, is_multi_tenant: false },
         workspaces: initial.workspaces || [],
         channels: initial.channels || [],
+        browsableChannels: initial.browsable_channels || initial.channels || [],
         conversations: initial.conversations || [],
         roles: roles || [],
-        departments: departments || [],
+        departments: (initial.departments && initial.departments.length > 0 ? initial.departments : departments) || [],
         allUsers: [],
         sidebarOpen: false,
         sidebarFilter: '',
@@ -2290,6 +2851,33 @@ function relayApp() {
 
         selectedGroupUsers: [],
         groupChatName: '',
+        newMessageCategory: 'all',
+        startingConversation: false,
+
+        showBrowseChannelsModal: false,
+        browseChannelQuery: '',
+        browseChannelFilter: 'all',
+        loadingBrowseChannels: false,
+        browseChannelsError: '',
+        channelActionLoadingId: null,
+
+        showLeaveChannelModal: false,
+        leaveModalChannel: null,
+        leavingChannel: false,
+
+        showChannelMembersModal: false,
+        channelMembersTarget: null,
+        channelMembersList: [],
+        channelMembersCanManage: false,
+        loadingChannelMembers: false,
+        channelMembersError: '',
+        updatingMemberRoleId: null,
+
+        showGroupMembersModal: false,
+
+        messagesRequestSeq: 0,
+        searchingUsers: false,
+        userSearchSeq: 0,
 
         toastMessage: '',
         toastType: 'info',
@@ -2381,6 +2969,10 @@ function relayApp() {
             this.showInviteModal = false;
             this.showChannelModal = false;
             this.showCustomScheduleModal = false;
+            this.showBrowseChannelsModal = false;
+            this.showLeaveChannelModal = false;
+            this.showChannelMembersModal = false;
+            this.showGroupMembersModal = false;
         },
 
         toggleWorkspaceMenu() {
@@ -2467,6 +3059,11 @@ function relayApp() {
             return dm.display_name || dm.other_user?.name || 'Direct Message';
         },
 
+        groupAvatarMembers(dm) {
+            if (!dm || !Array.isArray(dm.participants)) return [];
+            return dm.participants.slice(0, 2);
+        },
+
         avatarColor(id) {
             const num = Math.abs(parseInt(id, 10) || 0);
             return avatarPalette[num % avatarPalette.length];
@@ -2495,8 +3092,25 @@ function relayApp() {
 
         newMessageChannels() {
             const q = this.userSearch.trim().replace(/^#/, '').toLowerCase();
-            if (!q) return this.channels.slice(0, 5);
-            return this.channels.filter((c) => c.name.toLowerCase().includes(q));
+            const source = this.browsableChannels.length > 0 ? this.browsableChannels : this.channels;
+            if (!q) return source.slice(0, 6);
+            return source.filter((c) => c.name.toLowerCase().includes(q) || (c.description || '').toLowerCase().includes(q));
+        },
+
+        newMessageDepartments() {
+            const q = this.userSearch.trim().toLowerCase();
+            if (!q) return this.departments;
+            return this.departments.filter((d) => (d.name || '').toLowerCase().includes(q));
+        },
+
+        newMessageEmptyState() {
+            if (this.selectedGroupUsers.length > 0) {
+                return this.userResults.length === 0;
+            }
+            const showCh = (this.newMessageCategory === 'all' || this.newMessageCategory === 'channels') && this.newMessageChannels().length > 0;
+            const showDept = (this.newMessageCategory === 'all' || this.newMessageCategory === 'departments') && this.newMessageDepartments().length > 0;
+            const showUsers = (this.newMessageCategory === 'all' || this.newMessageCategory === 'people') && this.userResults.length > 0;
+            return !showCh && !showDept && !showUsers;
         },
 
         formatLocalTime(iso) {
@@ -2997,18 +3611,42 @@ function relayApp() {
             if (Array.isArray(data.workspaces)) {
                 this.workspaces = data.workspaces;
             }
+            if (Array.isArray(data.departments)) {
+                this.departments = data.departments;
+            }
             if (Array.isArray(data.channels)) {
                 this.channels = data.channels;
                 if (this.activeType === 'channel') {
                     const found = this.channels.find((c) => c.id === this.activeId);
-                    if (found) this.activeItem = found;
+                    if (found) {
+                        this.activeItem = found;
+                    } else if (this.composingNew || this.viewingDrafts) {
+                        this.activeItem = null;
+                        this.activeId = null;
+                        this.activeType = null;
+                        this.messages = [];
+                    } else {
+                        this.selectFallbackThread();
+                    }
                 }
+            }
+            if (Array.isArray(data.browsable_channels)) {
+                this.browsableChannels = data.browsable_channels;
             }
             if (Array.isArray(data.conversations)) {
                 this.conversations = data.conversations;
                 if (this.activeType === 'dm') {
                     const found = this.conversations.find((d) => d.id === this.activeId);
-                    if (found) this.activeItem = found;
+                    if (found) {
+                        this.activeItem = found;
+                    } else if (this.composingNew || this.viewingDrafts) {
+                        this.activeItem = null;
+                        this.activeId = null;
+                        this.activeType = null;
+                        this.messages = [];
+                    } else {
+                        this.selectFallbackThread();
+                    }
                 }
             }
             if (this.messages.length > 0) {
@@ -3119,6 +3757,17 @@ function relayApp() {
         },
 
         handleIncomingMessage(type, targetId, message) {
+            if (type === 'dm') {
+                const dm = this.conversations.find((i) => i.id === targetId);
+                if (dm && message) {
+                    dm.last_message = {
+                        body: message.body,
+                        sender_id: message.sender_id,
+                        created_at: message.created_at,
+                    };
+                    dm.last_message_at = message.created_at;
+                }
+            }
             if (!this.composingNew && this.activeType === type && this.activeId === targetId) {
                 if (!this.messages.some((m) => m.id === message.id)) {
                     this.messages.push(message);
@@ -3174,17 +3823,24 @@ function relayApp() {
         },
 
         async loadMessages(url) {
+            const seq = ++this.messagesRequestSeq;
             this.loadingMessages = true;
             this.messages = [];
             try {
                 const data = await this.fetchJson(url);
+                if (seq !== this.messagesRequestSeq) return;
                 this.messages = data.messages || [];
-                if (this.activeType === 'channel' && typeof data.can_post === 'boolean') {
+                if (this.activeType === 'channel' && typeof data.can_post === 'boolean' && this.activeItem) {
                     this.activeItem.can_post = data.can_post;
                 }
                 this.scrollToBottom();
+            } catch (_) {
+                if (seq !== this.messagesRequestSeq) return;
+                this.messages = [];
             } finally {
-                this.loadingMessages = false;
+                if (seq === this.messagesRequestSeq) {
+                    this.loadingMessages = false;
+                }
             }
         },
 
@@ -3248,6 +3904,7 @@ function relayApp() {
             this.composingNew = true;
             this.sidebarOpen = false;
             this.userSearch = '';
+            this.newMessageCategory = 'all';
             this.selectedGroupUsers = [];
             this.groupChatName = '';
             await this.searchUsers();
@@ -3255,9 +3912,22 @@ function relayApp() {
         },
 
         async searchUsers() {
+            const seq = ++this.userSearchSeq;
+            this.searchingUsers = true;
             const q = encodeURIComponent(this.userSearch.replace(/^@/, '').trim());
-            const data = await this.fetchJson(`${baseUrl}/users?q=${q}`);
-            this.userResults = data.users || [];
+            try {
+                const data = await this.fetchJson(`${baseUrl}/users?q=${q}`);
+                if (seq !== this.userSearchSeq) return;
+                this.userResults = data.users || [];
+            } catch (_) {
+                if (seq === this.userSearchSeq) {
+                    this.userResults = [];
+                }
+            } finally {
+                if (seq === this.userSearchSeq) {
+                    this.searchingUsers = false;
+                }
+            }
         },
 
         isGroupUserSelected(userId) {
@@ -3272,49 +3942,280 @@ function relayApp() {
             }
         },
 
+        upsertAndSelectConversation(conversation, deduplicated = false) {
+            const idx = this.conversations.findIndex((c) => c.id === conversation.id);
+            if (idx !== -1) {
+                this.conversations[idx] = conversation;
+            } else {
+                this.conversations.unshift(conversation);
+                this.subscribeAll();
+            }
+            if (deduplicated) {
+                this.showToast(`Opened existing conversation "${this.dmTitle(conversation)}"`);
+            }
+            return this.selectDm(this.conversations.find((c) => c.id === conversation.id) || conversation);
+        },
+
         async startSelectedConversation() {
-            if (this.selectedGroupUsers.length === 0) return;
+            if (this.selectedGroupUsers.length === 0 || this.startingConversation) return;
             if (this.selectedGroupUsers.length === 1) {
                 await this.startDmWith(this.selectedGroupUsers[0]);
                 return;
             }
 
-            const data = await this.fetchJson(`${baseUrl}/dms`, {
-                method: 'POST',
-                body: JSON.stringify({
-                    user_ids: this.selectedGroupUsers.map((u) => u.id),
-                    name: this.groupChatName.trim() || null,
-                }),
-            });
-            this.composingNew = false;
-            this.selectedGroupUsers = [];
-            this.groupChatName = '';
+            this.startingConversation = true;
+            try {
+                const data = await this.fetchJson(`${baseUrl}/dms`, {
+                    method: 'POST',
+                    body: JSON.stringify({
+                        user_ids: this.selectedGroupUsers.map((u) => u.id),
+                        name: this.groupChatName.trim() || null,
+                    }),
+                });
+                this.composingNew = false;
+                this.selectedGroupUsers = [];
+                this.groupChatName = '';
 
-            let dm = this.conversations.find((c) => c.id === data.conversation.id);
-            if (!dm) {
-                dm = data.conversation;
-                this.conversations.unshift(dm);
-                this.subscribeAll();
+                await this.upsertAndSelectConversation(data.conversation, Boolean(data.deduplicated));
+            } finally {
+                this.startingConversation = false;
             }
-            await this.selectDm(dm);
         },
 
         async startDmWith(user) {
-            const data = await this.fetchJson(`${baseUrl}/dms`, {
-                method: 'POST',
-                body: JSON.stringify({ user_id: user.id }),
-            });
-            this.composingNew = false;
-            this.selectedGroupUsers = [];
-            this.groupChatName = '';
+            if (this.startingConversation) return;
+            this.startingConversation = true;
+            try {
+                const data = await this.fetchJson(`${baseUrl}/dms`, {
+                    method: 'POST',
+                    body: JSON.stringify({ user_id: user.id }),
+                });
+                this.composingNew = false;
+                this.selectedGroupUsers = [];
+                this.groupChatName = '';
 
-            let dm = this.conversations.find((c) => c.id === data.conversation.id);
-            if (!dm) {
-                dm = data.conversation;
-                this.conversations.unshift(dm);
-                this.subscribeAll();
+                await this.upsertAndSelectConversation(data.conversation, false);
+            } finally {
+                this.startingConversation = false;
             }
-            await this.selectDm(dm);
+        },
+
+        async startDepartmentConversation(dept) {
+            if (!dept || this.startingConversation) return;
+            this.startingConversation = true;
+            try {
+                const data = await this.fetchJson(`${baseUrl}/dms`, {
+                    method: 'POST',
+                    body: JSON.stringify({
+                        department_id: dept.id,
+                        name: dept.name,
+                    }),
+                });
+                this.composingNew = false;
+                this.selectedGroupUsers = [];
+                this.groupChatName = '';
+
+                await this.upsertAndSelectConversation(data.conversation, Boolean(data.deduplicated));
+            } finally {
+                this.startingConversation = false;
+            }
+        },
+
+        async openOrJoinChannelFromComposer(channel) {
+            if (!channel || this.startingConversation) return;
+            if (channel.is_member) {
+                await this.selectChannel(channel);
+                return;
+            }
+            this.startingConversation = true;
+            try {
+                await this.joinChannel(channel, true);
+            } finally {
+                this.startingConversation = false;
+            }
+        },
+
+        async openBrowseChannelsModal() {
+            this.showBrowseChannelsModal = true;
+            this.browseChannelQuery = '';
+            this.browseChannelFilter = 'all';
+            await this.loadBrowseChannels();
+        },
+
+        async loadBrowseChannels() {
+            this.loadingBrowseChannels = true;
+            this.browseChannelsError = '';
+            try {
+                const data = await this.fetchJson(`${baseUrl}/channels/browse`, {}, true);
+                this.browsableChannels = data.channels || [];
+            } catch (err) {
+                this.browseChannelsError = err?.message || 'Failed to load channels.';
+            } finally {
+                this.loadingBrowseChannels = false;
+            }
+        },
+
+        filteredBrowseChannels() {
+            const q = this.browseChannelQuery.trim().toLowerCase();
+            return this.browsableChannels.filter((ch) => {
+                if (this.browseChannelFilter === 'public' && ch.visibility !== 'public') return false;
+                if (this.browseChannelFilter === 'private' && ch.visibility !== 'private') return false;
+                if (this.browseChannelFilter === 'joined' && !ch.is_member) return false;
+                if (!q) return true;
+                return ch.name.toLowerCase().includes(q) || (ch.description || '').toLowerCase().includes(q);
+            });
+        },
+
+        syncChannelIntoState(updatedChannel) {
+            if (!updatedChannel) return;
+            const sortByName = (list) => [...list].sort((a, b) => a.name.localeCompare(b.name));
+
+            if (updatedChannel.is_member) {
+                const exists = this.channels.some((c) => c.id === updatedChannel.id);
+                if (exists) {
+                    this.channels = this.channels.map((c) => (c.id === updatedChannel.id ? updatedChannel : c));
+                } else {
+                    this.channels = sortByName([...this.channels, updatedChannel]);
+                }
+            } else {
+                this.channels = this.channels.filter((c) => c.id !== updatedChannel.id);
+            }
+
+            const brIdx = this.browsableChannels.findIndex((c) => c.id === updatedChannel.id);
+            if (brIdx !== -1) {
+                this.browsableChannels = this.browsableChannels.map((c) => (c.id === updatedChannel.id ? updatedChannel : c));
+            } else {
+                this.browsableChannels = sortByName([...this.browsableChannels, updatedChannel]);
+            }
+
+            if (this.activeType === 'channel' && this.activeId === updatedChannel.id) {
+                this.activeItem = updatedChannel;
+            }
+        },
+
+        async joinChannel(channel, closeModalAfter = true) {
+            if (!channel || this.channelActionLoadingId === channel.id) return;
+            this.channelActionLoadingId = channel.id;
+            try {
+                const data = await this.fetchJson(`${baseUrl}/channels/${channel.id}/join`, {
+                    method: 'POST',
+                });
+                if (data.channel) {
+                    this.syncChannelIntoState(data.channel);
+                    this.subscribeAll();
+                    if (closeModalAfter) {
+                        this.showBrowseChannelsModal = false;
+                        await this.selectChannel(data.channel);
+                    }
+                    this.showToast(`Joined #${data.channel.name}`);
+                }
+            } finally {
+                this.channelActionLoadingId = null;
+            }
+        },
+
+        async openChannelFromBrowser(channel) {
+            this.showBrowseChannelsModal = false;
+            const sidebarCh = this.channels.find((c) => c.id === channel.id) || channel;
+            await this.selectChannel(sidebarCh);
+        },
+
+        openLeaveChannelModal(channel) {
+            if (!channel) return;
+            this.leaveModalChannel = channel;
+            this.showLeaveChannelModal = true;
+        },
+
+        selectFallbackThread() {
+            if (this.channels.length > 0) {
+                this.selectChannel(this.channels[0]);
+            } else if (this.conversations.length > 0) {
+                this.selectDm(this.conversations[0]);
+            } else {
+                this.activeItem = null;
+                this.activeId = null;
+                this.activeType = null;
+                this.messages = [];
+            }
+        },
+
+        async confirmLeaveChannel() {
+            const channel = this.leaveModalChannel;
+            if (!channel || this.leavingChannel) return;
+            this.leavingChannel = true;
+            try {
+                await this.fetchJson(`${baseUrl}/channels/${channel.id}/leave`, {
+                    method: 'POST',
+                });
+                const leftName = channel.name;
+                this.channels = this.channels.filter((c) => c.id !== channel.id);
+                this.browsableChannels = this.browsableChannels.map((c) => (
+                    c.id === channel.id
+                        ? { ...c, is_member: false, member_role: null, can_join: c.visibility === 'public' || this.currentUser.is_admin, can_leave: false, member_count: Math.max(0, (c.member_count || 1) - 1) }
+                        : c
+                ));
+                if (this.activeType === 'channel' && this.activeId === channel.id) {
+                    this.selectFallbackThread();
+                }
+                this.showLeaveChannelModal = false;
+                this.leaveModalChannel = null;
+                this.showToast(`Left #${leftName}`);
+            } catch (err) {
+                if (this.leaveModalChannel) {
+                    this.leaveModalChannel = {
+                        ...this.leaveModalChannel,
+                        can_leave: false,
+                        leave_blocked_reason: err?.message || 'Unable to leave this channel.',
+                    };
+                }
+            } finally {
+                this.leavingChannel = false;
+            }
+        },
+
+        async openChannelMembersModal(channel) {
+            if (!channel) return;
+            this.channelMembersTarget = channel;
+            this.channelMembersList = [];
+            this.channelMembersCanManage = false;
+            this.channelMembersError = '';
+            this.showChannelMembersModal = true;
+            this.loadingChannelMembers = true;
+            try {
+                const data = await this.fetchJson(`${baseUrl}/channels/${channel.id}/members`, {}, true);
+                this.channelMembersList = data.members || [];
+                this.channelMembersCanManage = Boolean(data.can_manage_roles);
+            } catch (err) {
+                this.channelMembersList = [];
+                this.channelMembersError = err?.message || 'Failed to load channel members.';
+            } finally {
+                this.loadingChannelMembers = false;
+            }
+        },
+
+        async updateChannelMemberRole(member, nextRole) {
+            const channel = this.channelMembersTarget;
+            if (!channel || !member || this.updatingMemberRoleId === member.id) return;
+            const prevRole = member.role;
+            if (prevRole === nextRole) return;
+
+            this.updatingMemberRoleId = member.id;
+            member.role = nextRole;
+            try {
+                const data = await this.fetchJson(`${baseUrl}/channels/${channel.id}/members/${member.id}/role`, {
+                    method: 'POST',
+                    body: JSON.stringify({ role: nextRole }),
+                });
+                if (data.channel) {
+                    this.syncChannelIntoState(data.channel);
+                    this.channelMembersTarget = data.channel;
+                }
+                this.showToast(`Updated ${member.name}'s role to ${nextRole}`);
+            } catch (_) {
+                member.role = prevRole;
+            } finally {
+                this.updatingMemberRoleId = null;
+            }
         },
 
         async toggleAvailability() {
@@ -3643,19 +4544,13 @@ function relayApp() {
                     method: 'PUT',
                     body: JSON.stringify({ permissions: payload.permissions }),
                 });
-                const idx = this.channels.findIndex((c) => c.id === updated.channel.id);
-                if (idx !== -1) {
-                    this.channels[idx] = updated.channel;
-                    if (this.activeType === 'channel' && this.activeId === updated.channel.id) {
-                        this.activeItem = updated.channel;
-                    }
-                }
+                this.syncChannelIntoState(updated.channel);
             } else {
                 const created = await this.fetchJson(`${baseUrl}/admin/channels`, {
                     method: 'POST',
                     body: JSON.stringify(payload),
                 });
-                this.channels.push(created.channel);
+                this.syncChannelIntoState(created.channel);
                 this.subscribeAll();
                 await this.selectChannel(created.channel);
             }
@@ -3668,11 +4563,9 @@ function relayApp() {
                 method: 'POST',
             });
             this.channels = this.channels.filter((c) => c.id !== channelId);
+            this.browsableChannels = this.browsableChannels.filter((c) => c.id !== channelId);
             if (this.activeType === 'channel' && this.activeId === channelId) {
-                this.activeItem = null;
-                this.activeId = null;
-                this.activeType = null;
-                this.messages = [];
+                this.selectFallbackThread();
             }
             this.showChannelModal = false;
         },

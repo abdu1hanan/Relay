@@ -3,8 +3,11 @@
 namespace Abdu1hanan\Relay\Http\Controllers;
 
 use Abdu1hanan\Relay\Models\ChatChannel;
+use Abdu1hanan\Relay\Models\ChatChannelMember;
 use Abdu1hanan\Relay\Models\ChatChannelPermission;
 use Abdu1hanan\Relay\Services\ChatAccessResolver;
+use Abdu1hanan\Relay\Services\ChatService;
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
@@ -14,8 +17,11 @@ use Illuminate\Validation\Rule;
 
 class ChannelAdminController extends Controller
 {
-    public function __construct(protected ChatAccessResolver $access)
-    {
+    public function __construct(
+        protected ChatAccessResolver $access,
+        protected ?ChatService $chat = null
+    ) {
+        $this->chat ??= app(ChatService::class);
     }
 
     public function store(Request $request): JsonResponse
@@ -35,26 +41,39 @@ class ChannelAdminController extends Controller
         ]);
 
         $slug = $this->uniqueSlug($validated['name']);
+        /** @var Authenticatable $user */
+        $user = $request->user();
+        $userId = (int) $user->getAuthIdentifier();
 
-        $channel = DB::transaction(function () use ($validated, $slug, $request) {
+        $channel = DB::transaction(function () use ($validated, $slug, $userId) {
             $channel = ChatChannel::create([
                 'name' => trim($validated['name']),
                 'slug' => $slug,
                 'description' => $validated['description'] ?? null,
                 'visibility' => $validated['visibility'],
                 'post_policy' => $validated['post_policy'],
-                'created_by' => (int) $request->user()->getAuthIdentifier(),
+                'created_by' => $userId,
                 'is_archived' => false,
+            ]);
+
+            ChatChannelMember::create([
+                'channel_id' => $channel->id,
+                'user_id' => $userId,
+                'role' => 'owner',
+                'joined_at' => now(),
+                'left_at' => null,
             ]);
 
             if (! empty($validated['permissions'])) {
                 $this->syncPermissions($channel, $validated['permissions']);
             }
 
-            return $channel->load('permissions');
+            return $channel->load(['permissions', 'members']);
         });
 
-        return response()->json(['channel' => $this->serializeChannel($channel)], 201);
+        return response()->json([
+            'channel' => $this->chat->serializeChannel($channel, $user, true),
+        ], 201);
     }
 
     public function update(Request $request, ChatChannel $channel): JsonResponse
@@ -74,9 +93,14 @@ class ChannelAdminController extends Controller
         }
 
         $channel->update($validated);
-        $channel->load('permissions');
+        $channel->load(['permissions', 'members']);
 
-        return response()->json(['channel' => $this->serializeChannel($channel)]);
+        /** @var Authenticatable $user */
+        $user = $request->user();
+
+        return response()->json([
+            'channel' => $this->chat->serializeChannel($channel, $user, true),
+        ]);
     }
 
     public function archive(Request $request, ChatChannel $channel): JsonResponse
@@ -84,9 +108,11 @@ class ChannelAdminController extends Controller
         $this->authorizeAdmin($request);
 
         $channel->update(['is_archived' => ! $channel->is_archived]);
+        /** @var Authenticatable $user */
+        $user = $request->user();
 
         return response()->json([
-            'channel' => $this->serializeChannel($channel->load('permissions')),
+            'channel' => $this->chat->serializeChannel($channel->load(['permissions', 'members']), $user, true),
         ]);
     }
 
@@ -106,8 +132,11 @@ class ChannelAdminController extends Controller
             $this->syncPermissions($channel, $validated['permissions']);
         });
 
+        /** @var Authenticatable $user */
+        $user = $request->user();
+
         return response()->json([
-            'channel' => $this->serializeChannel($channel->load('permissions')),
+            'channel' => $this->chat->serializeChannel($channel->load(['permissions', 'members']), $user, true),
         ]);
     }
 
@@ -150,27 +179,6 @@ class ChannelAdminController extends Controller
         }
 
         return $slug;
-    }
-
-    protected function serializeChannel(ChatChannel $channel): array
-    {
-        return [
-            'id' => $channel->id,
-            'name' => $channel->name,
-            'slug' => $channel->slug,
-            'description' => $channel->description,
-            'visibility' => $channel->visibility,
-            'post_policy' => $channel->post_policy,
-            'is_archived' => $channel->is_archived,
-            'can_post' => true,
-            'unread_count' => 0,
-            'permissions' => $channel->permissions->map(fn ($p) => [
-                'target_type' => $p->target_type,
-                'target_id' => $p->target_id,
-                'can_view' => $p->can_view,
-                'can_post' => $p->can_post,
-            ])->values(),
-        ];
     }
 
     protected function authorizeAdmin(Request $request): void

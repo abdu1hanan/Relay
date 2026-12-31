@@ -362,6 +362,100 @@ class ChatAccessResolver
     }
 
     /**
+     * Find a single host department by ID.
+     *
+     * @return array{id: int, name: string}|null
+     */
+    public function findDepartment(int $departmentId): ?array
+    {
+        $class = $this->departmentModelClass();
+        if (! $class) {
+            return null;
+        }
+
+        $item = $class::query()->find($departmentId);
+        if (! $item) {
+            return null;
+        }
+
+        $nameCol = (string) config('relay.department_columns.name', 'name');
+
+        return [
+            'id' => (int) $item->getKey(),
+            'name' => (string) ($item->{$nameCol} ?? ''),
+        ];
+    }
+
+    /**
+     * Return Relay-eligible users belonging to the given department.
+     */
+    public function eligibleUsersInDepartment(int $departmentId, ?int $excludeUserId = null): Collection
+    {
+        $userClass = $this->userModelClass();
+        $deptCol = $this->userColumn('department_id', 'department_id');
+        if (! class_exists($userClass) || ! $deptCol) {
+            return collect();
+        }
+
+        $nameCol = $this->userColumn('name', 'name');
+        $query = $userClass::query()->where($deptCol, $departmentId);
+
+        if ($excludeUserId !== null) {
+            $keyName = (new $userClass())->getKeyName();
+            $query->where($keyName, '!=', $excludeUserId);
+        }
+
+        if ($nameCol) {
+            $query->orderBy($nameCol);
+        }
+
+        return $query->get()
+            ->filter(fn ($u) => $u instanceof Authenticatable && $this->canAccess($u))
+            ->values();
+    }
+
+    /**
+     * Return host departments with Relay-eligible member counts in a single user query.
+     */
+    public function departmentsWithMemberCounts(?int $viewerId = null): Collection
+    {
+        $departments = $this->departments();
+        if ($departments->isEmpty()) {
+            return collect();
+        }
+
+        $userClass = $this->userModelClass();
+        $deptCol = $this->userColumn('department_id', 'department_id');
+        $counts = [];
+        $otherCounts = [];
+
+        if (class_exists($userClass) && $deptCol) {
+            $eligible = $userClass::query()
+                ->whereNotNull($deptCol)
+                ->get()
+                ->filter(fn ($u) => $u instanceof Authenticatable && $this->canAccess($u));
+
+            foreach ($eligible as $u) {
+                $did = $this->userDepartmentId($u);
+                if ($did === null) {
+                    continue;
+                }
+                $counts[$did] = ($counts[$did] ?? 0) + 1;
+                if ($viewerId === null || (int) $u->getKey() !== $viewerId) {
+                    $otherCounts[$did] = ($otherCounts[$did] ?? 0) + 1;
+                }
+            }
+        }
+
+        return $departments->map(fn (array $dept) => [
+            'id' => $dept['id'],
+            'name' => $dept['name'],
+            'member_count' => $counts[$dept['id']] ?? 0,
+            'other_member_count' => $otherCounts[$dept['id']] ?? 0,
+        ])->values();
+    }
+
+    /**
      * Return host roles as id/name pairs for channel permission management.
      */
     public function roles(): Collection

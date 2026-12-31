@@ -28,6 +28,11 @@ Route::get('/invites', [WorkspaceController::class, 'invitesIndex'])->name('invi
 Route::post('/invites', [WorkspaceController::class, 'storeInvite'])->name('invites.store');
 Route::delete('/invites/{invitation}', [WorkspaceController::class, 'revokeInvite'])->name('invites.revoke');
 
+Route::get('/channels/browse', [ChatController::class, 'browseChannels'])->name('channels.browse');
+Route::post('/channels/{channel}/join', [ChatController::class, 'joinChannel'])->name('channels.join');
+Route::post('/channels/{channel}/leave', [ChatController::class, 'leaveChannel'])->name('channels.leave');
+Route::get('/channels/{channel}/members', [ChatController::class, 'channelMembers'])->name('channels.members');
+Route::post('/channels/{channel}/members/{userId}/role', [ChatController::class, 'updateChannelMemberRole'])->whereNumber('userId')->name('channels.members.role');
 Route::get('/channels/{channel}/messages', [ChatController::class, 'channelMessages'])->name('channels.messages');
 Route::post('/channels/{channel}/messages', [ChatController::class, 'sendChannelMessage'])->name('channels.send');
 Route::post('/channels/{channel}/read', [ChatController::class, 'markChannelRead'])->name('channels.read');

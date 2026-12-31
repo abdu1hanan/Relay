@@ -4,6 +4,7 @@ namespace Abdu1hanan\Relay\Services;
 
 use Abdu1hanan\Relay\Events\MessageSent;
 use Abdu1hanan\Relay\Models\ChatChannel;
+use Abdu1hanan\Relay\Models\ChatChannelMember;
 use Abdu1hanan\Relay\Models\ChatChannelRead;
 use Abdu1hanan\Relay\Models\ChatConversation;
 use Abdu1hanan\Relay\Models\ChatConversationParticipant;
@@ -12,6 +13,7 @@ use Abdu1hanan\Relay\Models\ChatDraft;
 use Abdu1hanan\Relay\Models\ChatMessage;
 use Abdu1hanan\Relay\Models\ChatUserPresence;
 use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
@@ -25,8 +27,62 @@ class ChatService
         $this->presence ??= app(PresenceService::class);
     }
 
+    protected function channelMembersCollection(ChatChannel $channel): Collection
+    {
+        return $channel->relationLoaded('members')
+            ? $channel->members
+            : $channel->members()->get();
+    }
+
     /**
-     * Return all channels the given user is allowed to view.
+     * Determine whether the channel uses explicit membership rows
+     * (true once an owner or active member exists; false for legacy channels).
+     */
+    public function channelUsesExplicitMembership(ChatChannel $channel): bool
+    {
+        return $this->channelMembersCollection($channel)
+            ->contains(fn (ChatChannelMember $m) => $m->left_at === null || $m->role === 'owner');
+    }
+
+    public function activeMembership(Authenticatable $user, ChatChannel $channel): ?ChatChannelMember
+    {
+        $userId = (int) $user->getAuthIdentifier();
+
+        return $this->channelMembersCollection($channel)
+            ->first(fn (ChatChannelMember $m) => (int) $m->user_id === $userId && $m->left_at === null);
+    }
+
+    public function hasLeftChannel(Authenticatable $user, ChatChannel $channel): bool
+    {
+        $userId = (int) $user->getAuthIdentifier();
+
+        return $this->channelMembersCollection($channel)
+            ->contains(fn (ChatChannelMember $m) => (int) $m->user_id === $userId && $m->left_at !== null);
+    }
+
+    public function isChannelMember(Authenticatable $user, ChatChannel $channel): bool
+    {
+        if (! $this->access->canAccess($user)) {
+            return false;
+        }
+
+        if ($this->activeMembership($user, $channel)) {
+            return true;
+        }
+
+        if ($this->hasLeftChannel($user, $channel)) {
+            return false;
+        }
+
+        if (! $this->channelUsesExplicitMembership($channel)) {
+            return $this->canViewChannel($user, $channel);
+        }
+
+        return false;
+    }
+
+    /**
+     * Return all sidebar channels the given user is a member of.
      */
     public function accessibleChannels(Authenticatable $user, bool $includeArchived = false): Collection
     {
@@ -35,7 +91,7 @@ class ChatService
         }
 
         $query = ChatChannel::query()
-            ->with('permissions')
+            ->with(['permissions', 'members'])
             ->orderBy('name');
 
         if (! $includeArchived) {
@@ -43,8 +99,44 @@ class ChatService
         }
 
         return $query->get()
-            ->filter(fn (ChatChannel $channel) => $this->canViewChannel($user, $channel))
+            ->filter(fn (ChatChannel $channel) => $this->isChannelMember($user, $channel))
             ->values();
+    }
+
+    /**
+     * Return all non-archived channels the user can browse (public or permitted private).
+     */
+    public function browsableChannels(Authenticatable $user): Collection
+    {
+        if (! $this->access->canAccess($user)) {
+            return collect();
+        }
+
+        return ChatChannel::query()
+            ->with(['permissions', 'members'])
+            ->where('is_archived', false)
+            ->orderBy('name')
+            ->get()
+            ->filter(fn (ChatChannel $channel) => $this->isChannelMember($user, $channel) || $this->canJoinChannel($user, $channel))
+            ->values();
+    }
+
+    public function canJoinChannel(Authenticatable $user, ChatChannel $channel): bool
+    {
+        if ($channel->is_archived || ! $this->access->canAccess($user)) {
+            return false;
+        }
+
+        if ($this->access->isAdmin($user) || $this->activeMembership($user, $channel)) {
+            return true;
+        }
+
+        if ($channel->visibility === 'public') {
+            return true;
+        }
+
+        return $this->matchingPermissions($user, $channel)
+            ->contains(fn ($perm) => (bool) $perm->can_view);
     }
 
     /**
@@ -58,6 +150,14 @@ class ChatService
 
         if ($this->access->isAdmin($user)) {
             return true;
+        }
+
+        if ($this->activeMembership($user, $channel)) {
+            return true;
+        }
+
+        if ($this->hasLeftChannel($user, $channel)) {
+            return false;
         }
 
         if ($channel->visibility === 'public') {
@@ -81,6 +181,10 @@ class ChatService
             return true;
         }
 
+        if ($this->channelUsesExplicitMembership($channel) && ! $this->activeMembership($user, $channel)) {
+            return false;
+        }
+
         return match ($channel->post_policy) {
             'all_members' => true,
             'admins_only' => false,
@@ -88,6 +192,193 @@ class ChatService
                 ->contains(fn ($perm) => (bool) $perm->can_post),
             default => false,
         };
+    }
+
+    public function leaveBlockedReason(Authenticatable $user, ChatChannel $channel): ?string
+    {
+        $membership = $this->activeMembership($user, $channel);
+        if (! $membership || ! in_array($membership->role, ['owner', 'admin'], true)) {
+            return null;
+        }
+
+        $userId = (int) $user->getAuthIdentifier();
+        $otherAdmins = $this->channelMembersCollection($channel)
+            ->filter(fn (ChatChannelMember $m) => (int) $m->user_id !== $userId
+                && $m->left_at === null
+                && in_array($m->role, ['owner', 'admin'], true))
+            ->count();
+
+        if ($otherAdmins === 0) {
+            return 'You are the last owner/admin of this channel. Promote another member to admin before leaving.';
+        }
+
+        return null;
+    }
+
+    public function joinChannel(Authenticatable $user, ChatChannel $channel): ChatChannelMember
+    {
+        if ($channel->is_archived) {
+            throw new InvalidArgumentException('Cannot join an archived channel.');
+        }
+
+        if (! $this->canJoinChannel($user, $channel)) {
+            throw new InvalidArgumentException('You do not have permission to join this channel.');
+        }
+
+        $userId = (int) $user->getAuthIdentifier();
+
+        return DB::transaction(function () use ($user, $channel, $userId) {
+            $existing = ChatChannelMember::query()
+                ->where('channel_id', $channel->id)
+                ->where('user_id', $userId)
+                ->lockForUpdate()
+                ->first();
+
+            if ($existing && $existing->left_at === null) {
+                return $existing;
+            }
+
+            $hasActiveOwner = ChatChannelMember::query()
+                ->where('channel_id', $channel->id)
+                ->whereNull('left_at')
+                ->where('role', 'owner')
+                ->exists();
+
+            $role = 'member';
+            if (($existing && $existing->role === 'owner' && ! $hasActiveOwner) || ((int) $channel->created_by === $userId && ! $hasActiveOwner)) {
+                $role = 'owner';
+            } elseif ($this->access->isAdmin($user)) {
+                $role = 'admin';
+            }
+
+            if ($existing) {
+                $existing->update([
+                    'role' => $role,
+                    'joined_at' => now(),
+                    'left_at' => null,
+                ]);
+
+                return $existing->fresh();
+            }
+
+            try {
+                return ChatChannelMember::create([
+                    'channel_id' => $channel->id,
+                    'user_id' => $userId,
+                    'role' => $role,
+                    'joined_at' => now(),
+                    'left_at' => null,
+                ]);
+            } catch (QueryException $e) {
+                $concurrent = ChatChannelMember::query()
+                    ->where('channel_id', $channel->id)
+                    ->where('user_id', $userId)
+                    ->first();
+
+                if ($concurrent) {
+                    $concurrent->update([
+                        'role' => $role,
+                        'joined_at' => now(),
+                        'left_at' => null,
+                    ]);
+
+                    return $concurrent->fresh();
+                }
+
+                throw $e;
+            }
+        });
+    }
+
+    public function leaveChannel(Authenticatable $user, ChatChannel $channel): void
+    {
+        $userId = (int) $user->getAuthIdentifier();
+
+        DB::transaction(function () use ($user, $channel, $userId) {
+            $members = ChatChannelMember::query()
+                ->where('channel_id', $channel->id)
+                ->lockForUpdate()
+                ->get();
+
+            $membership = $members->first(fn (ChatChannelMember $m) => (int) $m->user_id === $userId);
+
+            if ($membership && $membership->left_at === null) {
+                if (in_array($membership->role, ['owner', 'admin'], true)) {
+                    $otherAdmins = $members->filter(fn (ChatChannelMember $m) => (int) $m->user_id !== $userId
+                        && $m->left_at === null
+                        && in_array($m->role, ['owner', 'admin'], true))->count();
+
+                    if ($otherAdmins === 0) {
+                        throw new InvalidArgumentException('You are the last owner/admin of this channel. Promote another member to admin before leaving.');
+                    }
+                }
+
+                $membership->update(['left_at' => now()]);
+                return;
+            }
+
+            $usesExplicit = $members->contains(fn (ChatChannelMember $m) => $m->left_at === null || $m->role === 'owner');
+
+            if (! $membership && ! $usesExplicit && $this->canViewChannel($user, $channel)) {
+                ChatChannelMember::create([
+                    'channel_id' => $channel->id,
+                    'user_id' => $userId,
+                    'role' => 'member',
+                    'joined_at' => null,
+                    'left_at' => now(),
+                ]);
+                return;
+            }
+
+            throw new InvalidArgumentException('You are not a member of this channel.');
+        });
+    }
+
+    public function serializeChannel(
+        ChatChannel $channel,
+        Authenticatable $user,
+        bool $isAdmin,
+        int $unreadCount = 0
+    ): array {
+        $membership = $this->activeMembership($user, $channel);
+        $isMember = $this->isChannelMember($user, $channel);
+        $activeCount = $this->channelMembersCollection($channel)
+            ->filter(fn (ChatChannelMember $m) => $m->left_at === null)
+            ->count();
+        $leaveBlockedReason = $isMember ? $this->leaveBlockedReason($user, $channel) : null;
+
+        $data = [
+            'id' => $channel->id,
+            'name' => $channel->name,
+            'slug' => $channel->slug,
+            'description' => $channel->description,
+            'visibility' => $channel->visibility,
+            'post_policy' => $channel->post_policy,
+            'is_archived' => (bool) $channel->is_archived,
+            'can_post' => $this->canPostInChannel($user, $channel),
+            'unread_count' => $isMember ? $unreadCount : 0,
+            'is_member' => $isMember,
+            'member_role' => $membership?->role,
+            'member_count' => $activeCount,
+            'can_join' => ! $isMember && $this->canJoinChannel($user, $channel),
+            'can_leave' => $isMember && $leaveBlockedReason === null,
+            'leave_blocked_reason' => $leaveBlockedReason,
+        ];
+
+        if ($isAdmin) {
+            $permissions = $channel->relationLoaded('permissions')
+                ? $channel->permissions
+                : $channel->permissions()->get();
+
+            $data['permissions'] = $permissions->map(fn ($p) => [
+                'target_type' => $p->target_type,
+                'target_id' => $p->target_id,
+                'can_view' => $p->can_view,
+                'can_post' => $p->can_post,
+            ])->values();
+        }
+
+        return $data;
     }
 
     /**
@@ -141,9 +432,20 @@ class ChatService
     }
 
     /**
-     * Create a group DM conversation (or canonical 1-to-1 if only 1 other participant).
+     * Create or resolve an existing group DM conversation by exact participant set
+     * (or canonical 1-to-1 if only 1 other participant).
      */
     public function createGroupConversation(Authenticatable $creator, array $otherUsers, ?string $name = null): ChatConversation
+    {
+        return $this->findOrCreateGroupConversation($creator, $otherUsers, $name)['conversation'];
+    }
+
+    /**
+     * Find an existing group conversation with the exact participant set, or create one.
+     *
+     * @return array{conversation: ChatConversation, deduplicated: bool}
+     */
+    public function findOrCreateGroupConversation(Authenticatable $creator, array $otherUsers, ?string $name = null): array
     {
         if (! $this->access->canAccess($creator)) {
             throw new InvalidArgumentException('Creator must have Relay access.');
@@ -166,36 +468,111 @@ class ChatService
         }
 
         if ($uniqueOthers->count() === 1) {
-            return $this->getOrCreateConversation($creator, $uniqueOthers->first());
+            $otherId = (int) $uniqueOthers->first()->getAuthIdentifier();
+            $one = min($creatorId, $otherId);
+            $two = max($creatorId, $otherId);
+            $existed = ChatConversation::query()
+                ->where('user_one_id', $one)
+                ->where('user_two_id', $two)
+                ->exists();
+
+            return [
+                'conversation' => $this->getOrCreateConversation($creator, $uniqueOthers->first()),
+                'deduplicated' => $existed,
+            ];
         }
 
         $cleanName = $name !== null ? trim($name) : null;
+        $cleanName = $cleanName !== '' ? $cleanName : null;
 
-        return DB::transaction(function () use ($creatorId, $uniqueOthers, $cleanName) {
-            $conversation = ChatConversation::create([
-                'user_one_id' => null,
-                'user_two_id' => null,
-                'is_group' => true,
-                'name' => $cleanName !== '' ? $cleanName : null,
-                'created_by' => $creatorId,
-            ]);
+        $participantIds = array_values(array_unique(array_merge(
+            [$creatorId],
+            $uniqueOthers->map(fn ($u) => (int) $u->getAuthIdentifier())->all()
+        )));
+        sort($participantIds, SORT_NUMERIC);
+        $hash = ChatConversation::computeParticipantsHash($participantIds);
 
-            $participantIds = array_merge(
-                [$creatorId],
-                $uniqueOthers->map(fn ($u) => (int) $u->getAuthIdentifier())->all()
-            );
+        $existing = ChatConversation::query()
+            ->with('participants')
+            ->where('is_group', true)
+            ->where('participants_hash', $hash)
+            ->first();
 
-            $now = now();
-            foreach ($participantIds as $pid) {
-                ChatConversationParticipant::create([
-                    'conversation_id' => $conversation->id,
-                    'user_id' => $pid,
-                    'joined_at' => $now,
-                ]);
+        if (! $existing) {
+            // Legacy fallback for group threads created before participants_hash existed.
+            $existing = ChatConversation::query()
+                ->with('participants')
+                ->where('is_group', true)
+                ->whereNull('participants_hash')
+                ->get()
+                ->first(function (ChatConversation $conv) use ($participantIds) {
+                    $ids = $conv->participantIds();
+                    sort($ids, SORT_NUMERIC);
+
+                    return $ids === $participantIds;
+                });
+
+            if ($existing) {
+                $existing->update(['participants_hash' => $hash]);
+            }
+        }
+
+        if ($existing) {
+            if (! $existing->name && $cleanName !== null) {
+                $existing->update(['name' => $cleanName]);
+                $existing->refresh();
             }
 
-            return $conversation->load('participants');
-        });
+            return [
+                'conversation' => $existing->load('participants'),
+                'deduplicated' => true,
+            ];
+        }
+
+        try {
+            $created = DB::transaction(function () use ($creatorId, $participantIds, $cleanName, $hash) {
+                $conversation = ChatConversation::create([
+                    'user_one_id' => null,
+                    'user_two_id' => null,
+                    'is_group' => true,
+                    'name' => $cleanName,
+                    'created_by' => $creatorId,
+                    'participants_hash' => $hash,
+                ]);
+
+                $now = now();
+                foreach ($participantIds as $pid) {
+                    ChatConversationParticipant::create([
+                        'conversation_id' => $conversation->id,
+                        'user_id' => $pid,
+                        'joined_at' => $now,
+                    ]);
+                }
+
+                return $conversation->load('participants');
+            });
+
+            return [
+                'conversation' => $created,
+                'deduplicated' => false,
+            ];
+        } catch (QueryException $e) {
+            // Concurrent creation hit unique participants_hash index; return existing thread.
+            $concurrent = ChatConversation::query()
+                ->with('participants')
+                ->where('is_group', true)
+                ->where('participants_hash', $hash)
+                ->first();
+
+            if ($concurrent) {
+                return [
+                    'conversation' => $concurrent,
+                    'deduplicated' => true,
+                ];
+            }
+
+            throw $e;
+        }
     }
 
     /**

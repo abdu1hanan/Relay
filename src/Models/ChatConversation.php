@@ -15,6 +15,7 @@ class ChatConversation extends Model
         'is_group',
         'name',
         'created_by',
+        'participants_hash',
         'last_message_at',
     ];
 
@@ -79,5 +80,16 @@ class ChatConversation extends Model
         }
 
         return $this->user_one_id === $userId ? (int) $this->user_two_id : (int) $this->user_one_id;
+    }
+
+    /**
+     * Compute a deterministic hash for a canonical sorted list of user IDs.
+     */
+    public static function computeParticipantsHash(array $userIds): string
+    {
+        $sorted = array_values(array_unique(array_map('intval', $userIds)));
+        sort($sorted, SORT_NUMERIC);
+
+        return hash('sha256', implode(',', $sorted));
     }
 }

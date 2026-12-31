@@ -4,6 +4,7 @@ namespace Abdu1hanan\Relay\Http\Controllers;
 
 use Abdu1hanan\Relay\Events\MessageSent;
 use Abdu1hanan\Relay\Models\ChatChannel;
+use Abdu1hanan\Relay\Models\ChatChannelMember;
 use Abdu1hanan\Relay\Models\ChatConversation;
 use Abdu1hanan\Relay\Models\ChatDraft;
 use Abdu1hanan\Relay\Models\ChatMessage;
@@ -15,6 +16,7 @@ use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use InvalidArgumentException;
@@ -62,6 +64,204 @@ class ChatController extends Controller
         return response()->json(
             $this->buildBootstrapPayload($user, $this->access->isAdmin($user))
         );
+    }
+
+    public function browseChannels(Request $request): JsonResponse
+    {
+        /** @var Authenticatable $user */
+        $user = $request->user();
+        $isAdmin = $this->access->isAdmin($user);
+        $channels = $this->chat->browsableChannels($user);
+        $unreads = $this->chat->unreadCounts($user, $channels, collect());
+
+        return response()->json([
+            'channels' => $channels->map(
+                fn (ChatChannel $channel) => $this->chat->serializeChannel(
+                    $channel,
+                    $user,
+                    $isAdmin,
+                    $unreads['channels'][$channel->id] ?? 0
+                )
+            )->values(),
+        ]);
+    }
+
+    public function joinChannel(Request $request, ChatChannel $channel): JsonResponse
+    {
+        /** @var Authenticatable $user */
+        $user = $request->user();
+
+        if ($channel->is_archived) {
+            return response()->json(['message' => 'Cannot join an archived channel.'], 422);
+        }
+
+        $channel->loadMissing(['permissions', 'members']);
+
+        if (! $this->chat->canJoinChannel($user, $channel)) {
+            abort(403, 'You do not have permission to join this channel.');
+        }
+
+        try {
+            $this->chat->joinChannel($user, $channel);
+        } catch (InvalidArgumentException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
+
+        $channel->load(['permissions', 'members']);
+        $unreads = $this->chat->unreadCounts($user, collect([$channel]), collect());
+
+        return response()->json([
+            'channel' => $this->chat->serializeChannel(
+                $channel,
+                $user,
+                $this->access->isAdmin($user),
+                $unreads['channels'][$channel->id] ?? 0
+            ),
+        ]);
+    }
+
+    public function leaveChannel(Request $request, ChatChannel $channel): JsonResponse
+    {
+        /** @var Authenticatable $user */
+        $user = $request->user();
+        $channel->loadMissing(['permissions', 'members']);
+
+        try {
+            $this->chat->leaveChannel($user, $channel);
+        } catch (InvalidArgumentException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
+
+        return response()->json([
+            'ok' => true,
+            'channel_id' => $channel->id,
+        ]);
+    }
+
+    public function channelMembers(Request $request, ChatChannel $channel): JsonResponse
+    {
+        /** @var Authenticatable $user */
+        $user = $request->user();
+        $channel->loadMissing(['permissions', 'members']);
+
+        if (! $this->chat->canViewChannel($user, $channel)) {
+            abort(403, 'You do not have permission to view this channel.');
+        }
+
+        $activeMembers = $channel->members
+            ->filter(fn (ChatChannelMember $m) => $m->left_at === null)
+            ->values();
+
+        $userIds = $activeMembers->pluck('user_id')->all();
+        $usersById = $this->chat->loadUsersByIds($userIds);
+        $presences = $this->presence->loadByUserIds($userIds);
+
+        $roleWeight = ['owner' => 0, 'admin' => 1, 'member' => 2];
+
+        $serialized = $activeMembers
+            ->map(function (ChatChannelMember $m) use ($usersById, $presences) {
+                $u = $usersById->get($m->user_id);
+                $p = $presences->get($m->user_id);
+                $userPayload = $u
+                    ? $this->access->serializeUser($u, $p, $this->presence)
+                    : [
+                        'id' => (int) $m->user_id,
+                        'name' => 'Unknown User',
+                        'email' => null,
+                        'avatar' => null,
+                        'initials' => '?',
+                        'presence' => 'offline',
+                    ];
+
+                return array_merge($userPayload, [
+                    'role' => $m->role,
+                    'joined_at' => $m->joined_at?->toIso8601String(),
+                ]);
+            })
+            ->sortBy([
+                fn (array $a, array $b) => ($roleWeight[$a['role']] ?? 9) <=> ($roleWeight[$b['role']] ?? 9),
+                fn (array $a, array $b) => strcmp(mb_strtolower($a['name']), mb_strtolower($b['name'])),
+            ])
+            ->values();
+
+        $viewerMembership = $this->chat->activeMembership($user, $channel);
+        $canManageRoles = $this->access->isAdmin($user)
+            || ($viewerMembership && in_array($viewerMembership->role, ['owner', 'admin'], true));
+
+        return response()->json([
+            'members' => $serialized,
+            'can_manage_roles' => $canManageRoles,
+            'viewer_role' => $viewerMembership?->role,
+        ]);
+    }
+
+    public function updateChannelMemberRole(Request $request, ChatChannel $channel, int $userId): JsonResponse
+    {
+        /** @var Authenticatable $user */
+        $user = $request->user();
+        $channel->loadMissing(['permissions', 'members']);
+
+        $isWorkspaceAdmin = $this->access->isAdmin($user);
+        $viewerMembership = $this->chat->activeMembership($user, $channel);
+        $isChannelManager = $viewerMembership && in_array($viewerMembership->role, ['owner', 'admin'], true);
+
+        if (! $isWorkspaceAdmin && ! $isChannelManager) {
+            abort(403, 'You do not have permission to manage channel member roles.');
+        }
+
+        $validated = $request->validate([
+            'role' => ['required', Rule::in(['owner', 'admin', 'member'])],
+        ]);
+
+        $newRole = $validated['role'];
+        if ($newRole === 'owner' && ! $isWorkspaceAdmin && $viewerMembership?->role !== 'owner') {
+            abort(403, 'Only a channel owner or workspace admin can assign ownership.');
+        }
+
+        try {
+            DB::transaction(function () use ($channel, $userId, $newRole, $isWorkspaceAdmin, $viewerMembership) {
+                $members = ChatChannelMember::query()
+                    ->where('channel_id', $channel->id)
+                    ->whereNull('left_at')
+                    ->lockForUpdate()
+                    ->get();
+
+                $target = $members->first(fn (ChatChannelMember $m) => (int) $m->user_id === $userId);
+                if (! $target) {
+                    abort(404, 'Member not found in this channel.');
+                }
+
+                if ($target->role === 'owner' && $newRole !== 'owner' && ! $isWorkspaceAdmin && $viewerMembership?->role !== 'owner') {
+                    abort(403, 'Only a channel owner or workspace admin can demote an owner.');
+                }
+
+                if (in_array($target->role, ['owner', 'admin'], true) && $newRole === 'member') {
+                    $otherManagers = $members->filter(fn (ChatChannelMember $m) => (int) $m->user_id !== $userId
+                        && in_array($m->role, ['owner', 'admin'], true))->count();
+
+                    if ($otherManagers === 0) {
+                        throw new InvalidArgumentException('Cannot demote the last owner/admin of this channel.');
+                    }
+                }
+
+                $target->update(['role' => $newRole]);
+            });
+        } catch (InvalidArgumentException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
+
+        $channel->load(['permissions', 'members']);
+        $unreads = $this->chat->unreadCounts($user, collect([$channel]), collect());
+
+        return response()->json([
+            'ok' => true,
+            'channel' => $this->chat->serializeChannel(
+                $channel,
+                $user,
+                $isWorkspaceAdmin,
+                $unreads['channels'][$channel->id] ?? 0
+            ),
+        ]);
     }
 
     public function channelMessages(Request $request, ChatChannel $channel): JsonResponse
@@ -230,9 +430,10 @@ class ChatController extends Controller
         $userId = (int) $user->getAuthIdentifier();
 
         $validated = $request->validate([
-            'user_id' => ['nullable', 'integer', 'required_without:user_ids'],
-            'user_ids' => ['nullable', 'array', 'min:1', 'required_without:user_id'],
+            'user_id' => ['nullable', 'integer', 'required_without_all:user_ids,department_id'],
+            'user_ids' => ['nullable', 'array', 'min:1', 'required_without_all:user_id,department_id'],
             'user_ids.*' => ['integer'],
+            'department_id' => ['nullable', 'integer', 'required_without_all:user_id,user_ids'],
             'name' => ['nullable', 'string', 'max:120'],
         ]);
 
@@ -241,35 +442,71 @@ class ChatController extends Controller
             abort(500, 'Host user model is not configured.');
         }
 
-        $requestedIds = ! empty($validated['user_ids'])
-            ? array_values(array_unique(array_map('intval', $validated['user_ids'])))
-            : [(int) $validated['user_id']];
-
-        $otherIds = array_values(array_filter($requestedIds, fn (int $id) => $id !== $userId));
-        if ($otherIds === []) {
-            return response()->json(['message' => 'Cannot start a direct message with yourself.'], 422);
-        }
-
-        $keyName = (new $userClass())->getKeyName();
-        $targets = $userClass::query()->whereIn($keyName, $otherIds)->get()->keyBy($keyName);
-
-        if ($targets->count() !== count($otherIds)) {
-            abort(404, 'One or more selected users were not found.');
-        }
+        $deduplicated = false;
+        $groupName = $validated['name'] ?? null;
 
         try {
-            if (count($otherIds) === 1) {
-                $target = $targets->first();
-                if (! $target instanceof Authenticatable) {
-                    abort(404, 'User not found.');
+            if (! empty($validated['department_id'])) {
+                $deptId = (int) $validated['department_id'];
+                if (! $this->access->departmentModelClass()) {
+                    return response()->json(['message' => 'Departments are not configured in this workspace.'], 422);
                 }
-                $conversation = $this->chat->getOrCreateConversation($user, $target);
-            } else {
-                $conversation = $this->chat->createGroupConversation(
+
+                $department = $this->access->findDepartment($deptId);
+                if (! $department) {
+                    abort(404, 'Department not found.');
+                }
+
+                $deptMembers = $this->access->eligibleUsersInDepartment($deptId, $userId);
+                if ($deptMembers->isEmpty()) {
+                    return response()->json(['message' => 'No other Relay members belong to this department.'], 422);
+                }
+
+                $result = $this->chat->findOrCreateGroupConversation(
                     $user,
-                    $targets->values()->all(),
-                    $validated['name'] ?? null
+                    $deptMembers->all(),
+                    $groupName ?: $department['name']
                 );
+                $conversation = $result['conversation'];
+                $deduplicated = $result['deduplicated'];
+            } else {
+                $requestedIds = ! empty($validated['user_ids'])
+                    ? array_values(array_unique(array_map('intval', $validated['user_ids'])))
+                    : [(int) $validated['user_id']];
+
+                $otherIds = array_values(array_filter($requestedIds, fn (int $id) => $id !== $userId));
+                if ($otherIds === []) {
+                    return response()->json(['message' => 'Cannot start a direct message with yourself.'], 422);
+                }
+
+                $keyName = (new $userClass())->getKeyName();
+                $targets = $userClass::query()->whereIn($keyName, $otherIds)->get()->keyBy($keyName);
+
+                if ($targets->count() !== count($otherIds)) {
+                    abort(404, 'One or more selected users were not found.');
+                }
+
+                if (count($otherIds) === 1) {
+                    $target = $targets->first();
+                    if (! $target instanceof Authenticatable) {
+                        abort(404, 'User not found.');
+                    }
+                    $one = min($userId, (int) $target->getAuthIdentifier());
+                    $two = max($userId, (int) $target->getAuthIdentifier());
+                    $deduplicated = ChatConversation::query()
+                        ->where('user_one_id', $one)
+                        ->where('user_two_id', $two)
+                        ->exists();
+                    $conversation = $this->chat->getOrCreateConversation($user, $target);
+                } else {
+                    $result = $this->chat->findOrCreateGroupConversation(
+                        $user,
+                        $targets->values()->all(),
+                        $groupName
+                    );
+                    $conversation = $result['conversation'];
+                    $deduplicated = $result['deduplicated'];
+                }
             }
         } catch (InvalidArgumentException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
@@ -286,6 +523,7 @@ class ChatController extends Controller
                 $usersById,
                 $presences
             ),
+            'deduplicated' => $deduplicated,
         ]);
     }
 
@@ -571,8 +809,9 @@ class ChatController extends Controller
     {
         $userId = (int) $user->getAuthIdentifier();
         $channels = $this->chat->accessibleChannels($user);
+        $browsableChannels = $this->chat->browsableChannels($user);
         $conversations = $this->chat->userConversations($user);
-        $unreads = $this->chat->unreadCounts($user, $channels, $conversations);
+        $unreads = $this->chat->unreadCounts($user, $browsableChannels, $conversations);
 
         $participantIds = $conversations
             ->flatMap(fn (ChatConversation $c) => $c->participantIds())
@@ -623,32 +862,21 @@ class ChatController extends Controller
             'presences' => $presencesMap,
             'workspace' => $workspaces['current'],
             'workspaces' => $workspaces['list'],
+            'departments' => $this->access->departmentsWithMemberCounts($userId)->values(),
             'drafts' => $draftItems->where('status', 'draft')->values()->map(fn (ChatDraft $d) => $this->serializeDraft($d)),
             'scheduled' => $draftItems->where('status', 'scheduled')->sortBy('scheduled_at')->values()->map(fn (ChatDraft $d) => $this->serializeDraft($d)),
-            'channels' => $channels->map(function (ChatChannel $channel) use ($user, $isAdmin, $unreads) {
-                $data = [
-                    'id' => $channel->id,
-                    'name' => $channel->name,
-                    'slug' => $channel->slug,
-                    'description' => $channel->description,
-                    'visibility' => $channel->visibility,
-                    'post_policy' => $channel->post_policy,
-                    'is_archived' => $channel->is_archived,
-                    'can_post' => $this->chat->canPostInChannel($user, $channel),
-                    'unread_count' => $unreads['channels'][$channel->id] ?? 0,
-                ];
-
-                if ($isAdmin) {
-                    $data['permissions'] = $channel->permissions->map(fn ($p) => [
-                        'target_type' => $p->target_type,
-                        'target_id' => $p->target_id,
-                        'can_view' => $p->can_view,
-                        'can_post' => $p->can_post,
-                    ])->values();
-                }
-
-                return $data;
-            })->values(),
+            'channels' => $channels->map(fn (ChatChannel $channel) => $this->chat->serializeChannel(
+                $channel,
+                $user,
+                $isAdmin,
+                $unreads['channels'][$channel->id] ?? 0
+            ))->values(),
+            'browsable_channels' => $browsableChannels->map(fn (ChatChannel $channel) => $this->chat->serializeChannel(
+                $channel,
+                $user,
+                $isAdmin,
+                $unreads['channels'][$channel->id] ?? 0
+            ))->values(),
             'conversations' => $conversations->map(function (ChatConversation $conversation) use ($userId, $usersById, $allPresenceRecords, $unreads, $lastMessages) {
                 return $this->chat->serializeConversation(
                     $conversation,

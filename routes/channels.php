@@ -21,7 +21,7 @@ Broadcast::channel("{$prefix}.presence", function ($user) {
 });
 
 Broadcast::channel("{$prefix}.channel.{channelId}", function ($user, int $channelId) {
-    $channel = ChatChannel::query()->with('permissions')->find($channelId);
+    $channel = ChatChannel::query()->with(['permissions', 'members'])->find($channelId);
 
     if (! $channel) {
         return false;
