@@ -2142,6 +2142,64 @@
                                                             <kbd class="rounded bg-white/[0.07] px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">L</kbd>
                                                         </button>
 
+                                                        <!-- Create a code channel (</>) -->
+                                                        <button
+                                                            x-show="canCreateCodeChannel"
+                                                            type="button"
+                                                            role="menuitem"
+                                                            @click="openCodeChannelModal(msg); activeMoreMenuId = null"
+                                                            class="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs text-zinc-200 transition hover:bg-white/10"
+                                                        >
+                                                            <span>Create a code channel</span>
+                                                            <kbd class="rounded bg-white/[0.07] px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">&lt;/&gt;</kbd>
+                                                        </button>
+
+                                                        <!-- Connect to apps (>) -->
+                                                        <div class="relative">
+                                                            <button
+                                                                type="button"
+                                                                role="menuitem"
+                                                                aria-haspopup="menu"
+                                                                :aria-expanded="activeAppsMenuId === msg.id"
+                                                                @click.stop="activeAppsMenuId = (activeAppsMenuId === msg.id ? null : msg.id); activeReminderMenuId = null"
+                                                                @mouseenter="activeAppsMenuId = msg.id; activeReminderMenuId = null"
+                                                                class="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs text-zinc-200 transition hover:bg-white/10"
+                                                            >
+                                                                <span>Connect to apps</span>
+                                                                <span class="text-zinc-400">&rsaquo;</span>
+                                                            </button>
+
+                                                            <div
+                                                                x-show="activeAppsMenuId === msg.id"
+                                                                x-cloak
+                                                                role="menu"
+                                                                aria-label="Workspace app shortcuts"
+                                                                class="mt-1 space-y-0.5 rounded-lg border border-white/10 bg-[#15171b] p-1"
+                                                            >
+                                                                <template x-for="act in appActions" :key="'app-act-' + msg.id + '-' + act.id">
+                                                                    <button
+                                                                        type="button"
+                                                                        role="menuitem"
+                                                                        @click="triggerAppShortcutFromMenu(msg, act); activeMoreMenuId = null; activeAppsMenuId = null"
+                                                                        class="flex w-full items-center justify-between gap-2 rounded-md px-2 py-1 text-left text-[11px] text-zinc-200 transition hover:bg-white/10"
+                                                                    >
+                                                                        <span class="truncate" x-text="act.label"></span>
+                                                                        <span class="shrink-0 text-[10px] text-zinc-500" x-text="act.app_name"></span>
+                                                                    </button>
+                                                                </template>
+                                                                <p x-show="appActions.length === 0" class="px-2 py-1.5 text-[11px] text-zinc-500">
+                                                                    No workspace apps connected yet.
+                                                                </p>
+                                                                <button
+                                                                    type="button"
+                                                                    role="menuitem"
+                                                                    @click="openAppShortcutsModal(msg); activeMoreMenuId = null; activeAppsMenuId = null"
+                                                                    class="w-full rounded-md border-t border-white/[0.08] px-2 py-1 pt-1.5 text-left text-[11px] font-medium text-indigo-300 transition hover:bg-white/10"
+                                                                    x-text="appActions.length === 0 ? 'Configure app shortcuts...' : 'All app shortcuts...'"
+                                                                ></button>
+                                                            </div>
+                                                        </div>
+
                                                         <hr class="my-1 border-white/[0.08]" />
 
                                                         <button
@@ -2174,7 +2232,7 @@
                                                             <button
                                                                 type="button"
                                                                 role="menuitem"
-                                                                @click="deleteMessage(msg); activeMoreMenuId = null"
+                                                                @click="openDeleteMessageModal(msg); activeMoreMenuId = null"
                                                                 class="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs text-red-400 transition hover:bg-red-500/15"
                                                             >
                                                                 <span>Delete message</span>
@@ -2234,13 +2292,21 @@
                                                         <div x-show="msg.body || !msg.forward_metadata" class="mt-0.5 break-words text-[14px] leading-relaxed text-zinc-200 select-text"><span class="whitespace-pre-wrap" x-html="formatMessageBody(msg.body, msg.mentions)"></span><span x-show="msg.edited_at" class="ml-1 text-[11px] text-zinc-500">(edited)</span></div>
                                                         <template x-if="msg.forward_metadata">
                                                             <div class="mt-1.5 rounded-xl border border-white/10 border-l-2 border-l-indigo-400/70 bg-white/[0.03] p-3">
-                                                                <div class="flex flex-wrap items-center gap-1.5 text-[11px] text-zinc-400">
-                                                                    <svg class="h-3 w-3 text-indigo-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 5l7 7-7 7M5 5l7 7-7 7"/>
-                                                                    </svg>
-                                                                    <span class="font-medium text-indigo-300">Forwarded</span>
-                                                                    <span x-show="msg.forward_metadata.source_label" x-text="'from ' + msg.forward_metadata.source_label"></span>
-                                                                    <span x-show="msg.forward_metadata.original_created_at" x-text="'· ' + formatLocalDateLabel(msg.forward_metadata.original_created_at) + ' at ' + formatLocalTime(msg.forward_metadata.original_created_at)"></span>
+                                                                <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-zinc-400">
+                                                                    <div class="flex flex-wrap items-center gap-1.5">
+                                                                        <svg class="h-3 w-3 text-indigo-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 5l7 7-7 7M5 5l7 7-7 7"/>
+                                                                        </svg>
+                                                                        <span class="font-medium text-indigo-300" x-text="msg.forward_metadata.kind === 'code_channel' ? 'Code Channel Origin' : 'Forwarded'"></span>
+                                                                        <span x-show="msg.forward_metadata.source_label" x-text="'from ' + msg.forward_metadata.source_label"></span>
+                                                                        <span x-show="msg.forward_metadata.original_created_at" x-text="'· ' + formatLocalDateLabel(msg.forward_metadata.original_created_at) + ' at ' + formatLocalTime(msg.forward_metadata.original_created_at)"></span>
+                                                                    </div>
+                                                                    <button
+                                                                        x-show="msg.forward_metadata.original_message_id"
+                                                                        type="button"
+                                                                        @click="jumpToOriginMessage(msg.forward_metadata)"
+                                                                        class="rounded border border-white/10 px-1.5 py-0.5 text-[10px] font-medium text-indigo-300 transition hover:bg-white/10 hover:text-white"
+                                                                    >Jump to origin</button>
                                                                 </div>
                                                                 <div class="mt-1.5 flex items-center gap-2">
                                                                     <span
@@ -2999,7 +3065,7 @@
                                                     <template x-if="reply.sender_id === currentUser.id || currentUser.is_admin">
                                                         <button
                                                             type="button"
-                                                            @click="deleteMessage(reply)"
+                                                            @click="openDeleteMessageModal(reply)"
                                                             class="rounded p-0.5 text-[11px] text-zinc-400 hover:bg-red-500/15 hover:text-red-400"
                                                             title="Delete reply"
                                                             aria-label="Delete reply"
@@ -3822,6 +3888,218 @@
         </div>
     </div>
 
+    <!-- Create Code Channel Modal -->
+    <div
+        x-show="showCodeChannelModal"
+        x-cloak
+        x-transition.opacity.duration.150ms
+        role="dialog"
+        aria-modal="true"
+        aria-label="Create a code channel"
+        class="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-[2px]"
+    >
+        <div @click.away="closeCodeChannelModal()" class="w-full max-w-md overflow-hidden rounded-2xl border border-white/10 bg-[#1e2025] shadow-2xl">
+            <div class="flex items-center justify-between border-b border-white/[0.08] px-5 py-3.5">
+                <div class="flex items-center gap-2">
+                    <span class="rounded bg-indigo-500/20 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-indigo-300">&lt;/&gt;</span>
+                    <h3 class="text-sm font-semibold text-white">Create a code channel</h3>
+                </div>
+                <button type="button" @click="closeCodeChannelModal()" class="rounded-lg p-1 text-zinc-400 transition hover:bg-white/10 hover:text-white" aria-label="Close code channel modal">&times;</button>
+            </div>
+            <form @submit.prevent="submitCodeChannel()" class="space-y-3.5 p-5">
+                <div x-show="codeChannelSourceMessage" class="rounded-xl border border-white/10 border-l-2 border-l-indigo-400/70 bg-[#15171b] p-3">
+                    <div class="flex items-center justify-between gap-2 text-[11px] text-zinc-400">
+                        <span class="font-medium text-white" x-text="codeChannelSourceMessage?.sender?.name || 'Origin message'"></span>
+                        <span x-text="formatLocalTime(codeChannelSourceMessage?.created_at)"></span>
+                    </div>
+                    <p class="mt-1 line-clamp-3 whitespace-pre-wrap break-words font-mono text-[11px] text-zinc-300" x-text="codeChannelSourceMessage?.body || (codeChannelSourceMessage?.forward_metadata?.body || '')"></p>
+                </div>
+
+                <div>
+                    <label class="mb-1 block text-xs font-medium text-zinc-300">Channel name</label>
+                    <input
+                        type="text"
+                        x-model="codeChannelForm.name"
+                        required
+                        maxlength="80"
+                        placeholder="e.g. code-review-auth"
+                        class="w-full rounded-xl border border-white/10 bg-[#15171b] px-3 py-2 text-xs text-white placeholder-zinc-500 focus:border-white/25 focus:outline-none"
+                    />
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="mb-1 block text-xs font-medium text-zinc-300">Visibility</label>
+                        <select x-model="codeChannelForm.visibility" class="w-full rounded-xl border border-white/10 bg-[#15171b] px-3 py-2 text-xs text-white">
+                            <option value="public">Public</option>
+                            <option value="private">Private</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="mb-1 block text-xs font-medium text-zinc-300">Language (optional)</label>
+                        <input
+                            type="text"
+                            x-model="codeChannelForm.language"
+                            maxlength="40"
+                            placeholder="php, ts, sql..."
+                            class="w-full rounded-xl border border-white/10 bg-[#15171b] px-3 py-2 text-xs text-white placeholder-zinc-500 focus:border-white/25 focus:outline-none"
+                        />
+                    </div>
+                </div>
+
+                <div>
+                    <label class="mb-1 block text-xs font-medium text-zinc-300">Context note (optional)</label>
+                    <textarea
+                        x-model="codeChannelForm.note"
+                        rows="2"
+                        maxlength="1000"
+                        placeholder="What should the team inspect or debug here?"
+                        class="w-full resize-none rounded-xl border border-white/10 bg-[#15171b] px-3 py-2 text-xs text-white placeholder-zinc-500 focus:border-white/25 focus:outline-none"
+                    ></textarea>
+                </div>
+
+                <p x-show="codeChannelError" class="text-xs text-red-400" x-text="codeChannelError"></p>
+
+                <div class="flex justify-end gap-2 pt-1">
+                    <button type="button" @click="closeCodeChannelModal()" class="rounded-xl border border-white/10 px-4 py-2 text-xs font-medium text-zinc-300 hover:bg-white/5">Cancel</button>
+                    <button
+                        type="submit"
+                        :disabled="creatingCodeChannel || !codeChannelForm.name.trim()"
+                        style="background-color: #007a5a;"
+                        class="rounded-xl px-4 py-2 text-xs font-medium text-white transition hover:opacity-90 disabled:opacity-40"
+                        x-text="creatingCodeChannel ? 'Creating...' : 'Create & open channel'"
+                    ></button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Connect to Apps Modal -->
+    <div
+        x-show="showAppShortcutsModal"
+        x-cloak
+        x-transition.opacity.duration.150ms
+        role="dialog"
+        aria-modal="true"
+        aria-label="Connect to apps"
+        class="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-[2px]"
+    >
+        <div @click.away="closeAppShortcutsModal()" class="w-full max-w-md overflow-hidden rounded-2xl border border-white/10 bg-[#1e2025] shadow-2xl">
+            <div class="flex items-center justify-between border-b border-white/[0.08] px-5 py-3.5">
+                <h3 class="text-sm font-semibold text-white">Connect to apps</h3>
+                <button type="button" @click="closeAppShortcutsModal()" class="rounded-lg p-1 text-zinc-400 transition hover:bg-white/10 hover:text-white" aria-label="Close apps modal">&times;</button>
+            </div>
+            <div class="space-y-3.5 p-5">
+                <div x-show="appShortcutTargetMessage" class="rounded-xl border border-white/10 bg-[#15171b] p-3 text-xs text-zinc-300">
+                    <span class="block text-[10px] font-medium uppercase tracking-wide text-zinc-500">Selected message</span>
+                    <span class="mt-1 line-clamp-2 block" x-text="appShortcutTargetMessage?.body || (appShortcutTargetMessage?.forward_metadata?.body || '')"></span>
+                </div>
+
+                <!-- Empty / Unconfigured Workspace Apps State -->
+                <div x-show="appActions.length === 0" class="rounded-xl border border-dashed border-white/15 bg-[#15171b]/70 p-4 text-center">
+                    <p class="text-xs font-medium text-zinc-200">No workspace apps configured</p>
+                    <p class="mt-1 text-[11px] leading-relaxed text-zinc-400">
+                        Connect external shortcuts (such as GitHub, Linear, Jira, or custom webhooks) via
+                        <code class="rounded bg-white/10 px-1 py-0.5 text-[10px] text-indigo-300">relay.apps.actions</code>
+                        to run actions directly from any message.
+                    </p>
+                </div>
+
+                <!-- Registered App Shortcuts List -->
+                <div x-show="appActions.length > 0" class="relay-scroll max-h-60 space-y-2 overflow-y-auto">
+                    <template x-for="act in appActions" :key="'app-modal-' + act.id">
+                        <div class="rounded-xl border border-white/10 bg-[#15171b] p-3">
+                            <div class="flex items-start justify-between gap-2">
+                                <div class="min-w-0">
+                                    <div class="flex items-center gap-2">
+                                        <span class="text-xs font-semibold text-white" x-text="act.label"></span>
+                                        <span class="rounded bg-indigo-500/20 px-1.5 py-0.5 text-[10px] font-medium text-indigo-300" x-text="act.app_name"></span>
+                                    </div>
+                                    <p x-show="act.description" class="mt-1 text-[11px] text-zinc-400" x-text="act.description"></p>
+                                </div>
+                                <button
+                                    type="button"
+                                    :disabled="executingAppActionId !== null"
+                                    @click="act.requires_input && selectedAppActionId !== act.id ? (selectedAppActionId = act.id, appActionInput = '') : executeAppShortcut(appShortcutTargetMessage, act, selectedAppActionId === act.id ? appActionInput : '')"
+                                    class="shrink-0 rounded-lg border border-indigo-400/40 bg-indigo-500/20 px-2.5 py-1 text-[11px] font-medium text-indigo-200 transition hover:bg-indigo-500/30 disabled:opacity-40"
+                                    x-text="executingAppActionId === act.id ? 'Running...' : (act.requires_input && selectedAppActionId !== act.id ? 'Configure...' : 'Run')"
+                                ></button>
+                            </div>
+                            <div x-show="act.requires_input && selectedAppActionId === act.id" class="mt-2.5 flex items-center gap-2">
+                                <input
+                                    type="text"
+                                    x-model="appActionInput"
+                                    :placeholder="act.input_placeholder || 'Add optional details...'"
+                                    class="flex-1 rounded-lg border border-white/10 bg-[#1e2025] px-2.5 py-1.5 text-xs text-white placeholder-zinc-500 focus:border-white/25 focus:outline-none"
+                                />
+                            </div>
+                        </div>
+                    </template>
+                </div>
+
+                <div x-show="appActionResult" class="rounded-xl border border-emerald-500/30 bg-emerald-950/30 p-3 text-xs text-emerald-200" x-text="appActionResult"></div>
+                <p x-show="appActionError" class="text-xs text-red-400" x-text="appActionError"></p>
+
+                <div class="flex justify-end">
+                    <button type="button" @click="closeAppShortcutsModal()" class="rounded-xl border border-white/10 px-4 py-2 text-xs font-medium text-zinc-300 hover:bg-white/5">Close</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Delete Message Confirmation Modal -->
+    <div
+        x-show="showDeleteMessageModal"
+        x-cloak
+        x-transition.opacity.duration.150ms
+        role="dialog"
+        aria-modal="true"
+        aria-label="Delete message"
+        class="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-[2px]"
+    >
+        <div @click.away="closeDeleteMessageModal()" class="w-full max-w-md overflow-hidden rounded-2xl border border-white/10 bg-[#1e2025] shadow-2xl">
+            <div class="flex items-center justify-between border-b border-white/[0.08] px-5 py-3.5">
+                <h3 class="text-sm font-semibold text-white">Delete message?</h3>
+                <button type="button" @click="closeDeleteMessageModal()" class="rounded-lg p-1 text-zinc-400 transition hover:bg-white/10 hover:text-white" aria-label="Close delete modal">&times;</button>
+            </div>
+            <div class="space-y-4 p-5">
+                <p class="text-xs leading-relaxed text-zinc-300">
+                    Are you sure you want to delete this message? This cannot be undone.
+                </p>
+
+                <div x-show="deletingTargetMessage" class="rounded-xl border border-white/10 border-l-2 border-l-red-400/70 bg-[#15171b] p-3">
+                    <div class="flex items-center justify-between gap-2 text-[11px]">
+                        <span class="font-semibold text-white" x-text="deletingTargetMessage?.sender?.name || 'User'"></span>
+                        <span class="text-zinc-500" x-text="formatLocalTime(deletingTargetMessage?.created_at)"></span>
+                    </div>
+                    <p class="mt-1.5 line-clamp-4 whitespace-pre-wrap break-words text-xs text-zinc-300" x-text="deletingTargetMessage?.body || (deletingTargetMessage?.forward_metadata?.body || '')"></p>
+                </div>
+
+                <div
+                    x-show="(deletingTargetMessage?.reply_count || 0) > 0 || deletingTargetMessage?.is_pinned || isMessageSaved(deletingTargetMessage)"
+                    class="rounded-xl border border-amber-500/25 bg-amber-950/25 p-3 text-[11px] text-amber-200 space-y-1"
+                >
+                    <p x-show="(deletingTargetMessage?.reply_count || 0) > 0" x-text="'Removes ' + deletingTargetMessage?.reply_count + ' thread ' + ((deletingTargetMessage?.reply_count || 0) === 1 ? 'reply' : 'replies') + '.'"></p>
+                    <p x-show="deletingTargetMessage?.is_pinned">Removes this message from pinned items.</p>
+                    <p x-show="isMessageSaved(deletingTargetMessage)">Clears bookmarks, reminders, and reply subscriptions linked to this message.</p>
+                </div>
+
+                <p x-show="deleteMessageError" class="text-xs text-red-400" x-text="deleteMessageError"></p>
+
+                <div class="flex justify-end gap-2">
+                    <button type="button" @click="closeDeleteMessageModal()" class="rounded-xl border border-white/10 px-4 py-2 text-xs font-medium text-zinc-300 hover:bg-white/5">Cancel</button>
+                    <button
+                        type="button"
+                        :disabled="deletingMessageBusy"
+                        @click="confirmDeleteMessage()"
+                        class="rounded-xl bg-red-600 px-4 py-2 text-xs font-medium text-white transition hover:bg-red-500 disabled:cursor-not-allowed disabled:opacity-50"
+                        x-text="deletingMessageBusy ? 'Deleting...' : 'Delete'"
+                    ></button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- Channel Members & Role Management Modal -->
     <div
         x-show="showChannelMembersModal"
@@ -4444,8 +4722,27 @@ function relayApp() {
         activeReactionPickerId: null,
         showFullReactionPicker: false,
         activeMoreMenuId: null,
+        activeAppsMenuId: null,
         pendingReactionKeys: {},
         quickReactionEmojis: ['👍', '❤️', '😂', '🎉', '🔥', '👀', '✅', '🙏'],
+        appActions: Array.isArray(initial.app_actions) ? initial.app_actions : [],
+        canCreateCodeChannel: initial.can_create_code_channel !== false,
+        showCodeChannelModal: false,
+        codeChannelSourceMessage: null,
+        codeChannelForm: { name: '', visibility: 'public', language: '', note: '' },
+        creatingCodeChannel: false,
+        codeChannelError: '',
+        showAppShortcutsModal: false,
+        appShortcutTargetMessage: null,
+        selectedAppActionId: null,
+        appActionInput: '',
+        executingAppActionId: null,
+        appActionResult: '',
+        appActionError: '',
+        showDeleteMessageModal: false,
+        deletingTargetMessage: null,
+        deletingMessageBusy: false,
+        deleteMessageError: '',
         replyingToMessage: null,
         activeThreadParent: null,
         threadReplies: [],
@@ -4586,10 +4883,23 @@ function relayApp() {
             this.activeReactionPickerId = null;
             this.showFullReactionPicker = false;
             this.activeMoreMenuId = null;
+            this.activeAppsMenuId = null;
             this.activeReminderMenuId = null;
             this.showReminderModal = false;
             this.remindingMessage = null;
             this.customReminderError = '';
+            this.showCodeChannelModal = false;
+            this.codeChannelSourceMessage = null;
+            this.codeChannelError = '';
+            this.showAppShortcutsModal = false;
+            this.appShortcutTargetMessage = null;
+            this.selectedAppActionId = null;
+            this.appActionInput = '';
+            this.appActionResult = '';
+            this.appActionError = '';
+            this.showDeleteMessageModal = false;
+            this.deletingTargetMessage = null;
+            this.deleteMessageError = '';
             this.showForwardModal = false;
             this.forwardingMessage = null;
             this.selectedForwardTarget = null;
@@ -6337,23 +6647,232 @@ function relayApp() {
             }
         },
 
-        async deleteMessage(msg) {
+        openDeleteMessageModal(msg) {
+            if (!msg || !msg.id) return;
+            this.activeMoreMenuId = null;
+            this.activeAppsMenuId = null;
+            this.activeReminderMenuId = null;
+            this.deletingTargetMessage = msg;
+            this.deleteMessageError = '';
+            this.showDeleteMessageModal = true;
+        },
+
+        closeDeleteMessageModal() {
+            this.showDeleteMessageModal = false;
+            this.deletingTargetMessage = null;
+            this.deleteMessageError = '';
+        },
+
+        async confirmDeleteMessage() {
+            const target = this.deletingTargetMessage;
+            if (!target || !target.id || this.deletingMessageBusy) return;
+            this.deletingMessageBusy = true;
+            this.deleteMessageError = '';
             try {
-                const data = await this.fetchJson(`${baseUrl}/messages/${msg.id}`, {
+                const data = await this.fetchJson(`${baseUrl}/messages/${target.id}`, {
                     method: 'DELETE',
                 });
-                this.messages = this.messages.filter((m) => m.id !== msg.id);
-                this.pinnedItems = this.pinnedItems.filter((p) => p.id !== msg.id);
-                this.sentMessages = this.sentMessages.filter((sm) => sm.id !== msg.id);
-                this.threadReplies = this.threadReplies.filter((r) => r.id !== msg.id);
-                if (this.activeThreadParent?.id === msg.id) {
-                    this.closeThread();
+                const deletedIds = new Set(
+                    Array.isArray(data?.deleted_ids) && data.deleted_ids.length > 0
+                        ? data.deleted_ids.map((id) => Number(id))
+                        : [Number(target.id)]
+                );
+
+                this.messages = this.messages.filter((m) => !deletedIds.has(Number(m.id)));
+                this.pinnedItems = this.pinnedItems.filter((p) => !deletedIds.has(Number(p.id)));
+                this.sentMessages = this.sentMessages.filter((sm) => !deletedIds.has(Number(sm.id)));
+                this.savedItems = this.savedItems.filter((sv) => !deletedIds.has(Number(sv.id)));
+                this.savedMessageIds = this.savedMessageIds.filter((id) => !deletedIds.has(Number(id)));
+                this.reminders = this.reminders.filter((r) => !deletedIds.has(Number(r.message_id)));
+                this.dueReminders = this.dueReminders.filter((r) => !deletedIds.has(Number(r.message_id)));
+                this.threadReplies = this.threadReplies.filter((r) => !deletedIds.has(Number(r.id)));
+                if (this.unreadFromMessageId && deletedIds.has(Number(this.unreadFromMessageId))) {
+                    this.unreadFromMessageId = null;
                 }
-                if (data?.parent_id && data?.parent_summary) {
+                if (this.editingMessageId && deletedIds.has(Number(this.editingMessageId))) {
+                    this.cancelEditMessage();
+                }
+                if (this.forwardingMessage && deletedIds.has(Number(this.forwardingMessage.id))) {
+                    this.closeForwardModal();
+                }
+                if (this.remindingMessage && deletedIds.has(Number(this.remindingMessage.id))) {
+                    this.closeCustomReminderModal();
+                }
+                if (this.codeChannelSourceMessage && deletedIds.has(Number(this.codeChannelSourceMessage.id))) {
+                    this.closeCodeChannelModal();
+                }
+                if (this.appShortcutTargetMessage && deletedIds.has(Number(this.appShortcutTargetMessage.id))) {
+                    this.closeAppShortcutsModal();
+                }
+                if (this.focusedMessageId && deletedIds.has(Number(this.focusedMessageId))) {
+                    this.focusedMessageId = null;
+                }
+                if (this.hoveredMessageId && deletedIds.has(Number(this.hoveredMessageId))) {
+                    this.hoveredMessageId = null;
+                }
+                if (this.activeMoreMenuId && deletedIds.has(Number(this.activeMoreMenuId))) {
+                    this.activeMoreMenuId = null;
+                    this.activeAppsMenuId = null;
+                    this.activeReminderMenuId = null;
+                }
+                if (this.activeReactionPickerId && deletedIds.has(Number(this.activeReactionPickerId))) {
+                    this.closeReactionPicker();
+                }
+                if (this.activeThreadParent && deletedIds.has(Number(this.activeThreadParent.id))) {
+                    this.closeThread();
+                } else if (data?.parent_id && data?.parent_summary) {
                     this.applyParentThreadSummary(data.parent_id, data.parent_summary);
                 }
+                this.closeDeleteMessageModal();
+                this.showToast('Message deleted');
+            } catch (err) {
+                this.deleteMessageError = err?.message || 'Unable to delete message.';
+            } finally {
+                this.deletingMessageBusy = false;
+            }
+        },
+
+        deleteMessage(msg) {
+            this.openDeleteMessageModal(msg);
+        },
+
+        suggestCodeChannelName(msg) {
+            const raw = String(msg?.body || msg?.forward_metadata?.body || '')
+                .toLowerCase()
+                .replace(/[^a-z0-9]+/g, '-')
+                .replace(/^-+|-+$/g, '')
+                .slice(0, 32)
+                .replace(/-+$/g, '');
+            return raw ? `code-${raw}` : `code-snippet-${msg?.id || 'chat'}`;
+        },
+
+        openCodeChannelModal(msg) {
+            if (!msg || !msg.id) return;
+            this.activeMoreMenuId = null;
+            this.activeAppsMenuId = null;
+            this.activeReminderMenuId = null;
+            this.codeChannelSourceMessage = msg;
+            this.codeChannelError = '';
+            this.codeChannelForm = {
+                name: this.suggestCodeChannelName(msg),
+                visibility: 'public',
+                language: '',
+                note: '',
+            };
+            this.showCodeChannelModal = true;
+        },
+
+        closeCodeChannelModal() {
+            this.showCodeChannelModal = false;
+            this.codeChannelSourceMessage = null;
+            this.codeChannelError = '';
+        },
+
+        async submitCodeChannel() {
+            const source = this.codeChannelSourceMessage;
+            const name = String(this.codeChannelForm.name || '').trim();
+            if (!source || !source.id || !name || this.creatingCodeChannel) return;
+
+            this.creatingCodeChannel = true;
+            this.codeChannelError = '';
+            try {
+                const data = await this.fetchJson(`${baseUrl}/messages/${source.id}/code-channel`, {
+                    method: 'POST',
+                    body: JSON.stringify({
+                        name,
+                        visibility: this.codeChannelForm.visibility || 'public',
+                        language: String(this.codeChannelForm.language || '').trim() || null,
+                        note: String(this.codeChannelForm.note || '').trim() || null,
+                    }),
+                });
+                const createdChannel = data?.channel;
+                if (createdChannel) {
+                    this.channels = [...this.channels.filter((c) => c.id !== createdChannel.id), createdChannel];
+                    this.browsableChannels = [...this.browsableChannels.filter((c) => c.id !== createdChannel.id), createdChannel];
+                    this.subscribeAll();
+                    this.closeCodeChannelModal();
+                    await this.selectChannel(createdChannel);
+                    this.showToast(`Created #${createdChannel.name}`);
+                } else {
+                    this.closeCodeChannelModal();
+                }
+            } catch (err) {
+                this.codeChannelError = err?.message || 'Unable to create code channel.';
+            } finally {
+                this.creatingCodeChannel = false;
+            }
+        },
+
+        async jumpToOriginMessage(meta) {
+            const originId = Number(meta?.original_message_id || 0);
+            if (!originId) return;
+            try {
+                await this.openMessageTarget({
+                    message_id: originId,
+                    channel_id: meta?.source_type === 'channel' ? Number(meta.source_id || 0) : null,
+                    conversation_id: meta?.source_type === 'dm' ? Number(meta.source_id || 0) : null,
+                    parent_id: null,
+                });
             } catch (_) {
-                // Error toast handled by fetchJson
+                this.showToast('Unable to navigate to origin message.', 'error');
+            }
+        },
+
+        openAppShortcutsModal(msg) {
+            if (!msg || !msg.id) return;
+            this.activeMoreMenuId = null;
+            this.activeAppsMenuId = null;
+            this.activeReminderMenuId = null;
+            this.appShortcutTargetMessage = msg;
+            this.selectedAppActionId = null;
+            this.appActionInput = '';
+            this.appActionResult = '';
+            this.appActionError = '';
+            this.showAppShortcutsModal = true;
+        },
+
+        closeAppShortcutsModal() {
+            this.showAppShortcutsModal = false;
+            this.appShortcutTargetMessage = null;
+            this.selectedAppActionId = null;
+            this.appActionInput = '';
+            this.appActionResult = '';
+            this.appActionError = '';
+        },
+
+        async triggerAppShortcutFromMenu(msg, action) {
+            if (!msg || !action) return;
+            if (action.requires_input) {
+                this.openAppShortcutsModal(msg);
+                this.selectedAppActionId = action.id;
+                return;
+            }
+            await this.executeAppShortcut(msg, action, '');
+        },
+
+        async executeAppShortcut(msg, action, input = '') {
+            if (!msg || !msg.id || !action || !action.id || this.executingAppActionId !== null) return;
+            this.executingAppActionId = action.id;
+            this.appActionError = '';
+            this.appActionResult = '';
+            try {
+                const data = await this.fetchJson(`${baseUrl}/messages/${msg.id}/apps/${encodeURIComponent(action.id)}`, {
+                    method: 'POST',
+                    body: JSON.stringify({
+                        input: String(input || '').trim() || null,
+                    }),
+                });
+                const summary = data?.result?.summary || `Ran ${action.label}`;
+                this.appActionResult = summary;
+                this.selectedAppActionId = null;
+                this.appActionInput = '';
+                this.showToast(summary);
+                return data;
+            } catch (err) {
+                this.appActionError = err?.message || 'Unable to run app shortcut.';
+                return null;
+            } finally {
+                this.executingAppActionId = null;
             }
         },
 
@@ -6709,6 +7228,9 @@ function relayApp() {
                 this.showGroupMembersModal ||
                 this.showForwardModal ||
                 this.showReminderModal ||
+                this.showCodeChannelModal ||
+                this.showAppShortcutsModal ||
+                this.showDeleteMessageModal ||
                 this.showDetailsDrawer ||
                 this.searchFocused ||
                 this.showMentionPicker ||

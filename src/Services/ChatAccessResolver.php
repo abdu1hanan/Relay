@@ -63,19 +63,37 @@ class ChatAccessResolver
     }
 
     /**
+     * Determine whether the given user can create a code channel from a message.
+     */
+    public function canCreateCodeChannel(?Authenticatable $user): bool
+    {
+        if (! $user || ! $this->canAccess($user)) {
+            return false;
+        }
+
+        $callback = config('relay.code_channels.can_create');
+
+        if ($callback === null) {
+            return true;
+        }
+
+        return $this->evaluateCallback($callback, $user);
+    }
+
+    /**
      * Evaluate a configured callback (Closure, callable, or invokable class name).
      */
-    protected function evaluateCallback(mixed $callback, Authenticatable $user): bool
+    public function evaluateCallback(mixed $callback, Authenticatable $user, mixed ...$args): bool
     {
         if (is_callable($callback)) {
-            return (bool) $callback($user);
+            return (bool) $callback($user, ...$args);
         }
 
         if (is_string($callback) && class_exists($callback)) {
             $instance = app($callback);
 
             if (is_callable($instance)) {
-                return (bool) $instance($user);
+                return (bool) $instance($user, ...$args);
             }
         }
 

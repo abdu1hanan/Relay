@@ -92,6 +92,26 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Code Channels & Workspace App Shortcuts
+    |--------------------------------------------------------------------------
+    | - code_channels.can_create: null allows any authenticated Relay user who
+    |   can view the origin message; pass a Closure or invokable class to restrict.
+    | - apps.actions: list of registered app-action descriptors (id, app_name,
+    |   label, description, icon, requires_input, input_placeholder, can_use, handler).
+    | - apps.handler: fallback global handler invoked as fn($user, $message, $action, $payload).
+    */
+    'code_channels' => [
+        'can_create' => null,
+        'default_visibility' => 'public',
+    ],
+
+    'apps' => [
+        'actions' => [],
+        'handler' => null,
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Real-Time Broadcasting (Laravel Reverb / Echo)
     |--------------------------------------------------------------------------
     */

@@ -692,25 +692,91 @@ class ChatController extends Controller
         $user = $request->user();
         $userId = (int) $user->getAuthIdentifier();
 
+        $this->assertCanViewMessage($user, $message);
+
         if ((int) $message->sender_id !== $userId && ! $this->access->isAdmin($user)) {
             abort(403, 'You do not have permission to delete this message.');
         }
 
-        $messageId = $message->id;
-        $parentId = $message->parent_id ? (int) $message->parent_id : null;
-        $message->delete();
-
-        $response = [
-            'ok' => true,
-            'id' => $messageId,
-            'parent_id' => $parentId,
-        ];
-
-        if ($parentId !== null) {
-            $response['parent_summary'] = $this->chat->buildThreadSummaryForParent($parentId);
-        }
+        $response = $this->chat->deleteMessageTransactionally($message);
 
         return response()->json($response);
+    }
+
+    public function createCodeChannelFromMessage(Request $request, ChatMessage $message): JsonResponse
+    {
+        /** @var Authenticatable $user */
+        $user = $request->user();
+        $userId = (int) $user->getAuthIdentifier();
+
+        $this->assertCanViewMessage($user, $message);
+
+        if (! $this->access->canCreateCodeChannel($user)) {
+            abort(403, 'You do not have permission to create a code channel.');
+        }
+
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:80'],
+            'description' => ['nullable', 'string', 'max:500'],
+            'visibility' => ['nullable', 'in:public,private'],
+            'language' => ['nullable', 'string', 'max:40'],
+            'note' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        $created = $this->chat->createCodeChannelFromMessage($user, $message, $validated);
+        $channel = $created['channel'];
+        $seededMessage = $created['message'];
+        $isAdmin = $this->access->isAdmin($user);
+
+        $senders = $this->chat->loadUsersByIds([$userId]);
+        $presences = $this->presence->loadByUserIds([$userId]);
+
+        $serializedChannel = $this->chat->serializeChannel($channel, $user, $isAdmin, 0, null);
+        $serializedMessage = $this->chat->serializeMessage(
+            $seededMessage,
+            $senders->get($userId),
+            $presences->get($userId),
+            $userId,
+            null,
+            ['is_saved' => false, 'thread_subscribed' => false]
+        );
+
+        return response()->json([
+            'channel' => $serializedChannel,
+            'message' => $serializedMessage,
+        ], 201);
+    }
+
+    public function appActionsIndex(Request $request): JsonResponse
+    {
+        /** @var Authenticatable $user */
+        $user = $request->user();
+
+        return response()->json([
+            'actions' => $this->chat->registeredAppActions($user),
+        ]);
+    }
+
+    public function executeAppAction(Request $request, ChatMessage $message, string $actionId): JsonResponse
+    {
+        /** @var Authenticatable $user */
+        $user = $request->user();
+
+        $this->assertCanViewMessage($user, $message);
+
+        $validated = $request->validate([
+            'input' => ['nullable', 'string', 'max:2000'],
+            'options' => ['nullable', 'array'],
+        ]);
+
+        $outcome = $this->chat->executeAppAction($user, $message, $actionId, $validated);
+        if ($outcome === null) {
+            return response()->json([
+                'message' => 'App action not found or unavailable for your account.',
+            ], 404);
+        }
+
+        return response()->json($outcome);
     }
 
     public function togglePin(Request $request, ChatMessage $message): JsonResponse
@@ -1706,6 +1772,8 @@ class ChatController extends Controller
             'saved_message_ids' => $savedIds,
             'reminders' => $reminderState['upcoming'],
             'due_reminders' => $reminderState['due'],
+            'app_actions' => $this->chat->registeredAppActions($user),
+            'can_create_code_channel' => $this->access->canCreateCodeChannel($user),
             'channels' => $channels->map(fn (ChatChannel $channel) => $this->chat->serializeChannel(
                 $channel,
                 $user,

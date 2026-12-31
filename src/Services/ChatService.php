@@ -12,6 +12,7 @@ use Abdu1hanan\Relay\Models\ChatConversationPreference;
 use Abdu1hanan\Relay\Models\ChatDmRead;
 use Abdu1hanan\Relay\Models\ChatDraft;
 use Abdu1hanan\Relay\Models\ChatMessage;
+use Abdu1hanan\Relay\Models\ChatMessageReaction;
 use Abdu1hanan\Relay\Models\ChatMessageReminder;
 use Abdu1hanan\Relay\Models\ChatSavedMessage;
 use Abdu1hanan\Relay\Models\ChatThreadSubscription;
@@ -20,6 +21,7 @@ use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use InvalidArgumentException;
 
 class ChatService
@@ -1553,5 +1555,283 @@ class ChatService
         }
 
         return $count;
+    }
+
+    /**
+     * Generate a unique URL-safe slug for a newly created channel.
+     */
+    public function uniqueChannelSlug(string $name, string $fallback = 'code-channel'): string
+    {
+        $base = Str::slug($name);
+        if ($base === '') {
+            $base = $fallback;
+        }
+
+        $slug = $base;
+        $counter = 2;
+        while (ChatChannel::query()->where('slug', $slug)->exists()) {
+            $slug = $base . '-' . $counter;
+            $counter++;
+        }
+
+        return $slug;
+    }
+
+    /**
+     * Create a code-focused channel seeded with the selected message/code context
+     * and an immutable origin reference linking back to the source message.
+     *
+     * @param  array<string, mixed>  $input
+     * @return array{channel: ChatChannel, message: ChatMessage}
+     */
+    public function createCodeChannelFromMessage(Authenticatable $user, ChatMessage $source, array $input): array
+    {
+        $userId = (int) $user->getAuthIdentifier();
+        $rawName = trim((string) ($input['name'] ?? ''));
+        if ($rawName === '') {
+            $rawName = 'code-' . $source->id;
+        }
+        $visibility = in_array(($input['visibility'] ?? null), ['public', 'private'], true)
+            ? (string) $input['visibility']
+            : (in_array(config('relay.code_channels.default_visibility', 'public'), ['public', 'private'], true)
+                ? (string) config('relay.code_channels.default_visibility', 'public')
+                : 'public');
+        $language = trim((string) ($input['language'] ?? ''));
+        $customNote = trim((string) ($input['note'] ?? ''));
+        $description = trim((string) ($input['description'] ?? ''));
+        if ($description === '') {
+            $description = 'Code channel created from message #' . $source->id;
+        }
+
+        $snapshot = $this->buildForwardSnapshot($source, $user);
+        $originQuery = $source->channel_id
+            ? '?channel=' . $source->channel_id . '&message=' . $source->id
+            : ($source->conversation_id ? '?dm=' . $source->conversation_id . '&message=' . $source->id : '?message=' . $source->id);
+        $snapshot['kind'] = 'code_channel';
+        $snapshot['language'] = $language !== '' ? $language : null;
+        $snapshot['origin_url'] = route('relay.index', [], false) . $originQuery;
+
+        $sourceText = trim((string) ($source->body ?: ($source->forward_metadata['body'] ?? '')));
+        $seedParts = [];
+        if ($customNote !== '') {
+            $seedParts[] = $customNote;
+        } else {
+            $seedParts[] = 'Code context seeded from ' . ($snapshot['source_label'] ?? 'origin') . ($language !== '' ? " ({$language})" : '') . ':';
+        }
+        if ($sourceText !== '') {
+            if (str_contains($sourceText, '```')) {
+                $seedParts[] = $sourceText;
+            } else {
+                $fenceLang = preg_replace('/[^a-zA-Z0-9_+-]/', '', $language) ?? '';
+                $seedParts[] = "```{$fenceLang}\n{$sourceText}\n```";
+            }
+        }
+        $seedParts[] = 'Origin message: ' . $snapshot['origin_url'];
+        $seedBody = implode("\n\n", $seedParts);
+
+        return DB::transaction(function () use ($userId, $rawName, $visibility, $description, $source, $snapshot, $seedBody) {
+            $channel = ChatChannel::create([
+                'name' => Str::limit($rawName, 80, ''),
+                'slug' => $this->uniqueChannelSlug($rawName),
+                'description' => Str::limit($description, 500, ''),
+                'visibility' => $visibility,
+                'post_policy' => 'all_members',
+                'created_by' => $userId,
+                'is_archived' => false,
+            ]);
+
+            ChatChannelMember::query()->create([
+                'channel_id' => $channel->id,
+                'user_id' => $userId,
+                'role' => 'owner',
+                'joined_at' => now(),
+            ]);
+
+            $seededMessage = ChatMessage::create([
+                'channel_id' => $channel->id,
+                'conversation_id' => null,
+                'parent_id' => null,
+                'forwarded_from_message_id' => $source->id,
+                'sender_id' => $userId,
+                'body' => $seedBody,
+                'mentions' => [],
+                'forward_metadata' => $snapshot,
+            ]);
+
+            $channel->load(['permissions', 'members']);
+
+            return [
+                'channel' => $channel,
+                'message' => $seededMessage,
+            ];
+        });
+    }
+
+    /**
+     * Resolve configured workspace app shortcuts available to the current user.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function registeredAppActions(?Authenticatable $user = null): array
+    {
+        $rawActions = config('relay.apps.actions', []);
+        if (! is_array($rawActions)) {
+            return [];
+        }
+
+        $items = [];
+        foreach ($rawActions as $entry) {
+            if (! is_array($entry)) {
+                continue;
+            }
+            $id = trim((string) ($entry['id'] ?? ''));
+            $label = trim((string) ($entry['label'] ?? ''));
+            if ($id === '' || $label === '') {
+                continue;
+            }
+            if (array_key_exists('can_use', $entry) && $entry['can_use'] !== null) {
+                if (! $user || ! $this->access->evaluateCallback($entry['can_use'], $user)) {
+                    continue;
+                }
+            }
+
+            $items[] = [
+                'id' => $id,
+                'app_name' => (string) ($entry['app_name'] ?? 'Workspace App'),
+                'label' => $label,
+                'description' => (string) ($entry['description'] ?? ''),
+                'icon' => (string) ($entry['icon'] ?? 'puzzle'),
+                'requires_input' => (bool) ($entry['requires_input'] ?? false),
+                'input_placeholder' => (string) ($entry['input_placeholder'] ?? 'Add optional details...'),
+            ];
+        }
+
+        return $items;
+    }
+
+    /**
+     * Execute a registered app action against a message.
+     *
+     * @param  array<string, mixed>  $payload
+     * @return array<string, mixed>|null Returns null if action is unknown or forbidden for the user.
+     */
+    public function executeAppAction(Authenticatable $user, ChatMessage $message, string $actionId, array $payload = []): ?array
+    {
+        $rawActions = config('relay.apps.actions', []);
+        if (! is_array($rawActions)) {
+            return null;
+        }
+
+        $matched = null;
+        foreach ($rawActions as $entry) {
+            if (is_array($entry) && trim((string) ($entry['id'] ?? '')) === $actionId) {
+                $matched = $entry;
+                break;
+            }
+        }
+
+        if (! $matched) {
+            return null;
+        }
+
+        if (array_key_exists('can_use', $matched) && $matched['can_use'] !== null) {
+            if (! $this->access->evaluateCallback($matched['can_use'], $user)) {
+                return null;
+            }
+        }
+
+        $descriptor = [
+            'id' => (string) $matched['id'],
+            'app_name' => (string) ($matched['app_name'] ?? 'Workspace App'),
+            'label' => (string) ($matched['label'] ?? $actionId),
+            'description' => (string) ($matched['description'] ?? ''),
+            'requires_input' => (bool) ($matched['requires_input'] ?? false),
+        ];
+
+        $handler = $matched['handler'] ?? config('relay.apps.handler');
+        $result = null;
+
+        if (is_callable($handler)) {
+            $result = $handler($user, $message, $descriptor, $payload);
+        } elseif (is_string($handler) && class_exists($handler)) {
+            $instance = app($handler);
+            if (is_callable($instance)) {
+                $result = $instance($user, $message, $descriptor, $payload);
+            }
+        } else {
+            $result = [
+                'status' => 'dispatched',
+                'summary' => sprintf('Triggered "%s" (%s) on message #%d.', $descriptor['label'], $descriptor['app_name'], $message->id),
+            ];
+        }
+
+        return [
+            'ok' => true,
+            'action' => $descriptor,
+            'message_id' => (int) $message->id,
+            'result' => is_array($result) ? $result : ['value' => $result],
+        ];
+    }
+
+    /**
+     * Transactionally delete a message and clean up pins, bookmarks, reminders,
+     * thread subscriptions, reactions, unread anchors, and child replies.
+     *
+     * @return array<string, mixed>
+     */
+    public function deleteMessageTransactionally(ChatMessage $message): array
+    {
+        return DB::transaction(function () use ($message): array {
+            $messageId = (int) $message->id;
+            $parentId = $message->parent_id ? (int) $message->parent_id : null;
+
+            $childIds = $parentId === null
+                ? ChatMessage::query()->where('parent_id', $messageId)->pluck('id')->map(fn ($id) => (int) $id)->all()
+                : [];
+
+            $allDeletedIds = array_values(array_unique(array_merge([$messageId], $childIds)));
+
+            ChatSavedMessage::query()->whereIn('message_id', $allDeletedIds)->delete();
+            ChatMessageReminder::query()->whereIn('message_id', $allDeletedIds)->delete();
+            ChatThreadSubscription::query()->whereIn('message_id', $allDeletedIds)->delete();
+            ChatMessageReaction::query()->whereIn('message_id', $allDeletedIds)->delete();
+
+            ChatChannelRead::query()
+                ->whereIn('unread_from_message_id', $allDeletedIds)
+                ->update(['unread_from_message_id' => null]);
+
+            ChatDmRead::query()
+                ->whereIn('unread_from_message_id', $allDeletedIds)
+                ->update(['unread_from_message_id' => null]);
+
+            if ($childIds !== []) {
+                ChatMessage::query()->whereIn('id', $childIds)->update([
+                    'is_pinned' => false,
+                    'pinned_by' => null,
+                    'pinned_at' => null,
+                ]);
+                ChatMessage::query()->whereIn('id', $childIds)->delete();
+            }
+
+            $message->update([
+                'is_pinned' => false,
+                'pinned_by' => null,
+                'pinned_at' => null,
+            ]);
+            $message->delete();
+
+            $response = [
+                'ok' => true,
+                'id' => $messageId,
+                'deleted_ids' => $allDeletedIds,
+                'parent_id' => $parentId,
+            ];
+
+            if ($parentId !== null) {
+                $response['parent_summary'] = $this->buildThreadSummaryForParent($parentId);
+            }
+
+            return $response;
+        });
     }
 }
