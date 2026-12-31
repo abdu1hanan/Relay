@@ -12,7 +12,7 @@ use Abdu1hanan\Relay\Models\ChatSavedMessage;
 use Abdu1hanan\Relay\Models\ChatThreadSubscription;
 use Abdu1hanan\Relay\Tests\TestCase;
 
-class Phase9CodeChannelAppsAndDeleteTest extends TestCase
+class CodeChannelAppsAndDeleteTest extends TestCase
 {
     public function test_create_code_channel_from_message_seeds_context_links_origin_and_enforces_rbac(): void
     {

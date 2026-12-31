@@ -11,7 +11,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
-class Phase2ChannelsAndGroupDmsTest extends TestCase
+class ChannelsAndGroupDmsTest extends TestCase
 {
     protected function setUp(): void
     {

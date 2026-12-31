@@ -7,7 +7,7 @@ use Abdu1hanan\Relay\Models\ChatMessageReminder;
 use Abdu1hanan\Relay\Tests\TestCase;
 use Carbon\Carbon;
 
-class Phase8MessageMenuFeaturesTest extends TestCase
+class MessageMenuFeaturesTest extends TestCase
 {
     public function test_mark_unread_updates_counts_and_peek_polling_preserves_unread_state(): void
     {

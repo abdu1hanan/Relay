@@ -8,7 +8,7 @@ use Abdu1hanan\Relay\Models\ChatMessage;
 use Abdu1hanan\Relay\Tests\TestCase;
 use Illuminate\Support\Facades\Event;
 
-class Phase7ThreadingAndForwardingTest extends TestCase
+class ThreadingAndForwardingTest extends TestCase
 {
     public function test_thread_replies_pagination_parent_counters_and_broadcasts(): void
     {

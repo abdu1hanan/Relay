@@ -16,7 +16,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Storage;
 
-class Phase1PresenceAndMenusTest extends TestCase
+class PresenceAndMenusTest extends TestCase
 {
     protected function tearDown(): void
     {
@@ -412,7 +412,7 @@ class Phase1PresenceAndMenusTest extends TestCase
         $this->assertLessThanOrEqual(2, $presenceQueries);
     }
 
-    public function test_rendered_index_contains_phase1_menus_popovers_and_accessibility_roles(): void
+    public function test_rendered_index_contains_workspace_menus_popovers_and_accessibility_roles(): void
     {
         $admin = $this->createUser(['is_admin' => true]);
 

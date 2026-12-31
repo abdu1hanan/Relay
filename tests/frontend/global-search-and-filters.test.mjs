@@ -290,7 +290,7 @@ test('global search shortcut Ctrl+K, reset filters, jumpToOriginMessage, and des
     assert.equal(app.hasActiveSearchFilters(), false);
     assert.deepEqual(app.searchResults, []);
 
-    // jumpToOriginMessage delegates cleanly to jumpToSentMessage (fixed Phase 9 audit item)
+    // jumpToOriginMessage delegates cleanly to jumpToSentMessage
     await app.jumpToOriginMessage({ original_message_id: 205, source_type: 'channel', source_id: 11 });
     assert.ok(fetchCalls.some((c) => c.url.includes('/relay/channels/11/messages')));
 

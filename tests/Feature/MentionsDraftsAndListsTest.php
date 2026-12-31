@@ -6,7 +6,7 @@ use Abdu1hanan\Relay\Models\ChatDraft;
 use Abdu1hanan\Relay\Models\ChatMessage;
 use Abdu1hanan\Relay\Tests\TestCase;
 
-class Phase4MentionsDraftsAndListsTest extends TestCase
+class MentionsDraftsAndListsTest extends TestCase
 {
     public function test_structured_mentions_are_validated_sanitized_and_persisted(): void
     {

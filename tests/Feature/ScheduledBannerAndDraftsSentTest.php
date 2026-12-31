@@ -9,7 +9,7 @@ use Abdu1hanan\Relay\Services\ChatService;
 use Abdu1hanan\Relay\Tests\TestCase;
 use Carbon\Carbon;
 
-class Phase5ScheduledBannerAndDraftsSentTest extends TestCase
+class ScheduledBannerAndDraftsSentTest extends TestCase
 {
     public function test_schedule_edit_reschedule_and_cancel_with_timezone_normalization(): void
     {

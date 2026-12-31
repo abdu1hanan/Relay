@@ -276,7 +276,7 @@ function createHarness(overrides = {}) {
     };
 }
 
-test('Blade template includes Phase 8 menu actions, shortcuts, Saved items view, and Reminder modal', () => {
+test('Blade template includes message menu actions, shortcuts, Saved items view, and Reminder modal', () => {
     assert.match(bladeSource, /openSavedView\(\)/);
     assert.match(bladeSource, /aria-label="Due message reminders"/);
     assert.match(bladeSource, /aria-label="Set message reminder"/);

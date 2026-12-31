@@ -6,7 +6,7 @@ use Abdu1hanan\Relay\Models\ChatConversationPreference;
 use Abdu1hanan\Relay\Models\ChatMessage;
 use Abdu1hanan\Relay\Tests\TestCase;
 
-class Phase3HeaderDrawerAndPinsJumpTest extends TestCase
+class HeaderDrawerAndPinsJumpTest extends TestCase
 {
     public function test_notification_preference_persistence_for_channels_group_dms_and_direct_dms(): void
     {

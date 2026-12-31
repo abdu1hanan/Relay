@@ -248,7 +248,7 @@ test('group DM avatars, unread updates, department composer, and deduplication w
     assert.equal(app.activeType, 'dm');
     assert.equal(app.activeId, 20);
 
-    // Escape closes all Phase 2 modals
+    // Escape closes all channel/DM modals
     app.showBrowseChannelsModal = true;
     app.showLeaveChannelModal = true;
     app.showChannelMembersModal = true;

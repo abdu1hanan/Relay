@@ -6,7 +6,7 @@ use Abdu1hanan\Relay\Models\ChatMessage;
 use Abdu1hanan\Relay\Tests\TestCase;
 use Carbon\Carbon;
 
-class Phase10GlobalSearchAndRegressionTest extends TestCase
+class GlobalSearchAndRegressionTest extends TestCase
 {
     public function test_global_search_covers_messages_threads_pins_filters_and_pagination(): void
     {
@@ -170,7 +170,7 @@ class Phase10GlobalSearchAndRegressionTest extends TestCase
         $alice = $this->createUser(['name' => 'Alice', 'is_admin' => true]);
         $bob = $this->createUser(['name' => 'Bob']);
 
-        // Phase 1-2: Presence + Channel creation + Join
+        // Presence + Channel creation + Join
         $this->actingAs($alice)->postJson('/relay/presence/heartbeat')->assertStatus(200);
         $chId = $this->actingAs($alice)->postJson('/relay/admin/channels', [
             'name' => 'release-room',
@@ -179,7 +179,7 @@ class Phase10GlobalSearchAndRegressionTest extends TestCase
         ])->assertStatus(201)->json('channel.id');
         $this->actingAs($bob)->postJson("/relay/channels/{$chId}/join")->assertStatus(200);
 
-        // Phase 4-5: Draft -> Scheduled -> Send now
+        // Draft -> Scheduled -> Send now
         $draftId = $this->actingAs($alice)->postJson('/relay/drafts', [
             'channel_id' => $chId,
             'status' => 'scheduled',
@@ -191,7 +191,7 @@ class Phase10GlobalSearchAndRegressionTest extends TestCase
             ->assertStatus(201)
             ->json('message.id');
 
-        // Phase 6-7: Reaction, Thread reply, Pin, Forward
+        // Reaction, Thread reply, Pin, Forward
         $this->actingAs($bob)->postJson("/relay/messages/{$msgId}/reactions", ['emoji' => '🚀'])->assertStatus(200);
         $this->actingAs($bob)->postJson("/relay/messages/{$msgId}/replies", ['body' => 'Looks good to ship'])->assertStatus(201);
         $this->actingAs($alice)->postJson("/relay/messages/{$msgId}/pin")->assertStatus(200);
@@ -201,27 +201,27 @@ class Phase10GlobalSearchAndRegressionTest extends TestCase
             'note' => 'FYI',
         ])->assertStatus(201);
 
-        // Phase 8: Save + Reminder + Unread
+        // Save + Reminder + Unread
         $this->actingAs($bob)->postJson("/relay/messages/{$msgId}/save")->assertStatus(200);
         $this->actingAs($bob)->postJson("/relay/messages/{$msgId}/reminders", [
             'remind_at' => now()->addHours(2)->toIso8601String(),
         ])->assertStatus(201);
         $this->actingAs($bob)->postJson("/relay/messages/{$msgId}/unread")->assertStatus(200);
 
-        // Phase 9: Create code channel seeded from message
+        // Create code channel seeded from message
         $this->actingAs($alice)->postJson("/relay/messages/{$msgId}/code-channel", [
             'name' => 'release-hotfix',
             'language' => 'php',
         ])->assertStatus(201);
 
-        // Phase 10: Global Search locates both original and code-channel seeded copy before delete
+        // Global Search locates both original and code-channel seeded copy before delete
         $foundAll = $this->actingAs($bob)->getJson('/relay/search?q=' . urlencode('smoke payload'))->assertStatus(200);
         $this->assertSame(2, $foundAll->json('total'));
 
         $foundOriginal = $this->actingAs($bob)->getJson("/relay/search?q=" . urlencode('smoke payload') . "&in_type=channel&in_id={$chId}")->assertStatus(200);
         $this->assertSame(1, $foundOriginal->json('total'));
 
-        // Phase 9 Safe Delete cleans original from feed + channel search while seeded snapshot remains immutable
+        // Safe Delete cleans original from feed + channel search while seeded snapshot remains immutable
         $this->actingAs($alice)->deleteJson("/relay/messages/{$msgId}")->assertStatus(200);
         $afterDeleteScoped = $this->actingAs($bob)->getJson("/relay/search?q=" . urlencode('smoke payload') . "&in_type=channel&in_id={$chId}")->assertStatus(200);
         $this->assertSame(0, $afterDeleteScoped->json('total'));

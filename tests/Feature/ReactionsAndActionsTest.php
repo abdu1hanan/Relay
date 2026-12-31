@@ -8,7 +8,7 @@ use Abdu1hanan\Relay\Models\ChatMessage;
 use Abdu1hanan\Relay\Tests\TestCase;
 use Illuminate\Support\Facades\Event;
 
-class Phase6ReactionsAndActionsTest extends TestCase
+class ReactionsAndActionsTest extends TestCase
 {
     public function test_toggle_reactions_multi_user_counts_and_toggle_off(): void
     {
@@ -26,7 +26,7 @@ class Phase6ReactionsAndActionsTest extends TestCase
         $this->actingAs($charlie)->postJson("/relay/channels/{$channelId}/join")->assertStatus(200);
 
         $msgId = $this->actingAs($alice)->postJson("/relay/channels/{$channelId}/messages", [
-            'body' => 'Shipped Phase 6!',
+            'body' => 'Shipped reaction test!',
         ])->assertStatus(201)->assertJsonPath('message.reactions', [])->json('message.id');
 
         // Alice adds 👍
