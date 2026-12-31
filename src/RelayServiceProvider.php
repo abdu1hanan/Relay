@@ -6,6 +6,7 @@ use Abdu1hanan\Relay\Console\SendScheduledMessages;
 use Abdu1hanan\Relay\Http\Middleware\EnsureRelayAccess;
 use Abdu1hanan\Relay\Services\ChatAccessResolver;
 use Abdu1hanan\Relay\Services\ChatService;
+use Abdu1hanan\Relay\Services\PresenceService;
 use Illuminate\Routing\Router;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
@@ -20,8 +21,15 @@ class RelayServiceProvider extends ServiceProvider
             return new ChatAccessResolver();
         });
 
+        $this->app->singleton(PresenceService::class, function ($app) {
+            return new PresenceService($app->make(ChatAccessResolver::class));
+        });
+
         $this->app->singleton(ChatService::class, function ($app) {
-            return new ChatService($app->make(ChatAccessResolver::class));
+            return new ChatService(
+                $app->make(ChatAccessResolver::class),
+                $app->make(PresenceService::class)
+            );
         });
     }
 

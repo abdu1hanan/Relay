@@ -54,6 +54,41 @@ return [
     */
     'can_access' => null,
     'is_admin' => null,
+    'can_invite' => null,
+
+    /*
+    |--------------------------------------------------------------------------
+    | Presence, Profile & Notification Settings
+    |--------------------------------------------------------------------------
+    */
+    'presence' => [
+        'away_after_seconds' => (int) env('RELAY_AWAY_AFTER', 300),
+        'offline_after_seconds' => (int) env('RELAY_OFFLINE_AFTER', 90),
+        'heartbeat_interval_seconds' => 25,
+    ],
+
+    'profile' => [
+        'avatar_disk' => env('RELAY_AVATAR_DISK', 'local'),
+        'sync_to_user_model' => true,
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Workspace & Multi-Tenant Switching
+    |--------------------------------------------------------------------------
+    | Host apps with multi-tenant workspaces/organizations can configure
+    | workspaces_resolver and switch_workspace_handler callbacks.
+    */
+    'workspace' => [
+        'name' => env('RELAY_WORKSPACE_NAME', null),
+        'domain' => env('RELAY_WORKSPACE_DOMAIN', null),
+        'workspaces_resolver' => null,
+        'switch_workspace_handler' => null,
+    ],
+
+    'invite_handler' => null,
+    'logout_url' => env('RELAY_LOGOUT_URL', null),
+    'logout_redirect' => env('RELAY_LOGOUT_REDIRECT', '/'),
 
     /*
     |--------------------------------------------------------------------------

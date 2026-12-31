@@ -2,10 +2,31 @@
 
 use Abdu1hanan\Relay\Http\Controllers\ChannelAdminController;
 use Abdu1hanan\Relay\Http\Controllers\ChatController;
+use Abdu1hanan\Relay\Http\Controllers\PresenceController;
+use Abdu1hanan\Relay\Http\Controllers\ProfileController;
+use Abdu1hanan\Relay\Http\Controllers\WorkspaceController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', [ChatController::class, 'index'])->name('index');
 Route::get('/bootstrap', [ChatController::class, 'bootstrap'])->name('bootstrap');
+
+Route::prefix('presence')->name('presence.')->group(function () {
+    Route::post('/heartbeat', [PresenceController::class, 'heartbeat'])->name('heartbeat');
+    Route::post('/offline', [PresenceController::class, 'offline'])->name('offline');
+    Route::post('/availability', [PresenceController::class, 'availability'])->name('availability');
+    Route::post('/status', [PresenceController::class, 'status'])->name('status');
+    Route::delete('/status', [PresenceController::class, 'clearStatus'])->name('status.clear');
+    Route::post('/notifications', [PresenceController::class, 'notifications'])->name('notifications');
+});
+
+Route::post('/profile', [ProfileController::class, 'update'])->name('profile.update');
+Route::get('/avatars/{userId}', [ProfileController::class, 'avatar'])->whereNumber('userId')->name('profile.avatar');
+Route::post('/logout', [ProfileController::class, 'logout'])->name('logout');
+
+Route::post('/workspace/switch', [WorkspaceController::class, 'switchWorkspace'])->name('workspace.switch');
+Route::get('/invites', [WorkspaceController::class, 'invitesIndex'])->name('invites.index');
+Route::post('/invites', [WorkspaceController::class, 'storeInvite'])->name('invites.store');
+Route::delete('/invites/{invitation}', [WorkspaceController::class, 'revokeInvite'])->name('invites.revoke');
 
 Route::get('/channels/{channel}/messages', [ChatController::class, 'channelMessages'])->name('channels.messages');
 Route::post('/channels/{channel}/messages', [ChatController::class, 'sendChannelMessage'])->name('channels.send');

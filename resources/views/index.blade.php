@@ -4,9 +4,28 @@
 <div
     x-data="relayApp()"
     x-init="init()"
+    @keydown.escape.window="closeAllMenus()"
     style="background-color: var(--relay-sidebar-bg);"
     class="flex h-screen w-screen flex-col overflow-hidden select-none"
 >
+    <!-- Non-blocking Toast Banner -->
+    <div
+        x-show="toastMessage"
+        x-cloak
+        x-transition:enter="transition ease-out duration-150"
+        x-transition:enter-start="opacity-0 translate-y-2"
+        x-transition:enter-end="opacity-100 translate-y-0"
+        x-transition:leave="transition ease-in duration-100"
+        x-transition:leave-start="opacity-100"
+        x-transition:leave-end="opacity-0"
+        role="status"
+        aria-live="polite"
+        :class="toastType === 'error' ? 'border-red-500/40 bg-red-950/90 text-red-100' : 'border-white/15 bg-[#1e2025] text-zinc-100'"
+        class="fixed bottom-4 right-4 z-[70] flex items-center gap-2.5 rounded-xl border px-3.5 py-2.5 text-xs font-medium shadow-2xl"
+    >
+        <span x-text="toastMessage"></span>
+        <button type="button" @click="toastMessage = ''" class="text-white/60 hover:text-white" aria-label="Dismiss notification">&times;</button>
+    </div>
     <!-- Top Global Bar -->
     <header class="flex h-11 shrink-0 items-center justify-between px-3">
         <div class="flex items-center gap-2 lg:w-64">
@@ -85,19 +104,131 @@
     <!-- Workspace Body -->
     <div class="flex flex-1 overflow-hidden px-1.5 pb-1.5 gap-1.5">
         <!-- Far-Left Icon Rail -->
-        <nav class="hidden w-14 shrink-0 flex-col items-center justify-between py-2 sm:flex">
+        <nav class="hidden w-14 shrink-0 flex-col items-center justify-between py-2 sm:flex" aria-label="Workspace navigation">
             <div class="flex flex-col items-center gap-3.5">
-                <!-- App Badge -->
-                <div
-                    style="background-color: var(--relay-primary);"
-                    class="flex h-9 w-9 items-center justify-center rounded-xl text-sm font-bold text-white shadow-md ring-1 ring-white/15 transition-transform duration-150 hover:scale-105"
-                    title="{{ $theme['app_name'] ?? 'Relay' }}"
-                >
-                    {{ mb_strtoupper(mb_substr($theme['app_name'] ?? 'Relay', 0, 1)) }}
+                <!-- Top-Left Workspace Icon Menu -->
+                <div class="relative" @click.away="showWorkspaceMenu = false">
+                    <button
+                        type="button"
+                        @click="toggleWorkspaceMenu()"
+                        aria-haspopup="menu"
+                        :aria-expanded="showWorkspaceMenu"
+                        aria-label="Workspace menu"
+                        style="background-color: var(--relay-primary);"
+                        class="relative flex h-9 w-9 items-center justify-center rounded-xl text-sm font-bold text-white shadow-md ring-1 ring-white/15 transition-transform duration-150 hover:scale-105 focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                        :title="workspace.name || '{{ $theme['app_name'] ?? 'Relay' }}'"
+                    >
+                        <span x-text="workspace.initials || '{{ mb_strtoupper(mb_substr($theme['app_name'] ?? 'Relay', 0, 1)) }}'"></span>
+                    </button>
+
+                    <!-- Workspace Popover Menu -->
+                    <div
+                        x-show="showWorkspaceMenu"
+                        x-cloak
+                        x-transition:enter="transition ease-out duration-150"
+                        x-transition:enter-start="opacity-0 scale-95 -translate-x-1"
+                        x-transition:enter-end="opacity-100 scale-100 translate-x-0"
+                        x-transition:leave="transition ease-in duration-100"
+                        x-transition:leave-start="opacity-100"
+                        x-transition:leave-end="opacity-0"
+                        role="menu"
+                        aria-label="Workspace switcher and details"
+                        class="absolute left-12 top-0 z-50 w-72 overflow-hidden rounded-xl border border-white/10 bg-[#1e2025] shadow-2xl"
+                    >
+                        <div class="border-b border-white/[0.08] p-3.5">
+                            <div class="flex items-center gap-3">
+                                <div
+                                    style="background-color: var(--relay-primary);"
+                                    class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-sm font-bold text-white ring-1 ring-white/15"
+                                    x-text="workspace.initials || 'R'"
+                                ></div>
+                                <div class="min-w-0 flex-1">
+                                    <div class="flex items-center gap-1.5">
+                                        <p class="truncate text-sm font-bold text-white" x-text="workspace.name"></p>
+                                        <span class="shrink-0 rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-medium text-zinc-300" x-text="workspace.role_label || 'Member'"></span>
+                                    </div>
+                                    <p x-show="workspace.domain" class="truncate text-[11px] text-zinc-400" x-text="workspace.domain"></p>
+                                    <p class="mt-0.5 text-[11px] text-zinc-400">
+                                        <span x-text="workspace.member_count || 0"></span> members &middot;
+                                        <span class="text-emerald-400" x-text="(workspace.online_count || 0) + ' online'"></span>
+                                    </p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Multi-Tenant Workspace Switcher -->
+                        <template x-if="workspaces.length > 1">
+                            <div class="border-b border-white/[0.08] p-1.5">
+                                <p class="px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">Switch workspace</p>
+                                <template x-for="ws in workspaces" :key="'ws-' + ws.id">
+                                    <button
+                                        type="button"
+                                        role="menuitem"
+                                        @click="switchWorkspace(ws)"
+                                        :class="ws.is_current ? 'bg-white/10 text-white' : 'text-zinc-300 hover:bg-white/[0.06] hover:text-white'"
+                                        class="flex w-full items-center justify-between gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs transition"
+                                    >
+                                        <span class="flex items-center gap-2.5 min-w-0">
+                                            <span
+                                                :style="`background-color: ${avatarColor(ws.id)}`"
+                                                class="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[10px] font-bold text-white"
+                                                x-text="ws.initials"
+                                            ></span>
+                                            <span class="min-w-0">
+                                                <span class="block truncate font-medium" x-text="ws.name"></span>
+                                                <span x-show="ws.domain" class="block truncate text-[10px] text-zinc-400" x-text="ws.domain"></span>
+                                            </span>
+                                        </span>
+                                        <svg x-show="ws.is_current" class="h-4 w-4 shrink-0 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
+                                        </svg>
+                                    </button>
+                                </template>
+                            </div>
+                        </template>
+
+                        <!-- Single-Org State -->
+                        <template x-if="workspaces.length <= 1">
+                            <div class="border-b border-white/[0.08] px-3.5 py-2.5">
+                                <div class="flex items-center justify-between text-[11px]">
+                                    <span class="text-zinc-400">Organization</span>
+                                    <span class="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-medium text-emerald-300">Single workspace</span>
+                                </div>
+                            </div>
+                        </template>
+
+                        <div class="p-1.5 space-y-0.5">
+                            <button
+                                x-show="currentUser.can_invite"
+                                type="button"
+                                role="menuitem"
+                                @click="showWorkspaceMenu = false; openInviteModal()"
+                                class="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs text-zinc-200 transition hover:bg-white/10 hover:text-white"
+                            >
+                                <svg class="h-4 w-4 text-zinc-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"/>
+                                </svg>
+                                <span x-text="'Invite people to ' + (workspace.name || 'Relay')"></span>
+                            </button>
+                            <button
+                                x-show="currentUser.is_admin"
+                                type="button"
+                                role="menuitem"
+                                @click="showWorkspaceMenu = false; openCreateChannelModal()"
+                                class="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs text-zinc-200 transition hover:bg-white/10 hover:text-white"
+                            >
+                                <svg class="h-4 w-4 text-zinc-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M7 20l4-16m2 16l4-16M6 9h14M4 15h14"/>
+                                </svg>
+                                <span>Create a channel</span>
+                            </button>
+                        </div>
+                    </div>
                 </div>
 
                 <!-- Home Tab -->
                 <button
+                    type="button"
                     @click="railTab = 'home'"
                     class="group flex flex-col items-center gap-1"
                 >
@@ -114,6 +245,7 @@
 
                 <!-- DMs Tab -->
                 <button
+                    type="button"
                     @click="railTab = 'dms'"
                     class="group flex flex-col items-center gap-1"
                 >
@@ -130,30 +262,282 @@
             </div>
 
             <div class="flex flex-col items-center gap-3">
-                <!-- Quick New Message -->
-                <button
-                    @click="openNewMessageView()"
-                    class="flex h-9 w-9 items-center justify-center rounded-full bg-white/10 text-white/75 transition-all duration-150 hover:bg-white/20 hover:text-white active:scale-95"
-                    title="New message"
-                >
-                    <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>
-                    </svg>
-                </button>
+                <!-- Bottom-Left "+" Quick-Create Menu -->
+                <div class="relative" @click.away="showQuickCreateMenu = false">
+                    <button
+                        type="button"
+                        @click="toggleQuickCreateMenu()"
+                        aria-haspopup="menu"
+                        :aria-expanded="showQuickCreateMenu"
+                        aria-label="Quick create menu"
+                        :class="showQuickCreateMenu ? 'bg-white/25 text-white' : 'bg-white/10 text-white/75 hover:bg-white/20 hover:text-white'"
+                        class="flex h-9 w-9 items-center justify-center rounded-full transition-all duration-150 active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                        title="Create"
+                    >
+                        <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>
+                        </svg>
+                    </button>
 
-                <!-- Current User Avatar -->
-                <div class="relative" :title="currentUser.name">
-                    <template x-if="currentUser.avatar">
-                        <img :src="currentUser.avatar" :alt="currentUser.name" class="h-9 w-9 rounded-xl object-cover ring-1 ring-white/15" />
-                    </template>
-                    <template x-if="!currentUser.avatar">
-                        <div
-                            :style="`background-color: ${avatarColor(currentUser.id)}`"
-                            class="flex h-9 w-9 items-center justify-center rounded-xl text-xs font-semibold text-white ring-1 ring-white/15"
-                            x-text="currentUser.initials"
-                        ></div>
-                    </template>
-                    <span class="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-[#121316] bg-emerald-400"></span>
+                    <div
+                        x-show="showQuickCreateMenu"
+                        x-cloak
+                        x-transition:enter="transition ease-out duration-150"
+                        x-transition:enter-start="opacity-0 scale-95 translate-y-1"
+                        x-transition:enter-end="opacity-100 scale-100 translate-y-0"
+                        x-transition:leave="transition ease-in duration-100"
+                        x-transition:leave-start="opacity-100"
+                        x-transition:leave-end="opacity-0"
+                        role="menu"
+                        aria-label="Quick create actions"
+                        class="absolute bottom-0 left-12 z-50 w-64 overflow-hidden rounded-xl border border-white/10 bg-[#1e2025] p-1.5 shadow-2xl"
+                    >
+                        <p class="px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">Create</p>
+
+                        <!-- Create channel -->
+                        <button
+                            type="button"
+                            role="menuitem"
+                            :disabled="!currentUser.is_admin"
+                            @click="quickCreateChannel()"
+                            :class="currentUser.is_admin ? 'text-zinc-200 hover:bg-white/10 hover:text-white' : 'cursor-not-allowed text-zinc-500 opacity-60'"
+                            class="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left transition"
+                        >
+                            <span class="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-white/[0.08] font-mono text-xs text-zinc-300">#</span>
+                            <span class="min-w-0 flex-1">
+                                <span class="flex items-center justify-between gap-2 text-xs font-medium">
+                                    <span>Create channel</span>
+                                    <span x-show="!currentUser.is_admin" class="rounded bg-white/10 px-1.5 py-0.2 text-[9px] text-zinc-400">Admin</span>
+                                </span>
+                                <span class="block text-[11px] text-zinc-400">Public or private conversation</span>
+                            </span>
+                        </button>
+
+                        <!-- Start DM / Group chat -->
+                        <button
+                            type="button"
+                            role="menuitem"
+                            @click="quickStartDmOrGroup()"
+                            class="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left text-zinc-200 transition hover:bg-white/10 hover:text-white"
+                        >
+                            <span class="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-white/[0.08] text-zinc-300">
+                                <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/>
+                                </svg>
+                            </span>
+                            <span class="min-w-0 flex-1">
+                                <span class="block text-xs font-medium">Start DM / Group chat</span>
+                                <span class="block text-[11px] text-zinc-400">Message one person or a group</span>
+                            </span>
+                        </button>
+
+                        <!-- Invite member -->
+                        <button
+                            type="button"
+                            role="menuitem"
+                            :disabled="!currentUser.can_invite"
+                            @click="quickInviteMember()"
+                            :class="currentUser.can_invite ? 'text-zinc-200 hover:bg-white/10 hover:text-white' : 'cursor-not-allowed text-zinc-500 opacity-60'"
+                            class="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left transition"
+                        >
+                            <span class="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-white/[0.08] text-zinc-300">
+                                <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"/>
+                                </svg>
+                            </span>
+                            <span class="min-w-0 flex-1">
+                                <span class="flex items-center justify-between gap-2 text-xs font-medium">
+                                    <span>Invite member</span>
+                                    <span x-show="!currentUser.can_invite" class="rounded bg-white/10 px-1.5 py-0.2 text-[9px] text-zinc-400">Admin</span>
+                                </span>
+                                <span class="block text-[11px] text-zinc-400" x-text="'Add to ' + (workspace.name || 'Relay')"></span>
+                            </span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Bottom-Left Current User Profile Avatar Popover -->
+                <div class="relative" @click.away="showProfileMenu = false">
+                    <button
+                        type="button"
+                        @click="toggleProfileMenu()"
+                        aria-haspopup="menu"
+                        :aria-expanded="showProfileMenu"
+                        aria-label="Open profile menu"
+                        class="relative block rounded-xl transition hover:opacity-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                        :title="currentUser.name + ' (' + presenceLabel(currentUser.id) + ')'"
+                    >
+                        <template x-if="currentUser.avatar">
+                            <img :src="currentUser.avatar" :alt="currentUser.name" class="h-9 w-9 rounded-xl object-cover ring-1 ring-white/15" />
+                        </template>
+                        <template x-if="!currentUser.avatar">
+                            <div
+                                :style="`background-color: ${avatarColor(currentUser.id)}`"
+                                class="flex h-9 w-9 items-center justify-center rounded-xl text-xs font-semibold text-white ring-1 ring-white/15"
+                                x-text="currentUser.initials"
+                            ></div>
+                        </template>
+                        <span
+                            x-show="userStatusEmoji(currentUser.id)"
+                            class="absolute -top-1.5 -right-1.5 flex h-4 w-4 items-center justify-center rounded-full border border-[#121316] bg-[#1e2025] text-[10px]"
+                            x-text="userStatusEmoji(currentUser.id)"
+                        ></span>
+                        <span
+                            :class="presenceDotClass(currentUser.id, 'border-[#121316]')"
+                            class="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2"
+                        ></span>
+                    </button>
+
+                    <!-- Profile Popover -->
+                    <div
+                        x-show="showProfileMenu"
+                        x-cloak
+                        x-transition:enter="transition ease-out duration-150"
+                        x-transition:enter-start="opacity-0 scale-95 translate-y-1"
+                        x-transition:enter-end="opacity-100 scale-100 translate-y-0"
+                        x-transition:leave="transition ease-in duration-100"
+                        x-transition:leave-start="opacity-100"
+                        x-transition:leave-end="opacity-0"
+                        role="menu"
+                        aria-label="Profile and status"
+                        class="absolute bottom-0 left-12 z-50 w-76 min-w-[18rem] overflow-hidden rounded-xl border border-white/10 bg-[#1e2025] shadow-2xl"
+                    >
+                        <!-- User Identity -->
+                        <div class="border-b border-white/[0.08] p-3.5">
+                            <div class="flex items-center gap-3">
+                                <div class="relative shrink-0">
+                                    <template x-if="currentUser.avatar">
+                                        <img :src="currentUser.avatar" :alt="currentUser.name" class="h-11 w-11 rounded-xl object-cover ring-1 ring-white/15" />
+                                    </template>
+                                    <template x-if="!currentUser.avatar">
+                                        <div
+                                            :style="`background-color: ${avatarColor(currentUser.id)}`"
+                                            class="flex h-11 w-11 items-center justify-center rounded-xl text-sm font-bold text-white ring-1 ring-white/15"
+                                            x-text="currentUser.initials"
+                                        ></div>
+                                    </template>
+                                    <span
+                                        :class="presenceDotClass(currentUser.id, 'border-[#1e2025]')"
+                                        class="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2"
+                                    ></span>
+                                </div>
+                                <div class="min-w-0 flex-1">
+                                    <p class="truncate text-sm font-bold text-white" x-text="currentUser.name"></p>
+                                    <p class="truncate text-[11px] text-zinc-400" x-text="currentUser.email || ''"></p>
+                                    <div class="mt-0.5 flex items-center gap-1.5 text-[11px] text-zinc-300">
+                                        <span class="capitalize" x-text="presenceLabel(currentUser.id)"></span>
+                                        <span x-show="isNotificationsPaused(currentUser.id)" class="rounded bg-amber-500/15 px-1.5 py-0.2 text-[10px] text-amber-300">Paused</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Current Custom Status Pill / Trigger -->
+                            <div class="mt-3 flex items-center gap-1.5">
+                                <button
+                                    type="button"
+                                    role="menuitem"
+                                    @click="openStatusModal()"
+                                    class="flex flex-1 items-center gap-2 rounded-lg border border-white/10 bg-[#15171b] px-2.5 py-1.5 text-left text-xs text-zinc-300 transition hover:border-white/25 hover:text-white"
+                                >
+                                    <span x-text="userStatusEmoji(currentUser.id) || '🙂'"></span>
+                                    <span class="truncate" x-text="userStatusText(currentUser.id) || 'Update your status'"></span>
+                                </button>
+                                <button
+                                    x-show="userStatusText(currentUser.id) || userStatusEmoji(currentUser.id)"
+                                    type="button"
+                                    @click="clearCustomStatus()"
+                                    class="rounded-lg border border-white/10 bg-[#15171b] px-2 py-1.5 text-xs text-zinc-400 transition hover:bg-white/10 hover:text-white"
+                                    title="Clear status"
+                                    aria-label="Clear custom status"
+                                >
+                                    &times;
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Availability & Notifications -->
+                        <div class="border-b border-white/[0.08] p-1.5 space-y-0.5">
+                            <button
+                                type="button"
+                                role="menuitem"
+                                @click="toggleAvailability()"
+                                class="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs text-zinc-200 transition hover:bg-white/10 hover:text-white"
+                            >
+                                <span x-text="userPresence(currentUser.id) === 'away' ? 'Set yourself as active' : 'Set yourself as away'"></span>
+                                <span
+                                    :class="userPresence(currentUser.id) === 'away' ? 'bg-emerald-400' : 'border-2 border-zinc-400 bg-transparent'"
+                                    class="h-2.5 w-2.5 rounded-full"
+                                ></span>
+                            </button>
+
+                            <button
+                                type="button"
+                                role="menuitem"
+                                @click="setAvailability(userPresence(currentUser.id) === 'dnd' ? 'active' : 'dnd')"
+                                class="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs text-zinc-200 transition hover:bg-white/10 hover:text-white"
+                            >
+                                <span x-text="userPresence(currentUser.id) === 'dnd' ? 'Turn off Do Not Disturb' : 'Set Do Not Disturb'"></span>
+                                <span class="h-2.5 w-2.5 rounded-full bg-rose-500"></span>
+                            </button>
+
+                            <!-- Pause Notifications -->
+                            <div>
+                                <button
+                                    type="button"
+                                    role="menuitem"
+                                    @click="showNotificationPauseOptions = !showNotificationPauseOptions"
+                                    class="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs text-zinc-200 transition hover:bg-white/10 hover:text-white"
+                                >
+                                    <span x-text="isNotificationsPaused(currentUser.id) ? 'Notifications paused' : 'Pause notifications'"></span>
+                                    <svg :class="showNotificationPauseOptions ? 'rotate-180' : ''" class="h-3.5 w-3.5 text-zinc-400 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
+                                    </svg>
+                                </button>
+
+                                <div x-show="showNotificationPauseOptions" x-cloak class="mt-0.5 space-y-0.5 rounded-lg bg-[#15171b] p-1">
+                                    <button
+                                        x-show="isNotificationsPaused(currentUser.id)"
+                                        type="button"
+                                        role="menuitem"
+                                        @click="pauseNotifications('resume')"
+                                        class="w-full rounded-md px-2.5 py-1.5 text-left text-[11px] font-medium text-emerald-400 transition hover:bg-white/10"
+                                    >
+                                        Resume notifications
+                                    </button>
+                                    <button type="button" role="menuitem" @click="pauseNotifications('30m')" class="w-full rounded-md px-2.5 py-1.5 text-left text-[11px] text-zinc-300 transition hover:bg-white/10">For 30 minutes</button>
+                                    <button type="button" role="menuitem" @click="pauseNotifications('1h')" class="w-full rounded-md px-2.5 py-1.5 text-left text-[11px] text-zinc-300 transition hover:bg-white/10">For 1 hour</button>
+                                    <button type="button" role="menuitem" @click="pauseNotifications('2h')" class="w-full rounded-md px-2.5 py-1.5 text-left text-[11px] text-zinc-300 transition hover:bg-white/10">For 2 hours</button>
+                                    <button type="button" role="menuitem" @click="pauseNotifications('tomorrow')" class="w-full rounded-md px-2.5 py-1.5 text-left text-[11px] text-zinc-300 transition hover:bg-white/10">Until tomorrow (9:00 AM)</button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- View / Edit Profile & Sign Out -->
+                        <div class="p-1.5 space-y-0.5">
+                            <button
+                                type="button"
+                                role="menuitem"
+                                @click="openProfileModal()"
+                                class="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs text-zinc-200 transition hover:bg-white/10 hover:text-white"
+                            >
+                                <svg class="h-3.5 w-3.5 text-zinc-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/>
+                                </svg>
+                                <span>View &amp; edit profile</span>
+                            </button>
+                            <button
+                                type="button"
+                                role="menuitem"
+                                @click="signOut()"
+                                class="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs text-red-400 transition hover:bg-red-500/10 hover:text-red-300"
+                            >
+                                <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/>
+                                </svg>
+                                <span x-text="'Sign out of ' + (workspace.name || 'Relay')"></span>
+                            </button>
+                        </div>
+                    </div>
                 </div>
             </div>
         </nav>
@@ -373,14 +757,30 @@
                                 >
                                     <span class="flex items-center gap-2.5 min-w-0">
                                         <span class="relative shrink-0">
-                                            <span
-                                                :style="`background-color: ${avatarColor(dm.other_user.id)}`"
-                                                class="flex h-5 w-5 items-center justify-center rounded-md text-[10px] font-semibold text-white"
-                                                x-text="dm.other_user.initials"
-                                            ></span>
-                                            <span class="absolute -bottom-0.5 -right-0.5 h-2 w-2 rounded-full border border-[#15171b] bg-emerald-400"></span>
+                                            <template x-if="dm.is_group">
+                                                <span class="flex h-5 w-5 items-center justify-center rounded-md bg-white/15 text-[10px] font-bold text-white" x-text="dm.participant_count"></span>
+                                            </template>
+                                            <template x-if="!dm.is_group">
+                                                <span class="block">
+                                                    <template x-if="dm.other_user.avatar">
+                                                        <img :src="dm.other_user.avatar" :alt="dm.other_user.name" class="h-5 w-5 rounded-md object-cover" />
+                                                    </template>
+                                                    <template x-if="!dm.other_user.avatar">
+                                                        <span
+                                                            :style="`background-color: ${avatarColor(dm.other_user.id)}`"
+                                                            class="flex h-5 w-5 items-center justify-center rounded-md text-[10px] font-semibold text-white"
+                                                            x-text="dm.other_user.initials"
+                                                        ></span>
+                                                    </template>
+                                                    <span
+                                                        :class="presenceDotClass(dm.other_user.id, 'border-[#15171b]')"
+                                                        class="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2"
+                                                    ></span>
+                                                </span>
+                                            </template>
                                         </span>
-                                        <span class="truncate" x-text="dm.other_user.name"></span>
+                                        <span class="truncate" x-text="dmTitle(dm)"></span>
+                                        <span x-show="!dm.is_group && userStatusEmoji(dm.other_user.id)" class="shrink-0 text-xs" x-text="userStatusEmoji(dm.other_user.id)" :title="userStatusText(dm.other_user.id)"></span>
                                     </span>
                                     <span class="ml-2 flex shrink-0 items-center gap-1.5">
                                         <svg
@@ -461,22 +861,35 @@
                                 class="flex w-full items-start gap-3 px-4 py-3 text-left transition-colors duration-150"
                             >
                                 <div class="relative mt-0.5 shrink-0">
-                                    <template x-if="dm.other_user.avatar">
-                                        <img :src="dm.other_user.avatar" :alt="dm.other_user.name" class="h-9 w-9 rounded-lg object-cover" />
+                                    <template x-if="dm.is_group">
+                                        <div class="flex h-9 w-9 items-center justify-center rounded-lg bg-white/15 text-xs font-bold text-white" x-text="dm.participant_count"></div>
                                     </template>
-                                    <template x-if="!dm.other_user.avatar">
-                                        <div
-                                            :style="`background-color: ${avatarColor(dm.other_user.id)}`"
-                                            class="flex h-9 w-9 items-center justify-center rounded-lg text-xs font-semibold text-white"
-                                            x-text="dm.other_user.initials"
-                                        ></div>
+                                    <template x-if="!dm.is_group">
+                                        <div>
+                                            <template x-if="dm.other_user.avatar">
+                                                <img :src="dm.other_user.avatar" :alt="dm.other_user.name" class="h-9 w-9 rounded-lg object-cover" />
+                                            </template>
+                                            <template x-if="!dm.other_user.avatar">
+                                                <div
+                                                    :style="`background-color: ${avatarColor(dm.other_user.id)}`"
+                                                    class="flex h-9 w-9 items-center justify-center rounded-lg text-xs font-semibold text-white"
+                                                    x-text="dm.other_user.initials"
+                                                ></div>
+                                            </template>
+                                            <span
+                                                :class="presenceDotClass(dm.other_user.id, 'border-[#15171b]')"
+                                                class="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2"
+                                            ></span>
+                                        </div>
                                     </template>
-                                    <span class="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-[#15171b] bg-emerald-400"></span>
                                 </div>
 
                                 <div class="min-w-0 flex-1">
                                     <div class="flex items-baseline justify-between gap-2">
-                                        <span class="truncate text-[13.5px] font-semibold text-white" x-text="dm.other_user.name"></span>
+                                        <span class="flex items-center gap-1.5 min-w-0">
+                                            <span class="truncate text-[13.5px] font-semibold text-white" x-text="dmTitle(dm)"></span>
+                                            <span x-show="!dm.is_group && userStatusEmoji(dm.other_user.id)" class="shrink-0 text-xs" x-text="userStatusEmoji(dm.other_user.id)"></span>
+                                        </span>
                                         <span class="shrink-0 text-[11px] text-zinc-500" x-text="formatLocalShortDateOrTime(dm.last_message?.created_at)"></span>
                                     </div>
                                     <div class="mt-0.5 flex items-center justify-between gap-2">
@@ -620,13 +1033,13 @@
                     </div>
                 </template>
 
-                <!-- Inline "New message" View (Slack-style) -->
+                <!-- Inline "New message / Start DM or Group chat" View (Slack-style) -->
                 <template x-if="!viewingDrafts && composingNew">
                     <div class="flex flex-1 flex-col overflow-hidden" x-transition.opacity.duration.150ms>
                         <header class="flex h-12 shrink-0 items-center justify-between border-b border-white/[0.07] px-5">
-                            <h1 class="text-[15px] font-bold text-white">New message</h1>
+                            <h1 class="text-[15px] font-bold text-white" x-text="selectedGroupUsers.length > 1 ? 'New group chat' : 'New message'"></h1>
                             <button
-                                @click="composingNew = false"
+                                @click="composingNew = false; selectedGroupUsers = []; groupChatName = ''"
                                 class="rounded-lg p-1 text-zinc-400 transition hover:bg-white/10 hover:text-white"
                                 title="Close"
                             >
@@ -636,59 +1049,100 @@
                             </button>
                         </header>
 
-                        <!-- To: Input Bar -->
-                        <div class="relative border-b border-white/[0.07] px-5 py-2.5">
-                            <div class="flex items-center gap-2">
+                        <!-- To: Input Bar with multi-user chips -->
+                        <div class="relative border-b border-white/[0.07] px-5 py-2.5 space-y-2">
+                            <div class="flex flex-wrap items-center gap-2">
                                 <span class="text-xs font-medium text-zinc-400">To:</span>
+                                <template x-for="su in selectedGroupUsers" :key="'sel-u-' + su.id">
+                                    <span class="inline-flex items-center gap-1.5 rounded-md bg-white/10 px-2 py-0.5 text-xs font-medium text-white">
+                                        <span x-text="su.name"></span>
+                                        <button type="button" @click="toggleGroupUserSelection(su)" class="text-zinc-400 hover:text-white" aria-label="Remove user">&times;</button>
+                                    </span>
+                                </template>
                                 <input
                                     type="text"
                                     x-ref="newMsgInput"
                                     x-model="userSearch"
                                     @input.debounce.200ms="searchUsers()"
                                     @keydown.escape="composingNew = false"
-                                    placeholder="#a-channel, @somebody, or somebody@example.com"
-                                    class="w-full bg-transparent text-sm text-white placeholder-zinc-500 focus:outline-none"
+                                    placeholder="#a-channel, @somebody, or select multiple for a group chat"
+                                    class="min-w-[180px] flex-1 bg-transparent text-sm text-white placeholder-zinc-500 focus:outline-none"
                                 />
+                            </div>
+
+                            <div x-show="selectedGroupUsers.length > 0" class="flex flex-wrap items-center gap-2 pt-1">
+                                <input
+                                    x-show="selectedGroupUsers.length > 1"
+                                    type="text"
+                                    x-model="groupChatName"
+                                    placeholder="Group name (optional)"
+                                    class="flex-1 rounded-lg border border-white/10 bg-[#15171b] px-3 py-1.5 text-xs text-white placeholder-zinc-500 focus:border-white/25 focus:outline-none"
+                                />
+                                <button
+                                    type="button"
+                                    @click="startSelectedConversation()"
+                                    style="background-color: #007a5a;"
+                                    class="rounded-lg px-3 py-1.5 text-xs font-medium text-white transition hover:opacity-90"
+                                    x-text="selectedGroupUsers.length > 1 ? 'Start group chat (' + selectedGroupUsers.length + ')' : 'Start DM'"
+                                ></button>
                             </div>
                         </div>
 
                         <!-- Matching Channels & People List -->
                         <div class="relay-scroll flex-1 overflow-y-auto p-4">
                             <div class="mx-auto max-w-3xl rounded-xl border border-white/10 bg-[#15171b] p-1.5 shadow-xl">
-                                <template x-for="ch in newMessageChannels()" :key="'nm-ch-' + ch.id">
-                                    <button
-                                        @click="selectChannel(ch)"
-                                        class="flex w-full items-center justify-between rounded-lg px-3.5 py-2.5 text-left transition duration-100 hover:bg-white/[0.07]"
-                                    >
-                                        <span class="flex items-center gap-2.5">
-                                            <span class="flex h-6 w-6 items-center justify-center rounded-md bg-white/[0.08] font-mono text-xs text-zinc-300" x-text="ch.visibility === 'private' ? '🔒' : '#'"></span>
-                                            <span class="text-sm font-medium text-white" x-text="ch.name"></span>
-                                        </span>
-                                        <span class="rounded border border-white/10 px-1.5 py-0.5 text-[10px] text-zinc-400">Channel</span>
-                                    </button>
+                                <template x-if="selectedGroupUsers.length === 0">
+                                    <div>
+                                        <template x-for="ch in newMessageChannels()" :key="'nm-ch-' + ch.id">
+                                            <button
+                                                @click="selectChannel(ch)"
+                                                class="flex w-full items-center justify-between rounded-lg px-3.5 py-2.5 text-left transition duration-100 hover:bg-white/[0.07]"
+                                            >
+                                                <span class="flex items-center gap-2.5">
+                                                    <span class="flex h-6 w-6 items-center justify-center rounded-md bg-white/[0.08] font-mono text-xs text-zinc-300" x-text="ch.visibility === 'private' ? '🔒' : '#'"></span>
+                                                    <span class="text-sm font-medium text-white" x-text="ch.name"></span>
+                                                </span>
+                                                <span class="rounded border border-white/10 px-1.5 py-0.5 text-[10px] text-zinc-400">Channel</span>
+                                            </button>
+                                        </template>
+                                    </div>
                                 </template>
 
                                 <template x-for="u in userResults" :key="'nm-u-' + u.id">
-                                    <button
-                                        @click="startDmWith(u)"
-                                        class="flex w-full items-center justify-between rounded-lg px-3.5 py-2.5 text-left transition duration-100 hover:bg-white/[0.07]"
-                                    >
-                                        <span class="flex items-center gap-2.5 min-w-0">
-                                            <template x-if="u.avatar">
-                                                <img :src="u.avatar" :alt="u.name" class="h-6 w-6 shrink-0 rounded-md object-cover" />
-                                            </template>
-                                            <template x-if="!u.avatar">
+                                    <div class="flex items-center justify-between rounded-lg px-3.5 py-2.5 transition duration-100 hover:bg-white/[0.07]">
+                                        <button
+                                            type="button"
+                                            @click="selectedGroupUsers.length > 0 ? toggleGroupUserSelection(u) : startDmWith(u)"
+                                            class="flex flex-1 items-center gap-2.5 min-w-0 text-left"
+                                        >
+                                            <span class="relative shrink-0">
+                                                <template x-if="u.avatar">
+                                                    <img :src="u.avatar" :alt="u.name" class="h-6 w-6 rounded-md object-cover" />
+                                                </template>
+                                                <template x-if="!u.avatar">
+                                                    <span
+                                                        :style="`background-color: ${avatarColor(u.id)}`"
+                                                        class="flex h-6 w-6 items-center justify-center rounded-md text-[10px] font-semibold text-white"
+                                                        x-text="u.initials"
+                                                    ></span>
+                                                </template>
                                                 <span
-                                                    :style="`background-color: ${avatarColor(u.id)}`"
-                                                    class="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[10px] font-semibold text-white"
-                                                    x-text="u.initials"
+                                                    :class="presenceDotClass(u.id, 'border-[#15171b]')"
+                                                    class="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2"
                                                 ></span>
-                                            </template>
+                                            </span>
                                             <span class="truncate text-sm font-medium text-white" x-text="u.name"></span>
-                                            <span class="truncate text-xs text-zinc-400" x-text="u.email || ''"></span>
-                                        </span>
-                                        <span class="rounded border border-white/10 px-1.5 py-0.5 text-[10px] text-zinc-400">Person</span>
-                                    </button>
+                                            <span x-show="userStatusEmoji(u.id) || userStatusText(u.id)" class="truncate text-xs text-zinc-400" x-text="(userStatusEmoji(u.id) || '') + ' ' + (userStatusText(u.id) || '')"></span>
+                                            <span class="truncate text-xs text-zinc-500" x-text="u.email || ''"></span>
+                                        </button>
+                                        <button
+                                            type="button"
+                                            @click.stop="toggleGroupUserSelection(u)"
+                                            :class="isGroupUserSelected(u.id) ? 'border-indigo-400 bg-indigo-500/20 text-indigo-200' : 'border-white/10 text-zinc-400 hover:bg-white/10 hover:text-white'"
+                                            class="ml-2 shrink-0 rounded border px-2 py-0.5 text-[10px] font-medium transition"
+                                            x-text="isGroupUserSelected(u.id) ? 'Selected' : '+ Group'"
+                                        ></button>
+                                    </div>
                                 </template>
 
                                 <div
@@ -713,14 +1167,47 @@
                                         <span class="text-base font-semibold text-zinc-400" x-text="activeItem.visibility === 'private' ? '🔒' : '#'"></span>
                                     </template>
                                     <template x-if="activeType === 'dm'">
-                                        <div
-                                            :style="`background-color: ${avatarColor(activeItem.other_user?.id || 1)}`"
-                                            class="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[10px] font-semibold text-white"
-                                            x-text="activeItem.other_user?.initials || '?'"
-                                        ></div>
+                                        <div class="relative shrink-0">
+                                            <template x-if="activeItem.is_group">
+                                                <div class="flex h-6 w-6 items-center justify-center rounded-md bg-white/15 text-[11px] font-bold text-white" x-text="activeItem.participant_count"></div>
+                                            </template>
+                                            <template x-if="!activeItem.is_group">
+                                                <div>
+                                                    <template x-if="activeItem.other_user?.avatar">
+                                                        <img :src="activeItem.other_user.avatar" :alt="activeItem.other_user.name" class="h-6 w-6 rounded-md object-cover" />
+                                                    </template>
+                                                    <template x-if="!activeItem.other_user?.avatar">
+                                                        <div
+                                                            :style="`background-color: ${avatarColor(activeItem.other_user?.id || 1)}`"
+                                                            class="flex h-6 w-6 items-center justify-center rounded-md text-[10px] font-semibold text-white"
+                                                            x-text="activeItem.other_user?.initials || '?'"
+                                                        ></div>
+                                                    </template>
+                                                    <span
+                                                        :class="presenceDotClass(activeItem.other_user?.id, 'border-[#1a1d21]')"
+                                                        class="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2"
+                                                    ></span>
+                                                </div>
+                                            </template>
+                                        </div>
                                     </template>
 
                                     <h1 class="truncate text-[15px] font-bold tracking-tight text-white" x-text="activeTitle()"></h1>
+
+                                    <template x-if="activeType === 'dm' && !activeItem.is_group && activeItem.other_user">
+                                        <div class="hidden items-center gap-2 sm:flex">
+                                            <span class="rounded-full bg-white/[0.06] px-2 py-0.5 text-[11px] capitalize text-zinc-300" x-text="presenceLabel(activeItem.other_user.id)"></span>
+                                            <span
+                                                x-show="userStatusEmoji(activeItem.other_user.id) || userStatusText(activeItem.other_user.id)"
+                                                class="truncate text-xs text-zinc-400"
+                                                x-text="((userStatusEmoji(activeItem.other_user.id) || '') + ' ' + (userStatusText(activeItem.other_user.id) || '')).trim()"
+                                            ></span>
+                                        </div>
+                                    </template>
+
+                                    <template x-if="activeType === 'dm' && activeItem.is_group">
+                                        <span class="hidden rounded-full bg-white/[0.06] px-2 py-0.5 text-[11px] text-zinc-300 sm:inline-block" x-text="activeItem.participant_count + ' members'"></span>
+                                    </template>
 
                                     <template x-if="activeType === 'channel' && activeItem.post_policy === 'admins_only'">
                                         <span class="shrink-0 rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-medium text-amber-300 ring-1 ring-amber-500/30">
@@ -924,7 +1411,7 @@
 
                                             <!-- Left Avatar or Hover Timestamp -->
                                             <template x-if="!isGroupedWithPrevious(index)">
-                                                <div class="mt-0.5 w-9 shrink-0">
+                                                <div class="relative mt-0.5 w-9 shrink-0">
                                                     <template x-if="msg.sender.avatar">
                                                         <img :src="msg.sender.avatar" :alt="msg.sender.name" class="h-9 w-9 rounded-lg object-cover" />
                                                     </template>
@@ -937,6 +1424,11 @@
                                                             <span class="text-xs font-semibold" x-text="msg.sender.initials"></span>
                                                         </div>
                                                     </template>
+                                                    <span
+                                                        :class="presenceDotClass(msg.sender_id, 'border-[#1a1d21]')"
+                                                        class="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2"
+                                                        :title="presenceLabel(msg.sender_id)"
+                                                    ></span>
                                                 </div>
                                             </template>
                                             <template x-if="isGroupedWithPrevious(index)">
@@ -949,6 +1441,12 @@
                                             <div class="min-w-0 flex-1">
                                                 <div x-show="!isGroupedWithPrevious(index)" class="flex items-baseline gap-2">
                                                     <span class="text-[14px] font-semibold text-white" x-text="msg.sender.name"></span>
+                                                    <span
+                                                        x-show="userStatusEmoji(msg.sender_id)"
+                                                        class="text-xs"
+                                                        x-text="userStatusEmoji(msg.sender_id)"
+                                                        :title="userStatusText(msg.sender_id)"
+                                                    ></span>
                                                     <span class="text-[11px] tabular-nums text-zinc-500" x-text="formatLocalTime(msg.created_at)"></span>
                                                     <span x-show="msg.is_pinned" class="rounded bg-amber-500/15 px-1.5 py-0.2 text-[10px] font-medium text-amber-300">Pinned</span>
                                                 </div>
@@ -1129,11 +1627,17 @@
                                                             @click="insertAtCursor('@' + u.name + ' '); showMentionPicker = false"
                                                             class="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs text-zinc-200 transition hover:bg-white/10"
                                                         >
-                                                            <span
-                                                                :style="`background-color: ${avatarColor(u.id)}`"
-                                                                class="flex h-5 w-5 shrink-0 items-center justify-center rounded text-[9px] font-semibold text-white"
-                                                                x-text="u.initials"
-                                                            ></span>
+                                                            <span class="relative shrink-0">
+                                                                <span
+                                                                    :style="`background-color: ${avatarColor(u.id)}`"
+                                                                    class="flex h-5 w-5 items-center justify-center rounded text-[9px] font-semibold text-white"
+                                                                    x-text="u.initials"
+                                                                ></span>
+                                                                <span
+                                                                    :class="presenceDotClass(u.id, 'border-[#1e2025]')"
+                                                                    class="absolute -bottom-0.5 -right-0.5 h-2 w-2 rounded-full border"
+                                                                ></span>
+                                                            </span>
                                                             <span class="truncate" x-text="u.name"></span>
                                                         </button>
                                                     </template>
@@ -1434,6 +1938,279 @@
             </form>
         </div>
     </div>
+
+    <!-- View & Edit Profile Modal -->
+    <div
+        x-show="showProfileModal"
+        x-cloak
+        x-transition.opacity.duration.150ms
+        role="dialog"
+        aria-modal="true"
+        aria-label="View and edit profile"
+        class="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-[2px]"
+    >
+        <div @click.away="showProfileModal = false" class="w-full max-w-md overflow-hidden rounded-2xl border border-white/10 bg-[#1e2025] shadow-2xl">
+            <div class="flex items-center justify-between border-b border-white/[0.08] px-5 py-3.5">
+                <h3 class="text-sm font-semibold text-white">Profile</h3>
+                <button type="button" @click="showProfileModal = false" class="rounded-lg p-1 text-zinc-400 transition hover:bg-white/10 hover:text-white" aria-label="Close profile modal">
+                    <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                </button>
+            </div>
+            <form @submit.prevent="saveProfile()" class="p-5 space-y-4">
+                <div class="flex items-center gap-4">
+                    <div class="relative shrink-0">
+                        <template x-if="profileForm.avatarPreview || (currentUser.avatar && !profileForm.removeAvatar)">
+                            <img :src="profileForm.avatarPreview || currentUser.avatar" :alt="currentUser.name" class="h-16 w-16 rounded-2xl object-cover ring-1 ring-white/15" />
+                        </template>
+                        <template x-if="!profileForm.avatarPreview && (!currentUser.avatar || profileForm.removeAvatar)">
+                            <div
+                                :style="`background-color: ${avatarColor(currentUser.id)}`"
+                                class="flex h-16 w-16 items-center justify-center rounded-2xl text-lg font-bold text-white ring-1 ring-white/15"
+                                x-text="currentUser.initials"
+                            ></div>
+                        </template>
+                        <span
+                            :class="presenceDotClass(currentUser.id, 'border-[#1e2025]')"
+                            class="absolute -bottom-0.5 -right-0.5 h-3.5 w-3.5 rounded-full border-2"
+                        ></span>
+                    </div>
+                    <div class="min-w-0 flex-1 space-y-1.5">
+                        <p class="truncate text-sm font-semibold text-white" x-text="currentUser.name"></p>
+                        <p class="truncate text-xs text-zinc-400" x-text="currentUser.email || ''"></p>
+                        <div class="flex flex-wrap items-center gap-2 pt-0.5">
+                            <label class="cursor-pointer rounded-lg border border-white/10 bg-white/[0.05] px-2.5 py-1 text-[11px] font-medium text-zinc-200 transition hover:bg-white/10">
+                                Upload photo
+                                <input type="file" accept="image/*" class="hidden" @change="handleAvatarSelected($event)" />
+                            </label>
+                            <button
+                                x-show="currentUser.avatar || profileForm.avatarPreview"
+                                type="button"
+                                @click="removeAvatarPreview()"
+                                class="rounded-lg px-2 py-1 text-[11px] text-zinc-400 transition hover:bg-red-500/10 hover:text-red-400"
+                            >
+                                Remove
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-medium text-zinc-400">Display name</label>
+                    <input
+                        type="text"
+                        required
+                        maxlength="80"
+                        x-model="profileForm.displayName"
+                        class="mt-1.5 w-full rounded-xl border border-white/10 bg-white/[0.05] px-3.5 py-2 text-sm text-white placeholder-zinc-500 focus:border-white/25 focus:outline-none"
+                    />
+                </div>
+
+                <div class="rounded-xl border border-white/[0.08] bg-[#15171b] p-3 text-xs text-zinc-300 space-y-1">
+                    <div class="flex items-center justify-between">
+                        <span class="text-zinc-500">Presence</span>
+                        <span class="capitalize font-medium text-white" x-text="presenceLabel(currentUser.id)"></span>
+                    </div>
+                    <div class="flex items-center justify-between">
+                        <span class="text-zinc-500">Role</span>
+                        <span class="font-medium text-white" x-text="currentUser.is_admin ? 'Workspace Admin' : 'Member'"></span>
+                    </div>
+                    <div x-show="currentUser.status_text || currentUser.status_emoji" class="flex items-center justify-between">
+                        <span class="text-zinc-500">Status</span>
+                        <span class="truncate font-medium text-white" x-text="((currentUser.status_emoji || '') + ' ' + (currentUser.status_text || '')).trim()"></span>
+                    </div>
+                </div>
+
+                <div class="flex justify-end gap-2 pt-1">
+                    <button type="button" @click="showProfileModal = false" class="rounded-xl border border-white/10 px-4 py-2 text-xs font-medium text-zinc-300 hover:bg-white/5">Cancel</button>
+                    <button
+                        type="submit"
+                        :disabled="savingProfile"
+                        style="background-color: var(--relay-primary);"
+                        class="rounded-xl px-4 py-2 text-xs font-medium text-white transition hover:opacity-90 disabled:opacity-50"
+                    >
+                        Save changes
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Set Custom Status Modal -->
+    <div
+        x-show="showStatusModal"
+        x-cloak
+        x-transition.opacity.duration.150ms
+        role="dialog"
+        aria-modal="true"
+        aria-label="Set a status"
+        class="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-[2px]"
+    >
+        <div @click.away="showStatusModal = false" class="w-full max-w-md overflow-hidden rounded-2xl border border-white/10 bg-[#1e2025] shadow-2xl">
+            <div class="flex items-center justify-between border-b border-white/[0.08] px-5 py-3.5">
+                <h3 class="text-sm font-semibold text-white">Set a status</h3>
+                <button type="button" @click="showStatusModal = false" class="rounded-lg p-1 text-zinc-400 transition hover:bg-white/10 hover:text-white" aria-label="Close status modal">
+                    <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                </button>
+            </div>
+            <form @submit.prevent="saveCustomStatus()" class="p-5 space-y-4">
+                <div class="flex items-center gap-2">
+                    <input
+                        type="text"
+                        maxlength="8"
+                        x-model="statusForm.emoji"
+                        placeholder="🙂"
+                        aria-label="Status emoji"
+                        class="w-14 rounded-xl border border-white/10 bg-white/[0.05] px-2 py-2 text-center text-base text-white focus:border-white/25 focus:outline-none"
+                    />
+                    <input
+                        type="text"
+                        maxlength="120"
+                        x-model="statusForm.text"
+                        placeholder="What's your status?"
+                        aria-label="Status text"
+                        class="flex-1 rounded-xl border border-white/10 bg-white/[0.05] px-3.5 py-2 text-sm text-white placeholder-zinc-500 focus:border-white/25 focus:outline-none"
+                    />
+                </div>
+
+                <div class="space-y-1.5">
+                    <p class="text-[11px] font-medium text-zinc-400">Suggestions</p>
+                    <div class="flex flex-wrap gap-1.5">
+                        <template x-for="preset in statusPresets" :key="preset.text">
+                            <button
+                                type="button"
+                                @click="statusForm.emoji = preset.emoji; statusForm.text = preset.text"
+                                class="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-[#15171b] px-2.5 py-1 text-xs text-zinc-300 transition hover:border-white/25 hover:text-white"
+                            >
+                                <span x-text="preset.emoji"></span>
+                                <span x-text="preset.text"></span>
+                            </button>
+                        </template>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-medium text-zinc-400">Clear after</label>
+                    <select x-model="statusForm.expiresIn" class="mt-1.5 w-full rounded-xl border border-white/10 bg-[#15171b] px-3 py-2 text-sm text-white focus:border-white/25 focus:outline-none">
+                        <option value="never">Don't clear</option>
+                        <option value="30m">30 minutes</option>
+                        <option value="1h">1 hour</option>
+                        <option value="4h">4 hours</option>
+                        <option value="today">Today</option>
+                        <option value="week">This week</option>
+                    </select>
+                </div>
+
+                <div class="flex items-center justify-between pt-1">
+                    <button
+                        type="button"
+                        @click="clearCustomStatus(); showStatusModal = false"
+                        class="text-xs font-medium text-zinc-400 hover:text-white"
+                    >
+                        Clear status
+                    </button>
+                    <div class="flex items-center gap-2">
+                        <button type="button" @click="showStatusModal = false" class="rounded-xl border border-white/10 px-4 py-2 text-xs font-medium text-zinc-300 hover:bg-white/5">Cancel</button>
+                        <button
+                            type="submit"
+                            style="background-color: #007a5a;"
+                            class="rounded-xl px-4 py-2 text-xs font-medium text-white transition hover:opacity-90"
+                        >
+                            Save
+                        </button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Invite Member Modal -->
+    <div
+        x-show="showInviteModal"
+        x-cloak
+        x-transition.opacity.duration.150ms
+        role="dialog"
+        aria-modal="true"
+        aria-label="Invite people to workspace"
+        class="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-[2px]"
+    >
+        <div @click.away="showInviteModal = false" class="flex max-h-[90vh] w-full max-w-md flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#1e2025] shadow-2xl">
+            <div class="flex items-center justify-between border-b border-white/[0.08] px-5 py-3.5">
+                <h3 class="text-sm font-semibold text-white" x-text="'Invite people to ' + (workspace.name || 'Relay')"></h3>
+                <button type="button" @click="showInviteModal = false" class="rounded-lg p-1 text-zinc-400 transition hover:bg-white/10 hover:text-white" aria-label="Close invite modal">
+                    <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                </button>
+            </div>
+            <form @submit.prevent="submitInvite()" class="relay-scroll flex-1 overflow-y-auto p-5 space-y-4">
+                <div>
+                    <label class="block text-xs font-medium text-zinc-400">Email address</label>
+                    <input
+                        type="email"
+                        required
+                        x-model="inviteForm.email"
+                        placeholder="colleague@company.com"
+                        class="mt-1.5 w-full rounded-xl border border-white/10 bg-white/[0.05] px-3.5 py-2 text-sm text-white placeholder-zinc-500 focus:border-white/25 focus:outline-none"
+                    />
+                </div>
+
+                <div>
+                    <label class="block text-xs font-medium text-zinc-400">Role</label>
+                    <select x-model="inviteForm.role" class="mt-1.5 w-full rounded-xl border border-white/10 bg-[#15171b] px-3 py-2 text-sm text-white focus:border-white/25 focus:outline-none">
+                        <option value="member">Member</option>
+                        <option value="admin">Admin</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-medium text-zinc-400">Note (optional)</label>
+                    <input
+                        type="text"
+                        maxlength="500"
+                        x-model="inviteForm.note"
+                        placeholder="Welcome to the team workspace!"
+                        class="mt-1.5 w-full rounded-xl border border-white/10 bg-white/[0.05] px-3.5 py-2 text-sm text-white placeholder-zinc-500 focus:border-white/25 focus:outline-none"
+                    />
+                </div>
+
+                <div x-show="pendingInvites.length > 0" class="border-t border-white/[0.08] pt-3 space-y-2">
+                    <p class="text-[11px] font-medium text-zinc-400">Recent invitations</p>
+                    <template x-for="inv in pendingInvites" :key="'inv-' + inv.id">
+                        <div class="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-[#15171b] px-3 py-2 text-xs">
+                            <div class="min-w-0">
+                                <p class="truncate font-medium text-white" x-text="inv.email"></p>
+                                <p class="text-[10px] capitalize text-zinc-400" x-text="inv.role + ' · ' + inv.status"></p>
+                            </div>
+                            <button
+                                x-show="inv.status === 'pending'"
+                                type="button"
+                                @click="revokeInvite(inv)"
+                                class="shrink-0 rounded-md px-2 py-1 text-[11px] text-zinc-400 hover:bg-red-500/15 hover:text-red-400"
+                            >
+                                Revoke
+                            </button>
+                        </div>
+                    </template>
+                </div>
+
+                <div class="flex justify-end gap-2 pt-1">
+                    <button type="button" @click="showInviteModal = false" class="rounded-xl border border-white/10 px-4 py-2 text-xs font-medium text-zinc-300 hover:bg-white/5">Close</button>
+                    <button
+                        type="submit"
+                        :disabled="sendingInvite"
+                        style="background-color: #007a5a;"
+                        class="rounded-xl px-4 py-2 text-xs font-medium text-white transition hover:opacity-90 disabled:opacity-50"
+                    >
+                        Send invite
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
 </div>
 
 <script>
@@ -1443,6 +2220,8 @@ function relayApp() {
     const departments = @json($departments);
     const baseUrl = @json(rtrim(route('relay.index'), '/'));
     const broadcastConfig = @json($broadcasting);
+    const presenceConfig = @json($presenceConfig ?? ['heartbeat_interval_seconds' => 25]);
+    const logoutUrl = @json($logoutUrl ?? route('relay.logout', [], false));
     const reverbKey = @json(config('broadcasting.connections.reverb.key'));
     const reverbHost = @json(config('broadcasting.connections.reverb.options.host'));
     const reverbPort = @json(config('broadcasting.connections.reverb.options.port'));
@@ -1455,6 +2234,9 @@ function relayApp() {
 
     return {
         currentUser: initial.current_user,
+        presences: initial.presences || {},
+        workspace: initial.workspace || { id: 'default', name: 'Relay', initials: 'R', member_count: 1, online_count: 1, is_multi_tenant: false },
+        workspaces: initial.workspaces || [],
         channels: initial.channels || [],
         conversations: initial.conversations || [],
         roles: roles || [],
@@ -1468,6 +2250,50 @@ function relayApp() {
         railTab: 'home',
         channelsExpanded: true,
         dmsExpanded: true,
+
+        showWorkspaceMenu: false,
+        showQuickCreateMenu: false,
+        showProfileMenu: false,
+        showNotificationPauseOptions: false,
+
+        showProfileModal: false,
+        savingProfile: false,
+        profileForm: {
+            displayName: '',
+            avatarFile: null,
+            avatarPreview: null,
+            removeAvatar: false,
+        },
+
+        showStatusModal: false,
+        statusForm: {
+            emoji: '',
+            text: '',
+            expiresIn: 'never',
+        },
+        statusPresets: [
+            { emoji: '📅', text: 'In a meeting' },
+            { emoji: '🚗', text: 'Commuting' },
+            { emoji: '🤒', text: 'Out sick' },
+            { emoji: '🌴', text: 'Vacationing' },
+            { emoji: '🎯', text: 'Focusing' },
+        ],
+
+        showInviteModal: false,
+        sendingInvite: false,
+        pendingInvites: [],
+        inviteForm: {
+            email: '',
+            role: 'member',
+            note: '',
+        },
+
+        selectedGroupUsers: [],
+        groupChatName: '',
+
+        toastMessage: '',
+        toastType: 'info',
+        toastTimer: null,
 
         activeType: null,
         activeId: null,
@@ -1514,6 +2340,8 @@ function relayApp() {
         echo: null,
         echoConnected: false,
         subscribedChannels: new Set(),
+        presenceJoined: false,
+        lastInteractionAt: Date.now(),
 
         init() {
             this.initEcho();
@@ -1524,14 +2352,119 @@ function relayApp() {
                 this.selectDm(this.conversations[0]);
             }
 
-            if (Array.isArray(data.drafts)) {
-                this.drafts = data.drafts;
-            }
-            if (Array.isArray(data.scheduled)) {
-                this.scheduled = data.scheduled;
-            }
             this.subscribeAll();
             this.startLiveSync();
+            this.startPresenceHeartbeat();
+        },
+
+        showToast(message, type = 'info') {
+            this.toastMessage = message;
+            this.toastType = type;
+            if (this.toastTimer) clearTimeout(this.toastTimer);
+            this.toastTimer = setTimeout(() => {
+                this.toastMessage = '';
+            }, 3500);
+        },
+
+        closeAllMenus() {
+            this.showWorkspaceMenu = false;
+            this.showQuickCreateMenu = false;
+            this.showProfileMenu = false;
+            this.showNotificationPauseOptions = false;
+            this.showEmojiPicker = false;
+            this.showMentionPicker = false;
+            this.showDraftPopover = false;
+            this.showScheduleMenu = false;
+            this.searchFocused = false;
+            this.showProfileModal = false;
+            this.showStatusModal = false;
+            this.showInviteModal = false;
+            this.showChannelModal = false;
+            this.showCustomScheduleModal = false;
+        },
+
+        toggleWorkspaceMenu() {
+            const next = !this.showWorkspaceMenu;
+            this.showQuickCreateMenu = false;
+            this.showProfileMenu = false;
+            this.showWorkspaceMenu = next;
+        },
+
+        toggleQuickCreateMenu() {
+            const next = !this.showQuickCreateMenu;
+            this.showWorkspaceMenu = false;
+            this.showProfileMenu = false;
+            this.showQuickCreateMenu = next;
+        },
+
+        toggleProfileMenu() {
+            const next = !this.showProfileMenu;
+            this.showWorkspaceMenu = false;
+            this.showQuickCreateMenu = false;
+            this.showNotificationPauseOptions = false;
+            this.showProfileMenu = next;
+        },
+
+        userPresenceRecord(userId) {
+            if (!userId) return null;
+            if (this.presences && this.presences[userId]) {
+                return this.presences[userId];
+            }
+            if (this.currentUser && this.currentUser.id === userId) {
+                return this.currentUser;
+            }
+            return null;
+        },
+
+        userPresence(userId) {
+            const rec = this.userPresenceRecord(userId);
+            return rec?.presence || 'offline';
+        },
+
+        userStatusEmoji(userId) {
+            const rec = this.userPresenceRecord(userId);
+            if (!rec || !rec.status_emoji) return '';
+            if (rec.status_expires_at && new Date(rec.status_expires_at) <= new Date()) return '';
+            return rec.status_emoji;
+        },
+
+        userStatusText(userId) {
+            const rec = this.userPresenceRecord(userId);
+            if (!rec || !rec.status_text) return '';
+            if (rec.status_expires_at && new Date(rec.status_expires_at) <= new Date()) return '';
+            return rec.status_text;
+        },
+
+        isNotificationsPaused(userId) {
+            const rec = this.userPresenceRecord(userId);
+            if (!rec || !rec.notifications_paused) return false;
+            if (rec.notifications_paused_until && new Date(rec.notifications_paused_until) <= new Date()) return false;
+            return true;
+        },
+
+        presenceLabel(userId) {
+            const state = this.userPresence(userId);
+            if (state === 'dnd') return 'do not disturb';
+            return state;
+        },
+
+        presenceDotClass(userId, borderClass = 'border-[#15171b]') {
+            const state = this.userPresence(userId);
+            if (state === 'active') {
+                return `${borderClass} bg-emerald-400`;
+            }
+            if (state === 'away') {
+                return `${borderClass} bg-[#15171b] ring-2 ring-inset ring-zinc-400`;
+            }
+            if (state === 'dnd') {
+                return `${borderClass} bg-rose-500`;
+            }
+            return `${borderClass} bg-[#15171b] ring-2 ring-inset ring-zinc-600`;
+        },
+
+        dmTitle(dm) {
+            if (!dm) return 'Direct Message';
+            return dm.display_name || dm.other_user?.name || 'Direct Message';
         },
 
         avatarColor(id) {
@@ -1548,7 +2481,7 @@ function relayApp() {
         filteredConversations() {
             const q = this.sidebarFilter.trim().toLowerCase();
             if (!q) return this.conversations;
-            return this.conversations.filter((d) => (d.other_user?.name || '').toLowerCase().includes(q));
+            return this.conversations.filter((d) => this.dmTitle(d).toLowerCase().includes(q));
         },
 
         dmsInboxList() {
@@ -1556,7 +2489,7 @@ function relayApp() {
             return this.conversations.filter((d) => {
                 if (this.dmUnreadsOnly && !(d.unread_count > 0)) return false;
                 if (!q) return true;
-                return (d.other_user?.name || '').toLowerCase().includes(q);
+                return this.dmTitle(d).toLowerCase().includes(q);
             });
         },
 
@@ -1616,7 +2549,7 @@ function relayApp() {
             if (this.activeType === 'channel') {
                 return `Message #${this.activeItem.name}`;
             }
-            return `Message ${this.activeItem.other_user?.name || ''}`;
+            return `Message ${this.dmTitle(this.activeItem)}`;
         },
 
         hasDraftFor(type, id) {
@@ -1639,7 +2572,7 @@ function relayApp() {
             }
             if (item.conversation_id) {
                 const dm = this.conversations.find((c) => c.id === item.conversation_id);
-                return dm ? dm.other_user.name : 'Direct Message';
+                return dm ? this.dmTitle(dm) : 'Direct Message';
             }
             return 'Message';
         },
@@ -1948,7 +2881,122 @@ function relayApp() {
             }, 3000);
         },
 
+        startPresenceHeartbeat() {
+            const intervalMs = Math.max(10, Number(presenceConfig?.heartbeat_interval_seconds || 25)) * 1000;
+            const markInteraction = () => {
+                this.lastInteractionAt = Date.now();
+            };
+
+            ['mousemove', 'keydown', 'mousedown', 'touchstart'].forEach((evt) => {
+                window.addEventListener(evt, markInteraction, { passive: true });
+            });
+
+            document.addEventListener('visibilitychange', () => {
+                if (!document.hidden) {
+                    this.lastInteractionAt = Date.now();
+                    this.sendPresenceHeartbeat(true);
+                }
+            });
+
+            window.addEventListener('pagehide', () => {
+                this.markPresenceOffline();
+            });
+
+            setInterval(() => {
+                if (document.hidden) return;
+                const isRecentlyActive = (Date.now() - this.lastInteractionAt) < 120000;
+                this.sendPresenceHeartbeat(isRecentlyActive);
+            }, intervalMs);
+        },
+
+        async sendPresenceHeartbeat(active = true) {
+            try {
+                const data = await this.fetchJson(`${baseUrl}/presence/heartbeat`, {
+                    method: 'POST',
+                    body: JSON.stringify({ active }),
+                }, true);
+                if (data?.presence) {
+                    this.applyPresenceUpdate(this.currentUser.id, data.presence);
+                }
+            } catch (_) {
+                // Ignore transient heartbeat errors
+            }
+        },
+
+        markPresenceOffline() {
+            const url = `${baseUrl}/presence/offline`;
+            const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+            if (typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function') {
+                const form = new FormData();
+                form.append('_token', csrf);
+                navigator.sendBeacon(url, form);
+                return;
+            }
+            if (typeof fetch === 'function') {
+                fetch(url, {
+                    method: 'POST',
+                    keepalive: true,
+                    headers: {
+                        'Accept': 'application/json',
+                        'Content-Type': 'application/json',
+                        'X-CSRF-TOKEN': csrf,
+                    },
+                    body: JSON.stringify({}),
+                }).catch(() => {});
+            }
+        },
+
+        applyPresenceUpdate(userId, presenceData, profileData = null) {
+            if (!userId || !presenceData) return;
+            this.presences = {
+                ...this.presences,
+                [userId]: {
+                    ...(this.presences[userId] || {}),
+                    ...presenceData,
+                },
+            };
+
+            if (this.currentUser && this.currentUser.id === userId) {
+                this.currentUser = {
+                    ...this.currentUser,
+                    ...(profileData || {}),
+                    ...presenceData,
+                };
+            }
+
+            if (profileData) {
+                this.conversations = this.conversations.map((dm) => {
+                    if (!dm.is_group && dm.other_user?.id === userId) {
+                        return {
+                            ...dm,
+                            display_name: profileData.name || dm.display_name,
+                            other_user: { ...dm.other_user, ...profileData },
+                        };
+                    }
+                    return dm;
+                });
+
+                this.messages = this.messages.map((m) => (
+                    m.sender_id === userId
+                        ? { ...m, sender: { ...m.sender, ...profileData } }
+                        : m
+                ));
+            }
+        },
+
         mergeBootstrap(data) {
+            if (data.current_user) {
+                this.currentUser = data.current_user;
+            }
+            if (data.presences && typeof data.presences === 'object') {
+                this.presences = { ...this.presences, ...data.presences };
+            }
+            if (data.workspace) {
+                this.workspace = data.workspace;
+            }
+            if (Array.isArray(data.workspaces)) {
+                this.workspaces = data.workspaces;
+            }
             if (Array.isArray(data.channels)) {
                 this.channels = data.channels;
                 if (this.activeType === 'channel') {
@@ -1961,6 +3009,31 @@ function relayApp() {
                 if (this.activeType === 'dm') {
                     const found = this.conversations.find((d) => d.id === this.activeId);
                     if (found) this.activeItem = found;
+                }
+            }
+            if (this.messages.length > 0) {
+                const profileLookup = {};
+                if (data.current_user?.id) {
+                    profileLookup[data.current_user.id] = data.current_user;
+                }
+                if (Array.isArray(data.conversations)) {
+                    data.conversations.forEach((dm) => {
+                        if (!dm.is_group && dm.other_user?.id) {
+                            profileLookup[dm.other_user.id] = dm.other_user;
+                        }
+                        if (Array.isArray(dm.participants)) {
+                            dm.participants.forEach((p) => {
+                                if (p?.id) profileLookup[p.id] = p;
+                            });
+                        }
+                    });
+                }
+                if (Object.keys(profileLookup).length > 0) {
+                    this.messages = this.messages.map((m) => (
+                        profileLookup[m.sender_id]
+                            ? { ...m, sender: { ...m.sender, ...profileLookup[m.sender_id] } }
+                            : m
+                    ));
                 }
             }
             if (Array.isArray(data.drafts)) {
@@ -1997,6 +3070,34 @@ function relayApp() {
         subscribeAll() {
             if (!this.echo) return;
             const prefix = broadcastConfig.channel_prefix || 'relay';
+
+            if (!this.presenceJoined && typeof this.echo.join === 'function') {
+                this.presenceJoined = true;
+                this.echo.join(`${prefix}.presence`)
+                    .here((members) => {
+                        members.forEach((m) => {
+                            if (m?.id && (!this.presences[m.id] || this.presences[m.id].presence === 'offline')) {
+                                this.applyPresenceUpdate(m.id, { presence: 'active' });
+                            }
+                        });
+                    })
+                    .joining((member) => {
+                        if (member?.id) {
+                            const existing = this.presences[member.id];
+                            if (!existing || existing.presence === 'offline') {
+                                this.applyPresenceUpdate(member.id, { presence: 'active' });
+                            }
+                        }
+                    })
+                    .leaving((member) => {
+                        if (member?.id) {
+                            this.applyPresenceUpdate(member.id, { presence: 'offline' });
+                        }
+                    })
+                    .listen('.presence.updated', (e) => {
+                        this.applyPresenceUpdate(e.user_id, e.presence, e.profile);
+                    });
+            }
 
             this.channels.forEach((ch) => {
                 const name = `${prefix}.channel.${ch.id}`;
@@ -2041,7 +3142,7 @@ function relayApp() {
             if (this.activeType === 'channel') {
                 return this.activeItem.name;
             }
-            return this.activeItem.other_user?.name || 'Direct Message';
+            return this.dmTitle(this.activeItem);
         },
 
         async selectChannel(channel) {
@@ -2119,11 +3220,36 @@ function relayApp() {
             }
         },
 
+        quickCreateChannel() {
+            this.showQuickCreateMenu = false;
+            if (!this.currentUser?.is_admin) {
+                this.showToast('Only workspace admins can create channels.', 'error');
+                return;
+            }
+            this.openCreateChannelModal();
+        },
+
+        quickStartDmOrGroup() {
+            this.showQuickCreateMenu = false;
+            this.openNewMessageView();
+        },
+
+        quickInviteMember() {
+            this.showQuickCreateMenu = false;
+            if (!this.currentUser?.can_invite) {
+                this.showToast('Only workspace admins can invite members.', 'error');
+                return;
+            }
+            this.openInviteModal();
+        },
+
         async openNewMessageView() {
             this.viewingDrafts = false;
             this.composingNew = true;
             this.sidebarOpen = false;
             this.userSearch = '';
+            this.selectedGroupUsers = [];
+            this.groupChatName = '';
             await this.searchUsers();
             this.$nextTick(() => this.$refs.newMsgInput?.focus());
         },
@@ -2134,26 +3260,327 @@ function relayApp() {
             this.userResults = data.users || [];
         },
 
+        isGroupUserSelected(userId) {
+            return this.selectedGroupUsers.some((u) => u.id === userId);
+        },
+
+        toggleGroupUserSelection(user) {
+            if (this.isGroupUserSelected(user.id)) {
+                this.selectedGroupUsers = this.selectedGroupUsers.filter((u) => u.id !== user.id);
+            } else {
+                this.selectedGroupUsers = [...this.selectedGroupUsers, user];
+            }
+        },
+
+        async startSelectedConversation() {
+            if (this.selectedGroupUsers.length === 0) return;
+            if (this.selectedGroupUsers.length === 1) {
+                await this.startDmWith(this.selectedGroupUsers[0]);
+                return;
+            }
+
+            const data = await this.fetchJson(`${baseUrl}/dms`, {
+                method: 'POST',
+                body: JSON.stringify({
+                    user_ids: this.selectedGroupUsers.map((u) => u.id),
+                    name: this.groupChatName.trim() || null,
+                }),
+            });
+            this.composingNew = false;
+            this.selectedGroupUsers = [];
+            this.groupChatName = '';
+
+            let dm = this.conversations.find((c) => c.id === data.conversation.id);
+            if (!dm) {
+                dm = data.conversation;
+                this.conversations.unshift(dm);
+                this.subscribeAll();
+            }
+            await this.selectDm(dm);
+        },
+
         async startDmWith(user) {
             const data = await this.fetchJson(`${baseUrl}/dms`, {
                 method: 'POST',
                 body: JSON.stringify({ user_id: user.id }),
             });
             this.composingNew = false;
+            this.selectedGroupUsers = [];
+            this.groupChatName = '';
 
             let dm = this.conversations.find((c) => c.id === data.conversation.id);
             if (!dm) {
                 dm = data.conversation;
                 this.conversations.unshift(dm);
-                if (Array.isArray(data.drafts)) {
-                this.drafts = data.drafts;
-            }
-            if (Array.isArray(data.scheduled)) {
-                this.scheduled = data.scheduled;
-            }
-            this.subscribeAll();
+                this.subscribeAll();
             }
             await this.selectDm(dm);
+        },
+
+        async toggleAvailability() {
+            const current = this.userPresence(this.currentUser.id);
+            const next = current === 'away' ? 'active' : 'away';
+            await this.setAvailability(next);
+        },
+
+        async setAvailability(mode) {
+            const snapshotUser = { ...this.currentUser };
+            const snapshotPresence = { ...(this.presences[this.currentUser.id] || {}) };
+
+            this.applyPresenceUpdate(this.currentUser.id, {
+                presence: mode,
+                availability: mode,
+                is_manual_away: mode === 'away',
+            });
+            this.showProfileMenu = false;
+
+            try {
+                const data = await this.fetchJson(`${baseUrl}/presence/availability`, {
+                    method: 'POST',
+                    body: JSON.stringify({ availability: mode }),
+                });
+                if (data.presence) {
+                    this.applyPresenceUpdate(this.currentUser.id, data.presence, data.current_user || null);
+                }
+            } catch (err) {
+                this.currentUser = snapshotUser;
+                this.presences = { ...this.presences, [this.currentUser.id]: snapshotPresence };
+            }
+        },
+
+        openStatusModal() {
+            this.showProfileMenu = false;
+            this.statusForm = {
+                emoji: this.currentUser.status_emoji || '',
+                text: this.currentUser.status_text || '',
+                expiresIn: 'never',
+            };
+            this.showStatusModal = true;
+        },
+
+        async saveCustomStatus() {
+            const snapshotUser = { ...this.currentUser };
+            const snapshotPresence = { ...(this.presences[this.currentUser.id] || {}) };
+            const emoji = this.statusForm.emoji.trim() || null;
+            const text = this.statusForm.text.trim() || null;
+
+            this.applyPresenceUpdate(this.currentUser.id, {
+                status_emoji: emoji,
+                status_text: text,
+                status_expires_at: null,
+            });
+            this.showStatusModal = false;
+
+            try {
+                const data = await this.fetchJson(`${baseUrl}/presence/status`, {
+                    method: 'POST',
+                    body: JSON.stringify({
+                        status_emoji: emoji,
+                        status_text: text,
+                        expires_in: this.statusForm.expiresIn,
+                    }),
+                });
+                if (data.presence) {
+                    this.applyPresenceUpdate(this.currentUser.id, data.presence, data.current_user || null);
+                }
+                this.showToast('Status updated');
+            } catch (err) {
+                this.currentUser = snapshotUser;
+                this.presences = { ...this.presences, [this.currentUser.id]: snapshotPresence };
+            }
+        },
+
+        async clearCustomStatus() {
+            const snapshotUser = { ...this.currentUser };
+            const snapshotPresence = { ...(this.presences[this.currentUser.id] || {}) };
+
+            this.applyPresenceUpdate(this.currentUser.id, {
+                status_emoji: null,
+                status_text: null,
+                status_expires_at: null,
+            });
+
+            try {
+                const data = await this.fetchJson(`${baseUrl}/presence/status`, {
+                    method: 'DELETE',
+                });
+                if (data.presence) {
+                    this.applyPresenceUpdate(this.currentUser.id, data.presence, data.current_user || null);
+                }
+                this.showToast('Status cleared');
+            } catch (err) {
+                this.currentUser = snapshotUser;
+                this.presences = { ...this.presences, [this.currentUser.id]: snapshotPresence };
+            }
+        },
+
+        async pauseNotifications(duration) {
+            const snapshotUser = { ...this.currentUser };
+            const snapshotPresence = { ...(this.presences[this.currentUser.id] || {}) };
+            const isResuming = duration === 'resume';
+
+            this.applyPresenceUpdate(this.currentUser.id, {
+                notifications_paused: !isResuming,
+            });
+            this.showNotificationPauseOptions = false;
+            this.showProfileMenu = false;
+
+            try {
+                const data = await this.fetchJson(`${baseUrl}/presence/notifications`, {
+                    method: 'POST',
+                    body: JSON.stringify({ duration }),
+                });
+                if (data.presence) {
+                    this.applyPresenceUpdate(this.currentUser.id, data.presence, data.current_user || null);
+                }
+                this.showToast(isResuming ? 'Notifications resumed' : 'Notifications paused');
+            } catch (err) {
+                this.currentUser = snapshotUser;
+                this.presences = { ...this.presences, [this.currentUser.id]: snapshotPresence };
+            }
+        },
+
+        openProfileModal() {
+            this.showProfileMenu = false;
+            if (this.profileForm.avatarPreview && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+                URL.revokeObjectURL(this.profileForm.avatarPreview);
+            }
+            this.profileForm = {
+                displayName: this.currentUser.name || '',
+                avatarFile: null,
+                avatarPreview: null,
+                removeAvatar: false,
+            };
+            this.showProfileModal = true;
+        },
+
+        handleAvatarSelected(event) {
+            const file = event.target?.files?.[0];
+            if (!file) return;
+            if (this.profileForm.avatarPreview && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+                URL.revokeObjectURL(this.profileForm.avatarPreview);
+            }
+            this.profileForm.avatarFile = file;
+            this.profileForm.removeAvatar = false;
+            if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+                this.profileForm.avatarPreview = URL.createObjectURL(file);
+            }
+        },
+
+        removeAvatarPreview() {
+            if (this.profileForm.avatarPreview && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+                URL.revokeObjectURL(this.profileForm.avatarPreview);
+            }
+            this.profileForm.avatarFile = null;
+            this.profileForm.avatarPreview = null;
+            this.profileForm.removeAvatar = true;
+        },
+
+        async saveProfile() {
+            const displayName = this.profileForm.displayName.trim();
+            if (!displayName || this.savingProfile) return;
+
+            this.savingProfile = true;
+            try {
+                const form = new FormData();
+                form.append('display_name', displayName);
+                if (this.profileForm.avatarFile) {
+                    form.append('avatar', this.profileForm.avatarFile);
+                }
+                if (this.profileForm.removeAvatar) {
+                    form.append('remove_avatar', '1');
+                }
+
+                const data = await this.fetchJson(`${baseUrl}/profile`, {
+                    method: 'POST',
+                    body: form,
+                });
+
+                if (data.current_user) {
+                    this.applyPresenceUpdate(this.currentUser.id, data.presence || {}, data.current_user);
+                }
+                this.showProfileModal = false;
+                this.showToast('Profile updated');
+            } finally {
+                this.savingProfile = false;
+            }
+        },
+
+        async signOut() {
+            this.showProfileMenu = false;
+            const data = await this.fetchJson(logoutUrl, { method: 'POST' });
+            if (data?.redirect && typeof window !== 'undefined') {
+                window.location.assign(data.redirect);
+            }
+        },
+
+        async switchWorkspace(ws) {
+            this.showWorkspaceMenu = false;
+            if (!ws || ws.is_current) return;
+
+            const data = await this.fetchJson(`${baseUrl}/workspace/switch`, {
+                method: 'POST',
+                body: JSON.stringify({ workspace_id: ws.id }),
+            });
+
+            if (data.redirect && typeof window !== 'undefined') {
+                window.location.assign(data.redirect);
+                return;
+            }
+
+            if (data.workspace) {
+                this.workspace = data.workspace;
+            }
+            if (Array.isArray(data.workspaces)) {
+                this.workspaces = data.workspaces;
+            }
+            const refreshed = await this.fetchJson(`${baseUrl}/bootstrap`);
+            this.mergeBootstrap(refreshed);
+            this.showToast(`Switched to ${ws.name}`);
+        },
+
+        async openInviteModal() {
+            this.inviteForm = { email: '', role: 'member', note: '' };
+            this.showInviteModal = true;
+            try {
+                const data = await this.fetchJson(`${baseUrl}/invites`, {}, true);
+                this.pendingInvites = data.invitations || [];
+            } catch (_) {
+                this.pendingInvites = [];
+            }
+        },
+
+        async submitInvite() {
+            if (!this.inviteForm.email.trim() || this.sendingInvite) return;
+            this.sendingInvite = true;
+            try {
+                const data = await this.fetchJson(`${baseUrl}/invites`, {
+                    method: 'POST',
+                    body: JSON.stringify({
+                        email: this.inviteForm.email.trim(),
+                        role: this.inviteForm.role,
+                        note: this.inviteForm.note.trim() || null,
+                    }),
+                });
+                if (data.invitation) {
+                    this.pendingInvites.unshift(data.invitation);
+                }
+                this.inviteForm.email = '';
+                this.inviteForm.note = '';
+                this.showToast('Invitation sent');
+            } finally {
+                this.sendingInvite = false;
+            }
+        },
+
+        async revokeInvite(inv) {
+            const data = await this.fetchJson(`${baseUrl}/invites/${inv.id}`, {
+                method: 'DELETE',
+            });
+            if (data.invitation) {
+                this.pendingInvites = this.pendingInvites.map((i) => (i.id === inv.id ? data.invitation : i));
+            }
+            this.showToast('Invitation revoked');
         },
 
         async openCreateChannelModal() {
@@ -2229,13 +3656,7 @@ function relayApp() {
                     body: JSON.stringify(payload),
                 });
                 this.channels.push(created.channel);
-                if (Array.isArray(data.drafts)) {
-                this.drafts = data.drafts;
-            }
-            if (Array.isArray(data.scheduled)) {
-                this.scheduled = data.scheduled;
-            }
-            this.subscribeAll();
+                this.subscribeAll();
                 await this.selectChannel(created.channel);
             }
 
@@ -2267,19 +3688,21 @@ function relayApp() {
 
         async fetchJson(url, options = {}, silent = false) {
             const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
+            const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
+            const headers = {
+                'Accept': 'application/json',
+                'X-CSRF-TOKEN': csrf || '',
+                ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
+                ...(options.headers || {}),
+            };
             const res = await fetch(url, {
-                headers: {
-                    'Accept': 'application/json',
-                    'Content-Type': 'application/json',
-                    'X-CSRF-TOKEN': csrf || '',
-                    ...(options.headers || {}),
-                },
                 ...options,
+                headers,
             });
             if (!res.ok) {
                 const err = await res.json().catch(() => ({}));
                 if (!silent) {
-                    alert(err.message || `Request failed (${res.status})`);
+                    this.showToast(err.message || `Request failed (${res.status})`, 'error');
                 }
                 throw new Error(err.message || 'Request failed');
             }

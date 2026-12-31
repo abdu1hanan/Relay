@@ -8,6 +8,18 @@ use Illuminate\Support\Facades\Broadcast;
 
 $prefix = (string) config('relay.broadcasting.channel_prefix', 'relay');
 
+Broadcast::channel("{$prefix}.presence", function ($user) {
+    $access = app(ChatAccessResolver::class);
+    if (! $access->canAccess($user)) {
+        return false;
+    }
+
+    return [
+        'id' => (int) $user->getAuthIdentifier(),
+        'name' => $access->userName($user),
+    ];
+});
+
 Broadcast::channel("{$prefix}.channel.{channelId}", function ($user, int $channelId) {
     $channel = ChatChannel::query()->with('permissions')->find($channelId);
 

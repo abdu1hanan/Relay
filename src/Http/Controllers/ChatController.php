@@ -9,6 +9,7 @@ use Abdu1hanan\Relay\Models\ChatDraft;
 use Abdu1hanan\Relay\Models\ChatMessage;
 use Abdu1hanan\Relay\Services\ChatAccessResolver;
 use Abdu1hanan\Relay\Services\ChatService;
+use Abdu1hanan\Relay\Services\PresenceService;
 use Carbon\Carbon;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Http\JsonResponse;
@@ -22,8 +23,10 @@ class ChatController extends Controller
 {
     public function __construct(
         protected ChatService $chat,
-        protected ChatAccessResolver $access
+        protected ChatAccessResolver $access,
+        protected ?PresenceService $presence = null
     ) {
+        $this->presence ??= app(PresenceService::class);
     }
 
     public function index(Request $request): View
@@ -31,6 +34,7 @@ class ChatController extends Controller
         /** @var Authenticatable $user */
         $user = $request->user();
         $isAdmin = $this->access->isAdmin($user);
+        $this->presence->touchSeen($user);
 
         return view('relay::index', [
             'bootstrap' => $this->buildBootstrapPayload($user, $isAdmin),
@@ -41,6 +45,10 @@ class ChatController extends Controller
                 'enabled' => (bool) config('relay.broadcasting.enabled', true),
                 'channel_prefix' => (string) config('relay.broadcasting.channel_prefix', 'relay'),
             ],
+            'presenceConfig' => [
+                'heartbeat_interval_seconds' => (int) config('relay.presence.heartbeat_interval_seconds', 25),
+            ],
+            'logoutUrl' => config('relay.logout_url') ?: route('relay.logout', [], false),
         ]);
     }
 
@@ -74,13 +82,19 @@ class ChatController extends Controller
         }
 
         $messages = $query->limit(50)->get()->reverse()->values();
-        $senders = $this->chat->loadUsersByIds($messages->pluck('sender_id')->all());
+        $senderIds = $messages->pluck('sender_id')->all();
+        $senders = $this->chat->loadUsersByIds($senderIds);
+        $presences = $this->presence->loadByUserIds($senderIds);
 
         $this->chat->markChannelAsRead($user, $channel);
 
         return response()->json([
             'messages' => $messages->map(
-                fn (ChatMessage $m) => $this->chat->serializeMessage($m, $senders->get($m->sender_id))
+                fn (ChatMessage $m) => $this->chat->serializeMessage(
+                    $m,
+                    $senders->get($m->sender_id),
+                    $presences->get($m->sender_id)
+                )
             )->values(),
             'can_post' => $this->chat->canPostInChannel($user, $channel),
         ]);
@@ -99,15 +113,17 @@ class ChatController extends Controller
             'body' => ['required', 'string', 'max:5000'],
         ]);
 
+        $userId = (int) $user->getAuthIdentifier();
         $message = ChatMessage::create([
             'channel_id' => $channel->id,
-            'sender_id' => (int) $user->getAuthIdentifier(),
+            'sender_id' => $userId,
             'body' => trim($validated['body']),
         ]);
 
         $this->chat->markChannelAsRead($user, $channel);
 
-        $payload = $this->chat->serializeMessage($message, $user);
+        $myPresence = $this->presence->loadByUserIds([$userId])->get($userId);
+        $payload = $this->chat->serializeMessage($message, $user, $myPresence);
         $this->dispatchBroadcast($message, $payload);
 
         return response()->json(['message' => $payload], 201);
@@ -146,13 +162,19 @@ class ChatController extends Controller
         }
 
         $messages = $query->limit(50)->get()->reverse()->values();
-        $senders = $this->chat->loadUsersByIds($messages->pluck('sender_id')->all());
+        $senderIds = $messages->pluck('sender_id')->all();
+        $senders = $this->chat->loadUsersByIds($senderIds);
+        $presences = $this->presence->loadByUserIds($senderIds);
 
         $this->chat->markDmAsRead($user, $conversation);
 
         return response()->json([
             'messages' => $messages->map(
-                fn (ChatMessage $m) => $this->chat->serializeMessage($m, $senders->get($m->sender_id))
+                fn (ChatMessage $m) => $this->chat->serializeMessage(
+                    $m,
+                    $senders->get($m->sender_id),
+                    $presences->get($m->sender_id)
+                )
             )->values(),
         ]);
     }
@@ -180,7 +202,8 @@ class ChatController extends Controller
         $conversation->update(['last_message_at' => now()]);
         $this->chat->markDmAsRead($user, $conversation);
 
-        $payload = $this->chat->serializeMessage($message, $user);
+        $myPresence = $this->presence->loadByUserIds([$userId])->get($userId);
+        $payload = $this->chat->serializeMessage($message, $user, $myPresence);
         $this->dispatchBroadcast($message, $payload);
 
         return response()->json(['message' => $payload], 201);
@@ -204,9 +227,13 @@ class ChatController extends Controller
     {
         /** @var Authenticatable $user */
         $user = $request->user();
+        $userId = (int) $user->getAuthIdentifier();
 
         $validated = $request->validate([
-            'user_id' => ['required', 'integer'],
+            'user_id' => ['nullable', 'integer', 'required_without:user_ids'],
+            'user_ids' => ['nullable', 'array', 'min:1', 'required_without:user_id'],
+            'user_ids.*' => ['integer'],
+            'name' => ['nullable', 'string', 'max:120'],
         ]);
 
         $userClass = $this->access->userModelClass();
@@ -214,24 +241,51 @@ class ChatController extends Controller
             abort(500, 'Host user model is not configured.');
         }
 
-        $target = $userClass::query()->find($validated['user_id']);
-        if (! $target instanceof Authenticatable) {
-            abort(404, 'User not found.');
+        $requestedIds = ! empty($validated['user_ids'])
+            ? array_values(array_unique(array_map('intval', $validated['user_ids'])))
+            : [(int) $validated['user_id']];
+
+        $otherIds = array_values(array_filter($requestedIds, fn (int $id) => $id !== $userId));
+        if ($otherIds === []) {
+            return response()->json(['message' => 'Cannot start a direct message with yourself.'], 422);
+        }
+
+        $keyName = (new $userClass())->getKeyName();
+        $targets = $userClass::query()->whereIn($keyName, $otherIds)->get()->keyBy($keyName);
+
+        if ($targets->count() !== count($otherIds)) {
+            abort(404, 'One or more selected users were not found.');
         }
 
         try {
-            $conversation = $this->chat->getOrCreateConversation($user, $target);
+            if (count($otherIds) === 1) {
+                $target = $targets->first();
+                if (! $target instanceof Authenticatable) {
+                    abort(404, 'User not found.');
+                }
+                $conversation = $this->chat->getOrCreateConversation($user, $target);
+            } else {
+                $conversation = $this->chat->createGroupConversation(
+                    $user,
+                    $targets->values()->all(),
+                    $validated['name'] ?? null
+                );
+            }
         } catch (InvalidArgumentException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         }
 
+        $participantIds = $conversation->participantIds();
+        $usersById = $this->chat->loadUsersByIds($participantIds);
+        $presences = $this->presence->loadByUserIds($participantIds);
+
         return response()->json([
-            'conversation' => [
-                'id' => $conversation->id,
-                'other_user' => $this->access->serializeUser($target),
-                'last_message_at' => $conversation->last_message_at?->toIso8601String(),
-                'unread_count' => 0,
-            ],
+            'conversation' => $this->chat->serializeConversation(
+                $conversation,
+                $userId,
+                $usersById,
+                $presences
+            ),
         ]);
     }
 
@@ -246,8 +300,14 @@ class ChatController extends Controller
             excludeUserId: (int) $user->getAuthIdentifier()
         );
 
+        $presences = $this->presence->loadByUserIds(
+            $users->map(fn ($u) => (int) $u->getKey())->all()
+        );
+
         return response()->json([
-            'users' => $users->map(fn ($u) => $this->access->serializeUser($u))->values(),
+            'users' => $users->map(
+                fn ($u) => $this->access->serializeUser($u, $presences->get((int) $u->getKey()), $this->presence)
+            )->values(),
         ]);
     }
 
@@ -269,8 +329,11 @@ class ChatController extends Controller
             'edited_at' => now(),
         ]);
 
+        $userId = (int) $user->getAuthIdentifier();
+        $myPresence = $this->presence->loadByUserIds([$userId])->get($userId);
+
         return response()->json([
-            'message' => $this->chat->serializeMessage($message->fresh(), $user),
+            'message' => $this->chat->serializeMessage($message->fresh(), $user, $myPresence),
         ]);
     }
 
@@ -319,9 +382,14 @@ class ChatController extends Controller
         ]);
 
         $senders = $this->chat->loadUsersByIds([$message->sender_id]);
+        $presences = $this->presence->loadByUserIds([$message->sender_id]);
 
         return response()->json([
-            'message' => $this->chat->serializeMessage($message->fresh(), $senders->get($message->sender_id)),
+            'message' => $this->chat->serializeMessage(
+                $message->fresh(),
+                $senders->get($message->sender_id),
+                $presences->get($message->sender_id)
+            ),
         ]);
     }
 
@@ -477,7 +545,8 @@ class ChatController extends Controller
 
         $draft->delete();
 
-        $payload = $this->chat->serializeMessage($message, $user);
+        $myPresence = $this->presence->loadByUserIds([$userId])->get($userId);
+        $payload = $this->chat->serializeMessage($message, $user, $myPresence);
         $this->dispatchBroadcast($message, $payload);
 
         return response()->json(['message' => $payload], 201);
@@ -505,8 +574,34 @@ class ChatController extends Controller
         $conversations = $this->chat->userConversations($user);
         $unreads = $this->chat->unreadCounts($user, $channels, $conversations);
 
-        $otherUserIds = $conversations->map(fn (ChatConversation $c) => $c->otherUserId($userId))->all();
-        $otherUsers = $this->chat->loadUsersByIds($otherUserIds);
+        $participantIds = $conversations
+            ->flatMap(fn (ChatConversation $c) => $c->participantIds())
+            ->push($userId)
+            ->unique()
+            ->values()
+            ->all();
+
+        $usersById = $this->chat->loadUsersByIds($participantIds);
+
+        // Single batched query for all presence rows so sidebar, DMs, headers, and message rows stay synced.
+        $allPresenceRecords = \Abdu1hanan\Relay\Models\ChatUserPresence::query()
+            ->get()
+            ->keyBy('user_id');
+
+        $presencesMap = [];
+        foreach ($allPresenceRecords as $uid => $rec) {
+            $presencesMap[(int) $uid] = $this->presence->serializePresence($rec, (int) $uid);
+        }
+        $myPresenceRecord = $allPresenceRecords->get($userId);
+        if (! isset($presencesMap[$userId])) {
+            $presencesMap[$userId] = $this->presence->serializePresence(null, $userId);
+        }
+
+        $memberCount = $this->access->eligibleMemberCount();
+        $onlineCount = collect($presencesMap)
+            ->filter(fn (array $p) => in_array($p['presence'], ['active', 'away', 'dnd'], true))
+            ->count();
+        $workspaces = $this->access->workspacePayload($user, $memberCount, $onlineCount);
 
         $draftItems = ChatDraft::query()
             ->where('user_id', $userId)
@@ -524,7 +619,10 @@ class ChatController extends Controller
                 ->keyBy('conversation_id');
 
         return [
-            'current_user' => $this->access->serializeUser($user),
+            'current_user' => $this->access->serializeUser($user, $myPresenceRecord, $this->presence),
+            'presences' => $presencesMap,
+            'workspace' => $workspaces['current'],
+            'workspaces' => $workspaces['list'],
             'drafts' => $draftItems->where('status', 'draft')->values()->map(fn (ChatDraft $d) => $this->serializeDraft($d)),
             'scheduled' => $draftItems->where('status', 'scheduled')->sortBy('scheduled_at')->values()->map(fn (ChatDraft $d) => $this->serializeDraft($d)),
             'channels' => $channels->map(function (ChatChannel $channel) use ($user, $isAdmin, $unreads) {
@@ -551,39 +649,15 @@ class ChatController extends Controller
 
                 return $data;
             })->values(),
-            'conversations' => $conversations->map(function (ChatConversation $conversation) use ($userId, $otherUsers, $unreads, $lastMessages) {
-                $otherId = $conversation->otherUserId($userId);
-                $otherUser = $otherUsers->get($otherId);
-                $lastMsg = $lastMessages->get($conversation->id);
-
-                $lastTime = null;
-                if ($lastMsg?->created_at) {
-                    $lastTime = $lastMsg->created_at->isToday()
-                        ? $lastMsg->created_at->format('g:i A')
-                        : ($lastMsg->created_at->isYesterday() ? 'Yesterday' : $lastMsg->created_at->format('M j'));
-                }
-
-                return [
-                    'id' => $conversation->id,
-                    'other_user' => $otherUser
-                        ? $this->access->serializeUser($otherUser)
-                        : [
-                            'id' => $otherId,
-                            'name' => 'Unknown User',
-                            'email' => null,
-                            'avatar' => null,
-                            'initials' => '?',
-                            'is_admin' => false,
-                        ],
-                    'last_message' => $lastMsg ? [
-                        'body' => $lastMsg->body,
-                        'sender_id' => $lastMsg->sender_id,
-                        'created_at' => $lastMsg->created_at?->toIso8601String(),
-                        'time_label' => $lastTime,
-                    ] : null,
-                    'last_message_at' => $conversation->last_message_at?->toIso8601String(),
-                    'unread_count' => $unreads['dms'][$conversation->id] ?? 0,
-                ];
+            'conversations' => $conversations->map(function (ChatConversation $conversation) use ($userId, $usersById, $allPresenceRecords, $unreads, $lastMessages) {
+                return $this->chat->serializeConversation(
+                    $conversation,
+                    $userId,
+                    $usersById,
+                    $allPresenceRecords,
+                    $lastMessages->get($conversation->id),
+                    $unreads['dms'][$conversation->id] ?? 0
+                );
             })->values(),
         ];
     }
