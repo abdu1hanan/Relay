@@ -1142,17 +1142,125 @@
                                         No scheduled messages. Use the dropdown next to Send to schedule one.
                                     </div>
                                     <template x-for="s in scheduled" :key="'sc-' + s.id">
-                                        <div class="flex items-center justify-between gap-4 rounded-xl border border-white/10 bg-[#15171b] p-4 transition hover:border-white/20">
-                                            <div class="min-w-0 flex-1">
-                                                <div class="flex items-center gap-2">
-                                                    <span class="text-xs font-semibold text-white" x-text="draftTargetLabel(s)"></span>
-                                                    <span class="rounded bg-indigo-500/15 px-1.5 py-0.5 text-[10px] font-medium text-indigo-300" x-text="'Scheduled: ' + formatLocalDateTime(s.scheduled_at)"></span>
+                                        <div
+                                            :class="isScheduledFailed(s) ? 'border-red-500/40 bg-red-950/20' : 'border-white/10 bg-[#15171b] hover:border-white/20'"
+                                            class="rounded-xl border p-4 transition"
+                                        >
+                                            <div class="flex flex-wrap items-start justify-between gap-3">
+                                                <div class="min-w-0 flex-1">
+                                                    <div class="flex flex-wrap items-center gap-2">
+                                                        <button
+                                                            type="button"
+                                                            @click="openScheduledThread(s)"
+                                                            class="text-xs font-semibold text-white hover:underline focus:outline-none"
+                                                            x-text="draftTargetLabel(s)"
+                                                        ></button>
+                                                        <template x-if="isScheduledFailed(s)">
+                                                            <span class="rounded bg-red-500/20 px-1.5 py-0.5 text-[10px] font-medium text-red-300">Failed to send</span>
+                                                        </template>
+                                                        <span
+                                                            class="rounded px-1.5 py-0.5 text-[10px] font-medium"
+                                                            :class="isScheduledFailed(s) ? 'bg-white/[0.06] text-zinc-400' : 'bg-indigo-500/15 text-indigo-300'"
+                                                            x-text="'Scheduled: ' + formatScheduledDateTime(s.scheduled_at)"
+                                                        ></span>
+                                                    </div>
+
+                                                    <p x-show="isScheduledFailed(s) && s.failure_reason" class="mt-1.5 text-xs text-red-300" x-text="s.failure_reason"></p>
+
+                                                    <template x-if="editingScheduledId !== s.id">
+                                                        <p class="mt-1.5 whitespace-pre-wrap break-words text-sm text-zinc-300" x-text="s.body"></p>
+                                                    </template>
+
+                                                    <template x-if="editingScheduledId === s.id">
+                                                        <div class="mt-2 rounded-lg border border-white/15 bg-[#1e2025] p-2.5">
+                                                            <textarea
+                                                                x-model="editingScheduledBody"
+                                                                @keydown.enter="if (!$event.shiftKey) { $event.preventDefault(); saveEditScheduledItem(s); }"
+                                                                @keydown.escape="cancelEditScheduledItem()"
+                                                                rows="2"
+                                                                aria-label="Edit scheduled message"
+                                                                class="w-full resize-none bg-transparent text-sm text-white focus:outline-none"
+                                                            ></textarea>
+                                                            <p x-show="editingScheduledError" class="mt-1 text-xs text-red-400" x-text="editingScheduledError"></p>
+                                                            <div class="mt-2 flex items-center justify-end gap-2">
+                                                                <button
+                                                                    type="button"
+                                                                    @click="cancelEditScheduledItem()"
+                                                                    class="rounded-lg border border-white/10 px-2.5 py-1 text-xs text-zinc-300 hover:bg-white/10"
+                                                                >Cancel</button>
+                                                                <button
+                                                                    type="button"
+                                                                    :disabled="isScheduledBusy(s.id)"
+                                                                    @click="saveEditScheduledItem(s)"
+                                                                    style="background-color: var(--relay-primary);"
+                                                                    class="rounded-lg px-2.5 py-1 text-xs font-medium text-white hover:opacity-90 disabled:opacity-50"
+                                                                    x-text="savingScheduledIds[s.id] ? 'Saving...' : 'Save'"
+                                                                ></button>
+                                                            </div>
+                                                        </div>
+                                                    </template>
                                                 </div>
-                                                <p class="mt-1 truncate text-sm text-zinc-300" x-text="s.body"></p>
-                                            </div>
-                                            <div class="flex shrink-0 items-center gap-1.5">
-                                                <button @click="sendDraftItemNow(s)" style="background-color: #007a5a;" class="rounded-lg px-2.5 py-1 text-xs font-medium text-white hover:opacity-90">Send now</button>
-                                                <button @click="deleteDraftItem(s)" class="rounded-lg px-2 py-1 text-xs text-zinc-400 hover:bg-red-500/15 hover:text-red-400">Cancel</button>
+
+                                                <div x-show="editingScheduledId !== s.id" class="flex shrink-0 flex-wrap items-center gap-1.5">
+                                                    <button
+                                                        type="button"
+                                                        :disabled="isScheduledBusy(s.id)"
+                                                        @click="startEditScheduledItem(s)"
+                                                        class="rounded-lg border border-white/10 px-2.5 py-1 text-xs text-zinc-300 transition hover:bg-white/10 disabled:opacity-50"
+                                                    >Edit</button>
+
+                                                    <div
+                                                        class="relative"
+                                                        @click.away="if (activeRescheduleMenuId === 'tab-' + s.id) activeRescheduleMenuId = null"
+                                                    >
+                                                        <button
+                                                            type="button"
+                                                            :disabled="isScheduledBusy(s.id)"
+                                                            @click="activeRescheduleMenuId = (activeRescheduleMenuId === 'tab-' + s.id ? null : 'tab-' + s.id)"
+                                                            class="rounded-lg border border-white/10 px-2.5 py-1 text-xs text-zinc-300 transition hover:bg-white/10 disabled:opacity-50"
+                                                        >Reschedule</button>
+
+                                                        <div
+                                                            x-show="activeRescheduleMenuId === 'tab-' + s.id"
+                                                            x-cloak
+                                                            class="absolute right-0 top-8 z-40 w-56 overflow-hidden rounded-xl border border-white/10 bg-[#1e2025] shadow-2xl"
+                                                        >
+                                                            <div class="p-1.5 space-y-0.5">
+                                                                <p class="px-2.5 py-1 text-[11px] font-medium text-zinc-400">Reschedule for</p>
+                                                                <template x-for="opt in schedulePresets()" :key="'tab-rs-' + s.id + '-' + opt.label">
+                                                                    <button
+                                                                        type="button"
+                                                                        @click="rescheduleScheduledItem(s, opt.iso); activeRescheduleMenuId = null"
+                                                                        class="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-zinc-200 transition hover:bg-white/10"
+                                                                        x-text="opt.label"
+                                                                    ></button>
+                                                                </template>
+                                                            </div>
+                                                            <div class="border-t border-white/[0.08] p-1.5">
+                                                                <button
+                                                                    type="button"
+                                                                    @click="openRescheduleModal(s); activeRescheduleMenuId = null"
+                                                                    class="w-full rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-zinc-200 transition hover:bg-white/10"
+                                                                >Custom date &amp; time...</button>
+                                                            </div>
+                                                        </div>
+                                                    </div>
+
+                                                    <button
+                                                        type="button"
+                                                        :disabled="isScheduledBusy(s.id)"
+                                                        @click="sendDraftItemNow(s)"
+                                                        style="background-color: #007a5a;"
+                                                        class="rounded-lg px-2.5 py-1 text-xs font-medium text-white hover:opacity-90 disabled:opacity-50"
+                                                        x-text="sendingDraftIds[s.id] ? 'Sending...' : (isScheduledFailed(s) ? 'Retry' : 'Send now')"
+                                                    ></button>
+                                                    <button
+                                                        type="button"
+                                                        :disabled="isScheduledBusy(s.id)"
+                                                        @click="deleteDraftItem(s)"
+                                                        class="rounded-lg px-2 py-1 text-xs text-zinc-400 hover:bg-red-500/15 hover:text-red-400 disabled:opacity-50"
+                                                    >Cancel</button>
+                                                </div>
                                             </div>
                                         </div>
                                     </template>
@@ -1166,13 +1274,24 @@
                                         No sent messages yet.
                                     </div>
                                     <template x-for="sm in sentMessages" :key="'sm-' + sm.id">
-                                        <div class="rounded-xl border border-white/10 bg-[#15171b] p-4">
-                                            <div class="flex items-center justify-between">
-                                                <span class="text-xs font-semibold text-white" x-text="draftTargetLabel(sm)"></span>
-                                                <span class="text-[11px] text-zinc-500" x-text="formatLocalDateLabel(sm.created_at) + ' · ' + formatLocalTime(sm.created_at)"></span>
+                                        <button
+                                            type="button"
+                                            @click="jumpToSentMessage(sm)"
+                                            :disabled="jumpingToMessageId === sm.id"
+                                            class="group block w-full rounded-xl border border-white/10 bg-[#15171b] p-4 text-left transition hover:border-white/25 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/70 disabled:opacity-60"
+                                        >
+                                            <div class="flex items-center justify-between gap-2">
+                                                <div class="flex items-center gap-2 min-w-0">
+                                                    <span class="truncate text-xs font-semibold text-white" x-text="draftTargetLabel(sm)"></span>
+                                                    <span x-show="sm.edited_at" class="text-[10px] text-zinc-500">(edited)</span>
+                                                </div>
+                                                <div class="flex shrink-0 items-center gap-2">
+                                                    <span class="text-[11px] font-medium text-amber-300/80 opacity-0 transition group-hover:opacity-100 group-focus-visible:opacity-100" x-text="jumpingToMessageId === sm.id ? 'Jumping...' : 'Jump to message →'"></span>
+                                                    <span class="text-[11px] text-zinc-500" x-text="formatLocalDateLabel(sm.created_at) + ' · ' + formatLocalTime(sm.created_at)"></span>
+                                                </div>
                                             </div>
-                                            <p class="mt-1 text-sm text-zinc-300" x-text="sm.body"></p>
-                                        </div>
+                                            <p class="mt-1 line-clamp-2 whitespace-pre-wrap break-words text-sm text-zinc-300" x-text="sm.body"></p>
+                                        </button>
                                     </template>
                                 </div>
                             </template>
@@ -1877,6 +1996,189 @@
                             </div>
                         </div>
 
+                        <!-- Inline Scheduled-Message Banner -->
+                        <div
+                            x-show="activeItem && activeTab === 'messages' && activeScheduledMessages().length > 0"
+                            x-cloak
+                            aria-label="Scheduled messages for this conversation"
+                            class="shrink-0 px-4 pt-1 lg:px-5"
+                        >
+                            <div
+                                :class="activeFailedScheduledCount() > 0 ? 'border-red-500/35 bg-red-950/20' : 'border-indigo-400/25 bg-[#1e2128]'"
+                                class="rounded-xl border shadow-sm"
+                            >
+                                <!-- Banner Summary Header -->
+                                <div class="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2">
+                                    <button
+                                        type="button"
+                                        @click="scheduledBannerExpanded = !scheduledBannerExpanded"
+                                        :aria-expanded="scheduledBannerExpanded"
+                                        class="flex min-w-0 flex-1 items-center gap-2 text-left focus:outline-none"
+                                    >
+                                        <svg
+                                            :class="activeFailedScheduledCount() > 0 ? 'text-red-400' : 'text-indigo-400'"
+                                            class="h-4 w-4 shrink-0"
+                                            fill="none"
+                                            stroke="currentColor"
+                                            viewBox="0 0 24 24"
+                                        >
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                                        </svg>
+                                        <span class="text-xs font-semibold text-white" x-text="activeScheduledMessages().length === 1 ? '1 scheduled message' : activeScheduledMessages().length + ' scheduled messages'"></span>
+                                        <span
+                                            x-show="activeFailedScheduledCount() > 0"
+                                            class="rounded bg-red-500/20 px-1.5 py-0.5 text-[10px] font-medium text-red-300"
+                                            x-text="activeFailedScheduledCount() + ' failed'"
+                                        ></span>
+                                        <span
+                                            x-show="nextActiveScheduled()"
+                                            class="truncate text-[11px] text-zinc-400"
+                                            x-text="'Next: ' + formatScheduledDateTime(nextActiveScheduled()?.scheduled_at)"
+                                        ></span>
+                                    </button>
+
+                                    <div class="flex shrink-0 items-center gap-2">
+                                        <button
+                                            type="button"
+                                            @click="openDraftsView('scheduled')"
+                                            class="text-[11px] font-medium text-indigo-300 transition hover:text-indigo-200 hover:underline"
+                                        >
+                                            See all scheduled
+                                        </button>
+                                        <button
+                                            type="button"
+                                            @click="scheduledBannerExpanded = !scheduledBannerExpanded"
+                                            :aria-label="scheduledBannerExpanded ? 'Collapse scheduled messages' : 'Expand scheduled messages'"
+                                            class="rounded p-0.5 text-zinc-400 transition hover:bg-white/10 hover:text-white"
+                                        >
+                                            <svg :class="scheduledBannerExpanded ? 'rotate-180' : ''" class="h-3.5 w-3.5 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
+                                            </svg>
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <!-- Queued Items List -->
+                                <div x-show="scheduledBannerExpanded" class="divide-y divide-white/[0.06] border-t border-white/[0.07]">
+                                    <template x-for="s in activeScheduledMessages()" :key="'bn-sc-' + s.id">
+                                        <div class="px-3.5 py-2.5">
+                                            <div class="flex flex-wrap items-start justify-between gap-2.5">
+                                                <div class="min-w-0 flex-1">
+                                                    <div class="flex flex-wrap items-center gap-1.5">
+                                                        <template x-if="isScheduledFailed(s)">
+                                                            <span class="rounded bg-red-500/20 px-1.5 py-0.5 text-[10px] font-medium text-red-300">Failed to send</span>
+                                                        </template>
+                                                        <span
+                                                            class="rounded px-1.5 py-0.5 text-[10px] font-medium"
+                                                            :class="isScheduledFailed(s) ? 'bg-white/[0.06] text-zinc-400' : 'bg-indigo-500/15 text-indigo-300'"
+                                                            x-text="formatScheduledDateTime(s.scheduled_at)"
+                                                        ></span>
+                                                    </div>
+
+                                                    <p x-show="isScheduledFailed(s) && s.failure_reason" class="mt-1 text-[11px] text-red-300" x-text="s.failure_reason"></p>
+
+                                                    <template x-if="editingScheduledId !== s.id">
+                                                        <p class="mt-1 line-clamp-2 whitespace-pre-wrap break-words text-xs text-zinc-200" x-text="s.body"></p>
+                                                    </template>
+
+                                                    <template x-if="editingScheduledId === s.id">
+                                                        <div class="mt-1.5 rounded-lg border border-white/15 bg-[#15171b] p-2">
+                                                            <textarea
+                                                                x-model="editingScheduledBody"
+                                                                @keydown.enter="if (!$event.shiftKey) { $event.preventDefault(); saveEditScheduledItem(s); }"
+                                                                @keydown.escape="cancelEditScheduledItem()"
+                                                                rows="2"
+                                                                aria-label="Edit scheduled message"
+                                                                class="w-full resize-none bg-transparent text-xs text-white focus:outline-none"
+                                                            ></textarea>
+                                                            <p x-show="editingScheduledError" class="mt-1 text-[11px] text-red-400" x-text="editingScheduledError"></p>
+                                                            <div class="mt-1.5 flex items-center justify-end gap-1.5">
+                                                                <button
+                                                                    type="button"
+                                                                    @click="cancelEditScheduledItem()"
+                                                                    class="rounded-md border border-white/10 px-2 py-0.5 text-[11px] text-zinc-300 hover:bg-white/10"
+                                                                >Cancel</button>
+                                                                <button
+                                                                    type="button"
+                                                                    :disabled="isScheduledBusy(s.id)"
+                                                                    @click="saveEditScheduledItem(s)"
+                                                                    style="background-color: var(--relay-primary);"
+                                                                    class="rounded-md px-2 py-0.5 text-[11px] font-medium text-white hover:opacity-90 disabled:opacity-50"
+                                                                    x-text="savingScheduledIds[s.id] ? 'Saving...' : 'Save'"
+                                                                ></button>
+                                                            </div>
+                                                        </div>
+                                                    </template>
+                                                </div>
+
+                                                <div x-show="editingScheduledId !== s.id" class="flex shrink-0 flex-wrap items-center gap-1">
+                                                    <button
+                                                        type="button"
+                                                        :disabled="isScheduledBusy(s.id)"
+                                                        @click="startEditScheduledItem(s)"
+                                                        class="rounded-md border border-white/10 px-2 py-1 text-[11px] text-zinc-300 transition hover:bg-white/10 disabled:opacity-50"
+                                                    >Edit</button>
+
+                                                    <div
+                                                        class="relative"
+                                                        @click.away="if (activeRescheduleMenuId === 'banner-' + s.id) activeRescheduleMenuId = null"
+                                                    >
+                                                        <button
+                                                            type="button"
+                                                            :disabled="isScheduledBusy(s.id)"
+                                                            @click="activeRescheduleMenuId = (activeRescheduleMenuId === 'banner-' + s.id ? null : 'banner-' + s.id)"
+                                                            class="rounded-md border border-white/10 px-2 py-1 text-[11px] text-zinc-300 transition hover:bg-white/10 disabled:opacity-50"
+                                                        >Reschedule</button>
+
+                                                        <div
+                                                            x-show="activeRescheduleMenuId === 'banner-' + s.id"
+                                                            x-cloak
+                                                            class="absolute bottom-8 right-0 z-40 w-56 overflow-hidden rounded-xl border border-white/10 bg-[#1e2025] shadow-2xl"
+                                                        >
+                                                            <div class="p-1.5 space-y-0.5">
+                                                                <p class="px-2.5 py-1 text-[11px] font-medium text-zinc-400">Reschedule for</p>
+                                                                <template x-for="opt in schedulePresets()" :key="'bn-rs-' + s.id + '-' + opt.label">
+                                                                    <button
+                                                                        type="button"
+                                                                        @click="rescheduleScheduledItem(s, opt.iso); activeRescheduleMenuId = null"
+                                                                        class="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-zinc-200 transition hover:bg-white/10"
+                                                                        x-text="opt.label"
+                                                                    ></button>
+                                                                </template>
+                                                            </div>
+                                                            <div class="border-t border-white/[0.08] p-1.5">
+                                                                <button
+                                                                    type="button"
+                                                                    @click="openRescheduleModal(s); activeRescheduleMenuId = null"
+                                                                    class="w-full rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-zinc-200 transition hover:bg-white/10"
+                                                                >Custom date &amp; time...</button>
+                                                            </div>
+                                                        </div>
+                                                    </div>
+
+                                                    <button
+                                                        type="button"
+                                                        :disabled="isScheduledBusy(s.id)"
+                                                        @click="sendDraftItemNow(s)"
+                                                        style="background-color: #007a5a;"
+                                                        class="rounded-md px-2 py-1 text-[11px] font-medium text-white hover:opacity-90 disabled:opacity-50"
+                                                        x-text="sendingDraftIds[s.id] ? 'Sending...' : (isScheduledFailed(s) ? 'Retry' : 'Send now')"
+                                                    ></button>
+                                                    <button
+                                                        type="button"
+                                                        :disabled="isScheduledBusy(s.id)"
+                                                        @click="deleteDraftItem(s)"
+                                                        class="rounded-md px-2 py-1 text-[11px] text-zinc-400 hover:bg-red-500/15 hover:text-red-400 disabled:opacity-50"
+                                                        title="Delete scheduled message"
+                                                    >Delete</button>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </template>
+                                </div>
+                            </div>
+                        </div>
+
                         <!-- Slack-Style Rich Composer -->
                         <div x-show="activeItem && activeTab === 'messages'" class="shrink-0 px-4 pb-4 pt-1 lg:px-5">
                             <template x-if="activeType === 'channel' && activeItem && !activeItem.can_post">
@@ -2185,31 +2487,34 @@
         </div>
     </div>
 
-    <!-- Custom Schedule Time Modal -->
+    <!-- Custom Schedule / Reschedule Time Modal -->
     <div
         x-show="showCustomScheduleModal"
         x-cloak
         x-transition.opacity.duration.150ms
         class="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-[2px]"
     >
-        <div @click.away="showCustomScheduleModal = false" class="w-full max-w-sm rounded-2xl border border-white/10 bg-[#1e2025] p-5 shadow-2xl">
-            <h3 class="text-sm font-semibold text-white">Schedule message</h3>
-            <p class="mt-1 text-xs text-zinc-400">Choose a date and time to send this message.</p>
+        <div @click.away="showCustomScheduleModal = false; reschedulingItem = null; customScheduleError = ''" class="w-full max-w-sm rounded-2xl border border-white/10 bg-[#1e2025] p-5 shadow-2xl">
+            <h3 class="text-sm font-semibold text-white" x-text="reschedulingItem ? 'Reschedule message' : 'Schedule message'"></h3>
+            <p class="mt-1 text-xs text-zinc-400" x-text="'Choose a date and time (' + localTimezoneName() + ').'"></p>
             <input
                 type="datetime-local"
                 x-model="customScheduleAt"
+                :min="minScheduleLocalDateTime()"
+                @input="customScheduleError = ''"
+                aria-label="Schedule date and time"
                 class="mt-3 w-full rounded-xl border border-white/10 bg-[#15171b] px-3 py-2 text-sm text-white focus:border-white/25 focus:outline-none"
             />
+            <p x-show="customScheduleError" class="mt-2 text-xs text-red-400" x-text="customScheduleError"></p>
             <div class="mt-4 flex justify-end gap-2">
-                <button type="button" @click="showCustomScheduleModal = false" class="rounded-xl border border-white/10 px-3.5 py-1.5 text-xs text-zinc-300 hover:bg-white/5">Cancel</button>
+                <button type="button" @click="showCustomScheduleModal = false; reschedulingItem = null; customScheduleError = ''" class="rounded-xl border border-white/10 px-3.5 py-1.5 text-xs text-zinc-300 hover:bg-white/5">Cancel</button>
                 <button
                     type="button"
-                    @click="if (customScheduleAt) { scheduleMessageAt(new Date(customScheduleAt).toISOString()); showCustomScheduleModal = false; }"
+                    @click="submitCustomScheduleModal()"
                     style="background-color: #007a5a;"
                     class="rounded-xl px-3.5 py-1.5 text-xs font-medium text-white hover:opacity-90"
-                >
-                    Schedule
-                </button>
+                    x-text="reschedulingItem ? 'Reschedule' : 'Schedule'"
+                ></button>
             </div>
         </div>
     </div>
@@ -3395,6 +3700,18 @@ function relayApp() {
         showScheduleMenu: false,
         showCustomScheduleModal: false,
         customScheduleAt: '',
+        customScheduleError: '',
+        reschedulingItem: null,
+        scheduledBannerExpanded: true,
+        activeRescheduleMenuId: null,
+        editingScheduledId: null,
+        editingScheduledBody: '',
+        editingScheduledError: '',
+        savingScheduledIds: {},
+        sendingDraftIds: {},
+        deletingDraftIds: {},
+        scheduledSyncEpoch: 0,
+        draftsViewRequestSeq: 0,
         userSearch: '',
         userResults: [],
 
@@ -3516,12 +3833,15 @@ function relayApp() {
             this.closeMentionPicker();
             this.showDraftPopover = false;
             this.showScheduleMenu = false;
+            this.activeRescheduleMenuId = null;
             this.searchFocused = false;
             this.showProfileModal = false;
             this.showStatusModal = false;
             this.showInviteModal = false;
             this.showChannelModal = false;
             this.showCustomScheduleModal = false;
+            this.reschedulingItem = null;
+            this.customScheduleError = '';
             this.showBrowseChannelsModal = false;
             this.showLeaveChannelModal = false;
             this.showChannelMembersModal = false;
@@ -3669,15 +3989,22 @@ function relayApp() {
 
         formatLocalTime(iso) {
             if (!iso) return '';
-            return new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+            const d = new Date(iso);
+            if (Number.isNaN(d.getTime())) return '';
+            return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+        },
+
+        localCalendarDayDiff(targetDate, baseDate = new Date()) {
+            const targetUtcDay = Date.UTC(targetDate.getFullYear(), targetDate.getMonth(), targetDate.getDate());
+            const baseUtcDay = Date.UTC(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate());
+            return Math.round((baseUtcDay - targetUtcDay) / 86400000);
         },
 
         formatLocalDateLabel(iso) {
             if (!iso) return '';
             const d = new Date(iso);
-            const now = new Date();
-            const startOf = (dt) => new Date(dt.getFullYear(), dt.getMonth(), dt.getDate()).getTime();
-            const diffDays = Math.round((startOf(now) - startOf(d)) / 86400000);
+            if (Number.isNaN(d.getTime())) return '';
+            const diffDays = this.localCalendarDayDiff(d, new Date());
             if (diffDays === 0) return 'Today';
             if (diffDays === 1) return 'Yesterday';
             return d.toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
@@ -3686,7 +4013,83 @@ function relayApp() {
         formatLocalDateTime(iso) {
             if (!iso) return '';
             const d = new Date(iso);
+            if (Number.isNaN(d.getTime())) return '';
             return d.toLocaleDateString([], { month: 'short', day: 'numeric' }) + ', ' + this.formatLocalTime(iso);
+        },
+
+        formatScheduledDateTime(iso) {
+            if (!iso) return '';
+            const d = new Date(iso);
+            if (Number.isNaN(d.getTime())) return '';
+            const now = new Date();
+            const diffDays = this.localCalendarDayDiff(d, now);
+            const time = this.formatLocalTime(iso);
+            if (diffDays === 0) return `Today at ${time}`;
+            if (diffDays === -1) return `Tomorrow at ${time}`;
+            const dateOpts = d.getFullYear() === now.getFullYear()
+                ? { month: 'short', day: 'numeric' }
+                : { month: 'short', day: 'numeric', year: 'numeric' };
+            return `${d.toLocaleDateString([], dateOpts)} at ${time}`;
+        },
+
+        localIanaTimezone() {
+            try {
+                const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+                return tz && tz !== 'local time' ? tz : null;
+            } catch (_) {
+                return null;
+            }
+        },
+
+        localTimezoneName() {
+            return this.localIanaTimezone() || 'local time';
+        },
+
+        formatDateAsLocalInput(d) {
+            const pad = (n) => String(n).padStart(2, '0');
+            return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+        },
+
+        minScheduleLocalDateTime() {
+            return this.formatDateAsLocalInput(new Date());
+        },
+
+        formatIsoForDateTimeLocal(iso) {
+            if (!iso) return this.formatDateAsLocalInput(new Date(Date.now() + 60 * 60 * 1000));
+            const d = new Date(iso);
+            if (Number.isNaN(d.getTime())) {
+                return this.formatDateAsLocalInput(new Date(Date.now() + 60 * 60 * 1000));
+            }
+            return this.formatDateAsLocalInput(d);
+        },
+
+        parseLocalDateTimeToIso(localValue) {
+            const match = String(localValue || '').trim().match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/);
+            if (!match) {
+                return { error: 'Please select a valid date and time.' };
+            }
+            const year = Number(match[1]);
+            const month = Number(match[2]);
+            const day = Number(match[3]);
+            const hour = Number(match[4]);
+            const minute = Number(match[5]);
+
+            const dt = new Date(year, month - 1, day, hour, minute, 0, 0);
+            if (
+                Number.isNaN(dt.getTime()) ||
+                dt.getFullYear() !== year ||
+                dt.getMonth() !== month - 1 ||
+                dt.getDate() !== day
+            ) {
+                return { error: 'Selected calendar date is invalid.' };
+            }
+            if (dt.getHours() !== hour || dt.getMinutes() !== minute) {
+                return { error: 'Selected time falls in a daylight saving transition. Please pick another time.' };
+            }
+            if (dt.getTime() <= Date.now()) {
+                return { error: 'Scheduled time must be in the future.' };
+            }
+            return { iso: dt.toISOString(), date: dt };
         },
 
         formatLocalShortDateOrTime(iso) {
@@ -3694,7 +4097,9 @@ function relayApp() {
             const label = this.formatLocalDateLabel(iso);
             if (label === 'Today') return this.formatLocalTime(iso);
             if (label === 'Yesterday') return 'Yesterday';
-            return new Date(iso).toLocaleDateString([], { month: 'short', day: 'numeric' });
+            const d = new Date(iso);
+            if (Number.isNaN(d.getTime())) return '';
+            return d.toLocaleDateString([], { month: 'short', day: 'numeric' });
         },
 
         shouldShowDateDivider(index) {
@@ -3745,16 +4150,27 @@ function relayApp() {
             return 'Message';
         },
 
-        async openDraftsView() {
+        async openDraftsView(tab = null) {
             await this.flushActiveDraft();
+            if (tab) {
+                this.draftsTab = tab;
+            }
             this.viewingDrafts = true;
             this.composingNew = false;
             this.showDetailsDrawer = false;
             this.sidebarOpen = false;
+            this.cancelEditScheduledItem();
+            this.activeRescheduleMenuId = null;
+
+            const seq = ++this.draftsViewRequestSeq;
+            const epochBefore = this.scheduledSyncEpoch;
             try {
                 const data = await this.fetchJson(`${baseUrl}/drafts`);
-                this.drafts = data.drafts || [];
-                this.scheduled = data.scheduled || [];
+                if (seq !== this.draftsViewRequestSeq) return;
+                this.drafts = (data.drafts || []).filter((d) => !this.sendingDraftIds[d.id] && !this.deletingDraftIds[d.id]);
+                if (epochBefore === this.scheduledSyncEpoch) {
+                    this.reconcileServerScheduled(data.scheduled || []);
+                }
                 this.sentMessages = data.sent || [];
             } catch (_) {
                 // Error toast handled by fetchJson
@@ -3963,74 +4379,409 @@ function relayApp() {
             this.loadDraftIntoComposer(d);
         },
 
-        async sendDraftItemNow(item) {
+        sortScheduledList(list) {
+            return [...(list || [])].sort((a, b) => {
+                const ta = a?.scheduled_at ? new Date(a.scheduled_at).getTime() : Number.MAX_SAFE_INTEGER;
+                const tb = b?.scheduled_at ? new Date(b.scheduled_at).getTime() : Number.MAX_SAFE_INTEGER;
+                const va = Number.isNaN(ta) ? Number.MAX_SAFE_INTEGER : ta;
+                const vb = Number.isNaN(tb) ? Number.MAX_SAFE_INTEGER : tb;
+                if (va !== vb) return va - vb;
+                return (Number(a?.id) || 0) - (Number(b?.id) || 0);
+            });
+        },
+
+        upsertScheduledItem(item) {
+            if (!item || !item.id) return;
+            const next = [...this.scheduled.filter((s) => s.id !== item.id), item];
+            this.scheduled = this.sortScheduledList(next);
+        },
+
+        activeScheduledMessages() {
+            if (!this.activeItem || !this.activeType || !this.activeId) return [];
+            return this.sortScheduledList(
+                this.scheduled.filter((s) => (
+                    this.activeType === 'channel'
+                        ? s.channel_id === this.activeId
+                        : s.conversation_id === this.activeId
+                ))
+            );
+        },
+
+        isScheduledFailed(item) {
+            return Boolean(item && (item.is_failed || item.failed_at || item.client_failed));
+        },
+
+        activeFailedScheduledCount() {
+            return this.activeScheduledMessages().filter((s) => this.isScheduledFailed(s)).length;
+        },
+
+        nextActiveScheduled() {
+            const list = this.activeScheduledMessages();
+            return list.find((s) => !this.isScheduledFailed(s)) || null;
+        },
+
+        reconcileServerScheduled(serverList) {
+            const prevById = new Map(this.scheduled.map((s) => [s.id, s]));
+            const serverIds = new Set((serverList || []).map((s) => s.id));
+            const dispatched = this.scheduled.some(
+                (s) => !serverIds.has(s.id) && !this.sendingDraftIds[s.id] && !this.deletingDraftIds[s.id]
+            );
+            const merged = (serverList || [])
+                .filter((s) => !this.sendingDraftIds[s.id] && !this.deletingDraftIds[s.id])
+                .map((s) => {
+                    const prev = prevById.get(s.id);
+                    if (prev && prev.client_failed && !s.is_failed && !s.failed_at) {
+                        return { ...s, client_failed: true, is_failed: true, failure_reason: prev.failure_reason };
+                    }
+                    return s;
+                });
+            this.scheduled = this.sortScheduledList(merged);
+            return dispatched;
+        },
+
+        isScheduledBusy(id) {
+            return Boolean(this.savingScheduledIds[id] || this.sendingDraftIds[id] || this.deletingDraftIds[id]);
+        },
+
+        startEditScheduledItem(item) {
+            if (!item || this.isScheduledBusy(item.id)) return;
+            this.activeRescheduleMenuId = null;
+            this.editingScheduledId = item.id;
+            this.editingScheduledBody = item.body || '';
+            this.editingScheduledError = '';
+        },
+
+        cancelEditScheduledItem() {
+            this.editingScheduledId = null;
+            this.editingScheduledBody = '';
+            this.editingScheduledError = '';
+        },
+
+        async saveEditScheduledItem(item) {
+            if (!item || this.savingScheduledIds[item.id]) return;
+            const body = this.editingScheduledBody.trim();
+            if (!body) {
+                this.editingScheduledError = 'Scheduled message cannot be empty.';
+                return;
+            }
+
+            const bodyLower = body.toLowerCase();
+            const mentions = Array.isArray(item.mentions)
+                ? item.mentions.filter((m) => m && m.label && bodyLower.includes(`@${String(m.label).toLowerCase()}`))
+                : [];
+
+            const snapshot = { ...item };
+            this.scheduledSyncEpoch++;
+            this.savingScheduledIds = { ...this.savingScheduledIds, [item.id]: true };
+            this.editingScheduledError = '';
+
+            // Optimistic update shared across banner & Drafts & sent
+            this.upsertScheduledItem({
+                ...item,
+                body,
+                mentions,
+                client_failed: false,
+                failed_at: null,
+                failure_reason: null,
+                is_failed: false,
+            });
+            this.editingScheduledId = null;
+            this.editingScheduledBody = '';
+
             try {
-                await this.fetchJson(`${baseUrl}/drafts/${item.id}/send`, { method: 'POST' });
-                this.drafts = this.drafts.filter((d) => d.id !== item.id);
-                this.scheduled = this.scheduled.filter((s) => s.id !== item.id);
-                if (this.viewingDrafts) {
-                    await this.openDraftsView();
+                const data = await this.fetchJson(`${baseUrl}/drafts/${item.id}`, {
+                    method: 'PATCH',
+                    body: JSON.stringify({
+                        body,
+                        mentions,
+                        ...(this.localIanaTimezone() ? { timezone: this.localIanaTimezone() } : {}),
+                    }),
+                });
+                if (data?.draft) {
+                    this.upsertScheduledItem(data.draft);
                 }
+                this.showToast('Scheduled message updated');
+            } catch (err) {
+                this.upsertScheduledItem(snapshot);
+                this.editingScheduledId = item.id;
+                this.editingScheduledBody = body;
+                this.editingScheduledError = err?.message || 'Failed to update scheduled message.';
+            } finally {
+                const nextSaving = { ...this.savingScheduledIds };
+                delete nextSaving[item.id];
+                this.savingScheduledIds = nextSaving;
+            }
+        },
+
+        async rescheduleScheduledItem(item, iso) {
+            if (!item || !iso || this.isScheduledBusy(item.id)) return;
+            const parsed = new Date(iso);
+            if (Number.isNaN(parsed.getTime()) || parsed.getTime() <= Date.now()) {
+                this.showToast('Scheduled time must be in the future.', 'error');
+                return;
+            }
+
+            const normalizedIso = parsed.toISOString();
+            const snapshot = { ...item };
+            this.scheduledSyncEpoch++;
+            this.savingScheduledIds = { ...this.savingScheduledIds, [item.id]: true };
+
+            // Optimistic reschedule
+            this.upsertScheduledItem({
+                ...item,
+                scheduled_at: normalizedIso,
+                client_failed: false,
+                failed_at: null,
+                failure_reason: null,
+                is_failed: false,
+            });
+
+            try {
+                const data = await this.fetchJson(`${baseUrl}/drafts/${item.id}`, {
+                    method: 'PATCH',
+                    body: JSON.stringify({
+                        status: 'scheduled',
+                        scheduled_at: normalizedIso,
+                        ...(this.localIanaTimezone() ? { timezone: this.localIanaTimezone() } : {}),
+                    }),
+                });
+                if (data?.draft) {
+                    this.upsertScheduledItem(data.draft);
+                }
+                this.showToast(`Rescheduled for ${this.formatScheduledDateTime(data?.draft?.scheduled_at || normalizedIso)}`);
             } catch (_) {
-                // Error toast handled by fetchJson
+                this.upsertScheduledItem(snapshot);
+            } finally {
+                const nextSaving = { ...this.savingScheduledIds };
+                delete nextSaving[item.id];
+                this.savingScheduledIds = nextSaving;
+            }
+        },
+
+        openRescheduleModal(item) {
+            if (!item) return;
+            this.reschedulingItem = item;
+            this.customScheduleError = '';
+            const existingTs = item.scheduled_at ? new Date(item.scheduled_at).getTime() : NaN;
+            const baseIso = !Number.isNaN(existingTs) && existingTs > Date.now() ? item.scheduled_at : null;
+            this.customScheduleAt = this.formatIsoForDateTimeLocal(baseIso);
+            this.showCustomScheduleModal = true;
+        },
+
+        async openScheduledThread(s) {
+            if (!s) return;
+            if (s.channel_id) {
+                const ch = this.channels.find((c) => c.id === s.channel_id);
+                if (ch) {
+                    await this.selectChannel(ch);
+                    return;
+                }
+            } else if (s.conversation_id) {
+                const dm = this.conversations.find((c) => c.id === s.conversation_id);
+                if (dm) {
+                    await this.selectDm(dm);
+                    return;
+                }
+            }
+            this.showToast('This conversation is no longer accessible.', 'error');
+        },
+
+        async sendDraftItemNow(item) {
+            if (!item || this.sendingDraftIds[item.id] || this.deletingDraftIds[item.id]) return;
+
+            const isScheduled = item.status === 'scheduled' || Boolean(item.scheduled_at);
+            const snapshot = { ...item };
+            const idempotencyKey = `send-${item.id}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+
+            this.scheduledSyncEpoch++;
+            this.sendingDraftIds = { ...this.sendingDraftIds, [item.id]: true };
+            if (this.editingScheduledId === item.id) {
+                this.cancelEditScheduledItem();
+            }
+
+            // Optimistic removal from queue
+            this.drafts = this.drafts.filter((d) => d.id !== item.id);
+            this.scheduled = this.scheduled.filter((s) => s.id !== item.id);
+
+            try {
+                const data = await this.fetchJson(`${baseUrl}/drafts/${item.id}/send`, {
+                    method: 'POST',
+                    headers: { 'X-Idempotency-Key': idempotencyKey },
+                    body: JSON.stringify({ idempotency_key: idempotencyKey }),
+                }, true);
+
+                if (data?.message) {
+                    const msg = data.message;
+                    const matchesActive = !this.composingNew && !this.viewingDrafts && this.activeItem && (
+                        (this.activeType === 'channel' && msg.channel_id === this.activeId) ||
+                        (this.activeType === 'dm' && msg.conversation_id === this.activeId)
+                    );
+                    if (matchesActive) {
+                        if (this.hasMoreNewer) {
+                            await this.jumpToLatestMessages();
+                        } else if (!this.messages.some((m) => m.id === msg.id)) {
+                            this.messages.push(msg);
+                            this.scrollToBottom();
+                        }
+                    }
+                    if (msg.conversation_id) {
+                        const dm = this.conversations.find((c) => c.id === msg.conversation_id);
+                        if (dm) {
+                            dm.last_message = {
+                                body: msg.body,
+                                sender_id: msg.sender_id,
+                                created_at: msg.created_at,
+                            };
+                            dm.last_message_at = msg.created_at;
+                        }
+                    }
+                    this.sentMessages = [msg, ...this.sentMessages.filter((sm) => sm.id !== msg.id)].slice(0, 50);
+                }
+                this.showToast('Message sent');
+            } catch (err) {
+                if (err?.status === 409 && err?.data?.already_sent) {
+                    this.showToast('This message was already sent.');
+                    if (!this.composingNew && !this.viewingDrafts && this.activeItem) {
+                        await this.silentRefreshActiveMessages();
+                    }
+                } else if (err?.status === 404) {
+                    this.showToast('This scheduled message was already sent or removed.');
+                } else {
+                    const errMsg = err?.message || 'Failed to send message.';
+                    if (isScheduled) {
+                        if (err?.data?.draft) {
+                            this.upsertScheduledItem(err.data.draft);
+                        } else {
+                            this.upsertScheduledItem({
+                                ...snapshot,
+                                client_failed: true,
+                                is_failed: true,
+                                failure_reason: errMsg,
+                            });
+                        }
+                    } else {
+                        this.drafts = [snapshot, ...this.drafts.filter((d) => d.id !== snapshot.id)];
+                    }
+                    this.showToast(errMsg, 'error');
+                }
+            } finally {
+                const nextSending = { ...this.sendingDraftIds };
+                delete nextSending[item.id];
+                this.sendingDraftIds = nextSending;
             }
         },
 
         async deleteDraftItem(item) {
+            if (!item || this.deletingDraftIds[item.id] || this.sendingDraftIds[item.id]) return;
+
+            const isScheduled = item.status === 'scheduled' || Boolean(item.scheduled_at);
+            const snapshot = { ...item };
+
+            this.scheduledSyncEpoch++;
+            this.deletingDraftIds = { ...this.deletingDraftIds, [item.id]: true };
+            if (this.editingScheduledId === item.id) {
+                this.cancelEditScheduledItem();
+            }
+
+            // Optimistic removal
+            this.drafts = this.drafts.filter((d) => d.id !== item.id);
+            this.scheduled = this.scheduled.filter((s) => s.id !== item.id);
+
             try {
-                await this.fetchJson(`${baseUrl}/drafts/${item.id}`, { method: 'DELETE' });
-                this.drafts = this.drafts.filter((d) => d.id !== item.id);
-                this.scheduled = this.scheduled.filter((s) => s.id !== item.id);
-            } catch (_) {
-                // Error toast handled by fetchJson
+                await this.fetchJson(`${baseUrl}/drafts/${item.id}`, { method: 'DELETE' }, true);
+                this.showToast(isScheduled ? 'Scheduled message cancelled' : 'Draft deleted');
+            } catch (err) {
+                if (err?.status !== 404) {
+                    if (isScheduled) {
+                        this.upsertScheduledItem(snapshot);
+                    } else {
+                        this.drafts = [snapshot, ...this.drafts.filter((d) => d.id !== snapshot.id)];
+                    }
+                    this.showToast(err?.message || 'Failed to delete message.', 'error');
+                }
+            } finally {
+                const nextDeleting = { ...this.deletingDraftIds };
+                delete nextDeleting[item.id];
+                this.deletingDraftIds = nextDeleting;
             }
         },
 
         schedulePresets() {
             const now = new Date();
-            const laterToday = new Date(now);
-            laterToday.setHours(now.getHours() < 17 ? 17 : 21, 0, 0, 0);
-            if (laterToday <= now) {
-                laterToday.setHours(now.getHours() + 1, 0, 0, 0);
+            const fmtTime = (d) => d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+            const presets = [];
+
+            const fivePm = new Date(now);
+            fivePm.setHours(17, 0, 0, 0);
+            if (fivePm.getTime() - now.getTime() > 15 * 60 * 1000) {
+                presets.push({ label: `Later today at ${fmtTime(fivePm)}`, iso: fivePm.toISOString() });
+            } else {
+                const inOneHour = new Date(now.getTime() + 60 * 60 * 1000);
+                inOneHour.setSeconds(0, 0);
+                presets.push({ label: `In 1 hour (${fmtTime(inOneHour)})`, iso: inOneHour.toISOString() });
             }
 
             const tomorrow = new Date(now);
             tomorrow.setDate(now.getDate() + 1);
             tomorrow.setHours(9, 0, 0, 0);
+            presets.push({ label: 'Tomorrow at 9:00 AM', iso: tomorrow.toISOString() });
 
             const monday = new Date(now);
             const diff = (8 - monday.getDay()) % 7 || 7;
             monday.setDate(monday.getDate() + diff);
             monday.setHours(9, 0, 0, 0);
+            presets.push({ label: 'Monday at 9:00 AM', iso: monday.toISOString() });
 
-            const fmtTime = (d) => d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-            return [
-                { label: `Later today at ${fmtTime(laterToday)}`, iso: laterToday.toISOString() },
-                { label: 'Tomorrow at 9:00 AM', iso: tomorrow.toISOString() },
-                { label: 'Monday at 9:00 AM', iso: monday.toISOString() },
-            ];
+            return presets;
         },
 
         openCustomScheduleModal() {
-            const d = new Date(Date.now() + 60 * 60 * 1000);
-            const pad = (n) => String(n).padStart(2, '0');
-            this.customScheduleAt = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+            this.reschedulingItem = null;
+            this.customScheduleError = '';
+            this.customScheduleAt = this.formatIsoForDateTimeLocal(null);
             this.showCustomScheduleModal = true;
+        },
+
+        async submitCustomScheduleModal() {
+            const parsed = this.parseLocalDateTimeToIso(this.customScheduleAt);
+            if (parsed.error) {
+                this.customScheduleError = parsed.error;
+                return;
+            }
+            const targetItem = this.reschedulingItem;
+            this.showCustomScheduleModal = false;
+            this.reschedulingItem = null;
+            this.customScheduleError = '';
+
+            if (targetItem) {
+                await this.rescheduleScheduledItem(targetItem, parsed.iso);
+            } else {
+                await this.scheduleMessageAt(parsed.iso);
+            }
         },
 
         async scheduleMessageAt(iso) {
             const body = this.draft.trim();
             if (!body || !this.activeItem) return;
+            const parsed = new Date(iso);
+            if (Number.isNaN(parsed.getTime()) || parsed.getTime() <= Date.now()) {
+                this.showToast('Scheduled time must be in the future.', 'error');
+                return;
+            }
+            const normalizedIso = parsed.toISOString();
+
             if (this.draftAutoSaveTimer) {
                 clearTimeout(this.draftAutoSaveTimer);
                 this.draftAutoSaveTimer = null;
             }
+            this.scheduledSyncEpoch++;
             const mentions = this.activeComposerMentions();
             const payload = {
                 body,
                 mentions,
                 status: 'scheduled',
-                scheduled_at: iso,
+                scheduled_at: normalizedIso,
+                ...(this.localIanaTimezone() ? { timezone: this.localIanaTimezone() } : {}),
                 channel_id: this.activeType === 'channel' ? this.activeId : null,
                 conversation_id: this.activeType === 'dm' ? this.activeId : null,
             };
@@ -4040,19 +4791,128 @@ function relayApp() {
                     body: JSON.stringify(payload),
                 });
                 if (data.draft) {
-                    this.scheduled.push(data.draft);
+                    this.upsertScheduledItem(data.draft);
                 }
                 if (this.activeDraftId) {
-                    await this.fetchJson(`${baseUrl}/drafts/${this.activeDraftId}`, { method: 'DELETE' }, true);
-                    this.drafts = this.drafts.filter((d) => d.id !== this.activeDraftId);
+                    const prevDraftId = this.activeDraftId;
+                    await this.fetchJson(`${baseUrl}/drafts/${prevDraftId}`, { method: 'DELETE' }, true);
+                    this.drafts = this.drafts.filter((d) => d.id !== prevDraftId);
                     this.activeDraftId = null;
                 }
                 this.draft = '';
                 this.composerMentions = [];
                 this.draftDirty = false;
                 this.draftSaveStatus = '';
+                this.showToast(`Message scheduled for ${this.formatScheduledDateTime(data?.draft?.scheduled_at || normalizedIso)}`);
             } catch (_) {
                 // Error toast handled by fetchJson
+            }
+        },
+
+        async jumpToSentMessage(sm) {
+            if (!sm || !sm.id) return;
+            let type = null;
+            let targetObj = null;
+
+            if (sm.channel_id) {
+                targetObj = this.channels.find((c) => c.id === sm.channel_id) || null;
+                type = 'channel';
+            } else if (sm.conversation_id) {
+                targetObj = this.conversations.find((c) => c.id === sm.conversation_id) || null;
+                type = 'dm';
+            }
+
+            if (!type || !targetObj) {
+                this.showToast('That conversation is no longer accessible.', 'error');
+                return;
+            }
+
+            await this.jumpToThreadMessage(type, targetObj, sm.id);
+        },
+
+        async jumpToThreadMessage(type, targetObj, targetId) {
+            if (!type || !targetObj || !targetId) return;
+
+            const switchingThread = this.viewingDrafts || this.composingNew || this.activeType !== type || this.activeId !== targetObj.id;
+            const threadChanged = this.activeType !== type || this.activeId !== targetObj.id;
+
+            if (threadChanged && this.activeItem && (this.draftDirty || this.draft.trim().length > 0 || this.activeDraftId)) {
+                await this.flushActiveDraft();
+            }
+
+            this.viewingDrafts = false;
+            this.composingNew = false;
+            this.closeMentionPicker();
+            this.activeTab = 'messages';
+            this.activeType = type;
+            this.activeId = targetObj.id;
+            this.activeItem = targetObj;
+            this.sidebarOpen = false;
+            targetObj.unread_count = 0;
+
+            if (threadChanged) {
+                this.resetThreadViewState();
+                this.hydrateThreadDraft(type, targetObj.id);
+                if (this.showDetailsDrawer) {
+                    this.loadDrawerMembers();
+                }
+                this.loadPinsForActive(true);
+            }
+
+            if (!threadChanged && this.messages.some((m) => m.id === targetId)) {
+                this.$nextTick(() => {
+                    this.scrollMessageIntoView(targetId);
+                    this.flashHighlightMessage(targetId);
+                });
+                return;
+            }
+
+            const expectedKey = this.activeThreadKey();
+            const seq = ++this.messagesRequestSeq;
+            this.jumpingToMessageId = targetId;
+            this.loadingMessages = true;
+
+            const baseThreadUrl = type === 'channel'
+                ? `${baseUrl}/channels/${targetObj.id}/messages`
+                : `${baseUrl}/dms/${targetObj.id}/messages`;
+
+            try {
+                const data = await this.fetchJson(`${baseThreadUrl}?around_id=${encodeURIComponent(targetId)}`, {}, true);
+                if (seq !== this.messagesRequestSeq || expectedKey !== this.activeThreadKey()) return;
+
+                const loaded = Array.isArray(data.messages) ? data.messages : [];
+                if (!loaded.some((m) => m.id === targetId)) {
+                    this.showToast('Message could not be found in this conversation.', 'error');
+                    if (switchingThread) {
+                        await this.loadMessages(baseThreadUrl);
+                    }
+                    return;
+                }
+
+                this.messages = loaded;
+                this.hasMoreOlder = Boolean(data.has_more_older);
+                this.hasMoreNewer = Boolean(data.has_more_newer);
+                if (type === 'channel' && typeof data.can_post === 'boolean' && this.activeItem) {
+                    this.activeItem.can_post = data.can_post;
+                }
+
+                this.$nextTick(() => {
+                    this.scrollMessageIntoView(targetId);
+                    this.flashHighlightMessage(targetId);
+                });
+            } catch (err) {
+                if (seq !== this.messagesRequestSeq || expectedKey !== this.activeThreadKey()) return;
+                this.showToast(err?.message || 'Message could not be found in this conversation.', 'error');
+                if (switchingThread && this.messages.length === 0) {
+                    await this.loadMessages(baseThreadUrl);
+                }
+            } finally {
+                if (seq === this.messagesRequestSeq) {
+                    this.loadingMessages = false;
+                }
+                if (this.jumpingToMessageId === targetId) {
+                    this.jumpingToMessageId = null;
+                }
             }
         },
 
@@ -4688,6 +5548,8 @@ function relayApp() {
                     if (idx !== -1) this.messages[idx] = data.message;
                     const pIdx = this.pinnedItems.findIndex((p) => p.id === msg.id);
                     if (pIdx !== -1) this.pinnedItems[pIdx] = data.message;
+                    const sIdx = this.sentMessages.findIndex((sm) => sm.id === msg.id);
+                    if (sIdx !== -1) this.sentMessages[sIdx] = data.message;
                 }
                 this.cancelEditMessage();
             } catch (_) {
@@ -4702,6 +5564,7 @@ function relayApp() {
                 });
                 this.messages = this.messages.filter((m) => m.id !== msg.id);
                 this.pinnedItems = this.pinnedItems.filter((p) => p.id !== msg.id);
+                this.sentMessages = this.sentMessages.filter((sm) => sm.id !== msg.id);
             } catch (_) {
                 // Error toast handled by fetchJson
             }
@@ -4762,11 +5625,12 @@ function relayApp() {
             this.liveSyncInterval = setInterval(async () => {
                 if (document.hidden) return;
 
+                const scheduledEpochBefore = this.scheduledSyncEpoch;
                 try {
                     const data = await this.fetchJson(`${baseUrl}/bootstrap`, {}, true);
-                    this.mergeBootstrap(data);
+                    const scheduledDispatched = this.mergeBootstrap(data, scheduledEpochBefore);
 
-                    if (!this.echoConnected && !this.composingNew && this.activeItem && !this.hasMoreNewer) {
+                    if ((!this.echoConnected || scheduledDispatched) && !this.composingNew && this.activeItem && !this.hasMoreNewer) {
                         await this.silentRefreshActiveMessages();
                     }
                 } catch (_) {
@@ -4884,7 +5748,8 @@ function relayApp() {
             }
         },
 
-        mergeBootstrap(data) {
+        mergeBootstrap(data, scheduledEpochBefore = null) {
+            let scheduledDispatched = false;
             if (data.current_user) {
                 this.currentUser = data.current_user;
             }
@@ -4961,12 +5826,13 @@ function relayApp() {
                 }
             }
             if (Array.isArray(data.drafts)) {
-                this.drafts = data.drafts;
+                this.drafts = data.drafts.filter((d) => !this.sendingDraftIds[d.id] && !this.deletingDraftIds[d.id]);
             }
-            if (Array.isArray(data.scheduled)) {
-                this.scheduled = data.scheduled;
+            if (Array.isArray(data.scheduled) && (scheduledEpochBefore === null || scheduledEpochBefore === this.scheduledSyncEpoch)) {
+                scheduledDispatched = this.reconcileServerScheduled(data.scheduled);
             }
             this.subscribeAll();
+            return scheduledDispatched;
         },
 
         async silentRefreshActiveMessages() {
@@ -5090,6 +5956,8 @@ function relayApp() {
             this.pinsLoadedKey = null;
             this.pinsError = '';
             this.highlightedMessageId = null;
+            this.cancelEditScheduledItem();
+            this.activeRescheduleMenuId = null;
             if (this.highlightTimer) {
                 clearTimeout(this.highlightTimer);
                 this.highlightTimer = null;
@@ -5271,6 +6139,9 @@ function relayApp() {
                     await this.jumpToLatestMessages();
                 } else if (data.message && !this.messages.some((m) => m.id === data.message.id)) {
                     this.messages.push(data.message);
+                }
+                if (data.message) {
+                    this.sentMessages = [data.message, ...this.sentMessages.filter((sm) => sm.id !== data.message.id)].slice(0, 50);
                 }
                 if (this.activeDraftId) {
                     const deletedId = this.activeDraftId;
@@ -6234,7 +7105,10 @@ function relayApp() {
                 if (!silent) {
                     this.showToast(err.message || `Request failed (${res.status})`, 'error');
                 }
-                throw new Error(err.message || 'Request failed');
+                const error = new Error(err.message || 'Request failed');
+                error.status = res.status;
+                error.data = err;
+                throw error;
             }
             return res.json();
         },

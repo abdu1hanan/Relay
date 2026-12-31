@@ -999,6 +999,7 @@ class ChatService
     {
         $due = ChatDraft::query()
             ->where('status', 'scheduled')
+            ->whereNull('failed_at')
             ->whereNotNull('scheduled_at')
             ->where('scheduled_at', '<=', now())
             ->orderBy('scheduled_at')
@@ -1009,53 +1010,137 @@ class ChatService
             return 0;
         }
 
-        $senderIds = $due->pluck('user_id')->all();
+        $senderIds = $due->pluck('user_id')->unique()->values()->all();
+        $channelIds = $due->pluck('channel_id')->filter()->unique()->values()->all();
+        $convIds = $due->pluck('conversation_id')->filter()->unique()->values()->all();
+
         $users = $this->loadUsersByIds($senderIds);
         $presences = $this->presence->loadByUserIds($senderIds);
+        $channels = $channelIds === []
+            ? collect()
+            : ChatChannel::query()->with(['permissions', 'members'])->whereIn('id', $channelIds)->get()->keyBy('id');
+        $conversations = $convIds === []
+            ? collect()
+            : ChatConversation::query()->with('participants')->whereIn('id', $convIds)->get()->keyBy('id');
+
         $count = 0;
 
         foreach ($due as $item) {
-            DB::transaction(function () use ($item, $users, $presences, &$count) {
-                $locked = ChatDraft::query()
+            $failureReason = null;
+
+            try {
+                DB::transaction(function () use ($item, $users, $presences, $channels, $conversations, &$count, &$failureReason) {
+                    $locked = ChatDraft::query()
+                        ->where('id', $item->id)
+                        ->where('status', 'scheduled')
+                        ->whereNull('failed_at')
+                        ->whereNotNull('scheduled_at')
+                        ->where('scheduled_at', '<=', now())
+                        ->lockForUpdate()
+                        ->first();
+
+                    if (! $locked) {
+                        return;
+                    }
+
+                    $sender = $users->get($locked->user_id);
+                    if (! $sender || ! $this->access->canAccess($sender)) {
+                        $failureReason = 'Sender no longer has Relay access.';
+                        $locked->update([
+                            'failed_at' => now(),
+                            'failure_reason' => $failureReason,
+                        ]);
+                        return;
+                    }
+
+                    $body = trim((string) $locked->body);
+                    if ($body === '') {
+                        $failureReason = 'Scheduled message body cannot be empty.';
+                        $locked->update([
+                            'failed_at' => now(),
+                            'failure_reason' => $failureReason,
+                        ]);
+                        return;
+                    }
+
+                    if ($locked->channel_id) {
+                        $channel = $channels->get($locked->channel_id);
+                        if (! $channel || $channel->is_archived) {
+                            $failureReason = 'Target channel is archived or unavailable.';
+                            $locked->update([
+                                'failed_at' => now(),
+                                'failure_reason' => $failureReason,
+                            ]);
+                            return;
+                        }
+                        if (! $this->canPostInChannel($sender, $channel)) {
+                            $failureReason = 'You no longer have permission to post in this channel.';
+                            $locked->update([
+                                'failed_at' => now(),
+                                'failure_reason' => $failureReason,
+                            ]);
+                            return;
+                        }
+                    } elseif ($locked->conversation_id) {
+                        $conversation = $conversations->get($locked->conversation_id);
+                        if (! $conversation || ! $conversation->includesUser((int) $locked->user_id)) {
+                            $failureReason = 'You are no longer a participant in this conversation.';
+                            $locked->update([
+                                'failed_at' => now(),
+                                'failure_reason' => $failureReason,
+                            ]);
+                            return;
+                        }
+                    } else {
+                        $failureReason = 'Scheduled message has no target conversation.';
+                        $locked->update([
+                            'failed_at' => now(),
+                            'failure_reason' => $failureReason,
+                        ]);
+                        return;
+                    }
+
+                    $message = ChatMessage::create([
+                        'channel_id' => $locked->channel_id,
+                        'conversation_id' => $locked->conversation_id,
+                        'sender_id' => $locked->user_id,
+                        'body' => $body,
+                        'mentions' => $this->sanitizeMentions($locked->mentions ?? [], $body),
+                    ]);
+
+                    if ($locked->conversation_id) {
+                        ChatConversation::query()
+                            ->where('id', $locked->conversation_id)
+                            ->update(['last_message_at' => now()]);
+                    }
+
+                    $locked->delete();
+                    $count++;
+
+                    if (config('relay.broadcasting.enabled', true)) {
+                        try {
+                            $payload = $this->serializeMessage(
+                                $message,
+                                $sender,
+                                $presences->get($message->sender_id)
+                            );
+                            broadcast(new MessageSent($message, $payload))->toOthers();
+                        } catch (\Throwable $e) {
+                            report($e);
+                        }
+                    }
+                });
+            } catch (\Throwable $e) {
+                report($e);
+                ChatDraft::query()
                     ->where('id', $item->id)
                     ->where('status', 'scheduled')
-                    ->lockForUpdate()
-                    ->first();
-
-                if (! $locked) {
-                    return;
-                }
-
-                $message = ChatMessage::create([
-                    'channel_id' => $locked->channel_id,
-                    'conversation_id' => $locked->conversation_id,
-                    'sender_id' => $locked->user_id,
-                    'body' => $locked->body,
-                    'mentions' => $this->sanitizeMentions($locked->mentions ?? [], (string) $locked->body),
-                ]);
-
-                if ($locked->conversation_id) {
-                    ChatConversation::query()
-                        ->where('id', $locked->conversation_id)
-                        ->update(['last_message_at' => now()]);
-                }
-
-                $locked->delete();
-                $count++;
-
-                if (config('relay.broadcasting.enabled', true)) {
-                    try {
-                        $payload = $this->serializeMessage(
-                            $message,
-                            $users->get($message->sender_id),
-                            $presences->get($message->sender_id)
-                        );
-                        broadcast(new MessageSent($message, $payload))->toOthers();
-                    } catch (\Throwable $e) {
-                        report($e);
-                    }
-                }
-            });
+                    ->whereNull('failed_at')
+                    ->update([
+                        'failed_at' => now(),
+                        'failure_reason' => 'Failed to deliver scheduled message.',
+                    ]);
+            }
         }
 
         return $count;

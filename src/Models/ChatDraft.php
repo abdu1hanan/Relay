@@ -17,6 +17,8 @@ class ChatDraft extends Model
         'mentions',
         'status',
         'scheduled_at',
+        'failed_at',
+        'failure_reason',
     ];
 
     protected $casts = [
@@ -25,6 +27,7 @@ class ChatDraft extends Model
         'conversation_id' => 'integer',
         'mentions' => 'array',
         'scheduled_at' => 'datetime',
+        'failed_at' => 'datetime',
     ];
 
     public function channel(): BelongsTo

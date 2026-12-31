@@ -18,6 +18,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
@@ -35,6 +36,8 @@ class ChatController extends Controller
 
     public function index(Request $request): View
     {
+        $this->chat->dispatchDueScheduledMessages();
+
         /** @var Authenticatable $user */
         $user = $request->user();
         $isAdmin = $this->access->isAdmin($user);
@@ -749,28 +752,50 @@ class ChatController extends Controller
             'body' => ['required', 'string', 'max:5000'],
             'status' => ['sometimes', Rule::in(['draft', 'scheduled'])],
             'scheduled_at' => ['nullable', 'date', 'required_if:status,scheduled'],
+            'timezone' => ['nullable', 'string', 'timezone:all'],
             'auto_save' => ['sometimes', 'boolean'],
         ], $this->mentionValidationRules()));
 
+        $body = trim($validated['body']);
+        if ($body === '') {
+            return response()->json([
+                'message' => 'Message body cannot be empty.',
+                'errors' => ['body' => ['Message body cannot be empty.']],
+            ], 422);
+        }
+
         if (! empty($validated['channel_id'])) {
-            $channel = ChatChannel::query()->with('permissions')->findOrFail($validated['channel_id']);
+            $channel = ChatChannel::query()->with(['permissions', 'members'])->findOrFail($validated['channel_id']);
+            if ($channel->is_archived) {
+                return response()->json(['message' => 'Cannot save or schedule messages in an archived channel.'], 422);
+            }
             if (! $this->chat->canPostInChannel($user, $channel)) {
                 abort(403, 'You do not have permission to post in this channel.');
             }
         }
 
         if (! empty($validated['conversation_id'])) {
-            $conversation = ChatConversation::query()->findOrFail($validated['conversation_id']);
+            $conversation = ChatConversation::query()->with('participants')->findOrFail($validated['conversation_id']);
             if (! $conversation->includesUser($userId)) {
                 abort(403, 'You do not have access to this conversation.');
             }
         }
 
         $status = $validated['status'] ?? 'draft';
-        $scheduledAt = $status === 'scheduled' && ! empty($validated['scheduled_at'])
-            ? Carbon::parse($validated['scheduled_at'])
-            : null;
-        $body = trim($validated['body']);
+        $scheduledAt = null;
+        if ($status === 'scheduled') {
+            $scheduledAt = $this->normalizeScheduledAt(
+                (string) ($validated['scheduled_at'] ?? ''),
+                $validated['timezone'] ?? null
+            );
+            if (! $scheduledAt || $scheduledAt->lessThanOrEqualTo(now())) {
+                return response()->json([
+                    'message' => 'Scheduled time must be in the future.',
+                    'errors' => ['scheduled_at' => ['Scheduled time must be in the future.']],
+                ], 422);
+            }
+        }
+
         $mentions = $this->chat->sanitizeMentions($validated['mentions'] ?? [], $body);
 
         if (! empty($validated['auto_save']) && $status === 'draft') {
@@ -803,6 +828,8 @@ class ChatController extends Controller
             'mentions' => $mentions,
             'status' => $status,
             'scheduled_at' => $scheduledAt,
+            'failed_at' => null,
+            'failure_reason' => null,
         ]);
 
         return response()->json(['draft' => $this->serializeDraft($draft)], 201);
@@ -812,8 +839,9 @@ class ChatController extends Controller
     {
         /** @var Authenticatable $user */
         $user = $request->user();
+        $userId = (int) $user->getAuthIdentifier();
 
-        if ((int) $draft->user_id !== (int) $user->getAuthIdentifier()) {
+        if ((int) $draft->user_id !== $userId) {
             abort(403);
         }
 
@@ -821,13 +849,59 @@ class ChatController extends Controller
             'body' => ['sometimes', 'required', 'string', 'max:5000'],
             'status' => ['sometimes', Rule::in(['draft', 'scheduled'])],
             'scheduled_at' => ['nullable', 'date'],
+            'timezone' => ['nullable', 'string', 'timezone:all'],
         ], $this->mentionValidationRules()));
 
         $status = $validated['status'] ?? $draft->status;
-        $scheduledAt = array_key_exists('scheduled_at', $validated)
-            ? ($validated['scheduled_at'] ? Carbon::parse($validated['scheduled_at']) : null)
-            : $draft->scheduled_at;
-        $body = isset($validated['body']) ? trim($validated['body']) : (string) $draft->body;
+        $body = isset($validated['body']) ? trim($validated['body']) : trim((string) $draft->body);
+        if ($body === '') {
+            return response()->json([
+                'message' => 'Message body cannot be empty.',
+                'errors' => ['body' => ['Message body cannot be empty.']],
+            ], 422);
+        }
+
+        if ($status === 'scheduled') {
+            if ($draft->channel_id) {
+                $channel = ChatChannel::query()->with(['permissions', 'members'])->find($draft->channel_id);
+                if (! $channel || $channel->is_archived) {
+                    return response()->json(['message' => 'Cannot schedule messages in an archived channel.'], 422);
+                }
+                if (! $this->chat->canPostInChannel($user, $channel)) {
+                    abort(403, 'You do not have permission to post in this channel.');
+                }
+            } elseif ($draft->conversation_id) {
+                $conversation = ChatConversation::query()->with('participants')->find($draft->conversation_id);
+                if (! $conversation || ! $conversation->includesUser($userId)) {
+                    abort(403, 'You do not have access to this conversation.');
+                }
+            }
+        }
+
+        $scheduledAt = $draft->scheduled_at;
+        if (array_key_exists('scheduled_at', $validated)) {
+            $scheduledAt = $validated['scheduled_at']
+                ? $this->normalizeScheduledAt((string) $validated['scheduled_at'], $validated['timezone'] ?? null)
+                : null;
+        }
+
+        if ($status === 'scheduled') {
+            if (! $scheduledAt) {
+                return response()->json([
+                    'message' => 'A scheduled date and time is required.',
+                    'errors' => ['scheduled_at' => ['A scheduled date and time is required.']],
+                ], 422);
+            }
+            if (array_key_exists('scheduled_at', $validated) || $draft->status !== 'scheduled' || $draft->failed_at !== null) {
+                if ($scheduledAt->lessThanOrEqualTo(now())) {
+                    return response()->json([
+                        'message' => 'Scheduled time must be in the future.',
+                        'errors' => ['scheduled_at' => ['Scheduled time must be in the future.']],
+                    ], 422);
+                }
+            }
+        }
+
         $mentions = array_key_exists('mentions', $validated)
             ? $this->chat->sanitizeMentions($validated['mentions'] ?? [], $body)
             : $this->chat->sanitizeMentions($draft->mentions ?? [], $body);
@@ -837,6 +911,8 @@ class ChatController extends Controller
             'mentions' => $mentions,
             'status' => $status,
             'scheduled_at' => $status === 'scheduled' ? $scheduledAt : null,
+            'failed_at' => null,
+            'failure_reason' => null,
         ]);
 
         return response()->json(['draft' => $this->serializeDraft($draft->fresh())]);
@@ -857,49 +933,127 @@ class ChatController extends Controller
         return response()->json(['ok' => true, 'id' => $id]);
     }
 
-    public function sendDraftNow(Request $request, ChatDraft $draft): JsonResponse
+    public function sendDraftNow(Request $request, int $draft): JsonResponse
     {
         /** @var Authenticatable $user */
         $user = $request->user();
         $userId = (int) $user->getAuthIdentifier();
+        $idempotencyKey = trim((string) ($request->header('X-Idempotency-Key') ?: $request->input('idempotency_key', '')));
+        $cacheKey = $idempotencyKey !== ''
+            ? 'relay:send_draft:' . $userId . ':' . $draft . ':' . sha1($idempotencyKey)
+            : null;
 
-        if ((int) $draft->user_id !== $userId) {
-            abort(403);
+        if ($cacheKey && ($cached = Cache::get($cacheKey))) {
+            return response()->json($cached, 200);
         }
 
-        if ($draft->channel_id) {
-            $channel = ChatChannel::query()->with('permissions')->findOrFail($draft->channel_id);
-            if (! $this->chat->canPostInChannel($user, $channel)) {
-                abort(403, 'You do not have permission to post in this channel.');
+        $outcome = DB::transaction(function () use ($draft, $user, $userId) {
+            $locked = ChatDraft::query()
+                ->where('id', $draft)
+                ->lockForUpdate()
+                ->first();
+
+            if (! $locked) {
+                return ['status' => 'already_sent'];
             }
-        } elseif ($draft->conversation_id) {
-            $conversation = ChatConversation::query()->findOrFail($draft->conversation_id);
-            if (! $conversation->includesUser($userId)) {
+
+            if ((int) $locked->user_id !== $userId) {
                 abort(403);
             }
+
+            if ($locked->channel_id) {
+                $channel = ChatChannel::query()->with(['permissions', 'members'])->find($locked->channel_id);
+                if (! $channel || $channel->is_archived) {
+                    $reason = 'Target channel is archived or unavailable.';
+                    if ($locked->status === 'scheduled') {
+                        $locked->update(['failed_at' => now(), 'failure_reason' => $reason]);
+                    }
+                    return ['status' => 'error', 'code' => 422, 'message' => $reason, 'draft' => $locked->fresh()];
+                }
+                if (! $this->chat->canPostInChannel($user, $channel)) {
+                    $reason = 'You do not have permission to post in this channel.';
+                    if ($locked->status === 'scheduled') {
+                        $locked->update(['failed_at' => now(), 'failure_reason' => $reason]);
+                    }
+                    return ['status' => 'error', 'code' => 403, 'message' => $reason, 'draft' => $locked->fresh()];
+                }
+            } elseif ($locked->conversation_id) {
+                $conversation = ChatConversation::query()->with('participants')->find($locked->conversation_id);
+                if (! $conversation || ! $conversation->includesUser($userId)) {
+                    $reason = 'You do not have access to this conversation.';
+                    if ($locked->status === 'scheduled') {
+                        $locked->update(['failed_at' => now(), 'failure_reason' => $reason]);
+                    }
+                    return ['status' => 'error', 'code' => 403, 'message' => $reason, 'draft' => $locked->fresh()];
+                }
+            }
+
+            $body = trim((string) $locked->body);
+            if ($body === '') {
+                return ['status' => 'error', 'code' => 422, 'message' => 'Message body cannot be empty.', 'draft' => $locked];
+            }
+
+            $message = ChatMessage::create([
+                'channel_id' => $locked->channel_id,
+                'conversation_id' => $locked->conversation_id,
+                'sender_id' => $userId,
+                'body' => $body,
+                'mentions' => $this->chat->sanitizeMentions($locked->mentions ?? [], $body),
+            ]);
+
+            if ($locked->conversation_id) {
+                ChatConversation::query()
+                    ->where('id', $locked->conversation_id)
+                    ->update(['last_message_at' => now()]);
+            }
+
+            $locked->delete();
+
+            return ['status' => 'sent', 'message' => $message];
+        });
+
+        if ($outcome['status'] === 'already_sent') {
+            return response()->json([
+                'message' => 'This message has already been sent or cancelled.',
+                'already_sent' => true,
+            ], 409);
         }
 
-        $message = ChatMessage::create([
-            'channel_id' => $draft->channel_id,
-            'conversation_id' => $draft->conversation_id,
-            'sender_id' => $userId,
-            'body' => $draft->body,
-            'mentions' => $this->chat->sanitizeMentions($draft->mentions ?? [], (string) $draft->body),
-        ]);
-
-        if ($draft->conversation_id) {
-            ChatConversation::query()
-                ->where('id', $draft->conversation_id)
-                ->update(['last_message_at' => now()]);
+        if ($outcome['status'] === 'error') {
+            $body = ['message' => $outcome['message']];
+            if (! empty($outcome['draft']) && $outcome['draft'] instanceof ChatDraft) {
+                $body['draft'] = $this->serializeDraft($outcome['draft']);
+            }
+            return response()->json($body, $outcome['code']);
         }
 
-        $draft->delete();
-
+        /** @var ChatMessage $message */
+        $message = $outcome['message'];
         $myPresence = $this->presence->loadByUserIds([$userId])->get($userId);
         $payload = $this->chat->serializeMessage($message, $user, $myPresence);
         $this->dispatchBroadcast($message, $payload);
 
-        return response()->json(['message' => $payload], 201);
+        $responseBody = ['message' => $payload];
+        if ($cacheKey) {
+            Cache::put($cacheKey, $responseBody, now()->addMinutes(5));
+        }
+
+        return response()->json($responseBody, 201);
+    }
+
+    protected function normalizeScheduledAt(string $raw, ?string $timezone = null): ?Carbon
+    {
+        $trimmed = trim($raw);
+        if ($trimmed === '') {
+            return null;
+        }
+
+        $hasExplicitOffset = (bool) preg_match('/(Z|[+-]\d{2}:?\d{2})$/i', $trimmed);
+        $parsed = $hasExplicitOffset || ! $timezone
+            ? Carbon::parse($trimmed)
+            : Carbon::parse($trimmed, $timezone);
+
+        return $parsed->utc()->setTimezone((string) config('app.timezone', 'UTC'));
     }
 
     protected function serializeDraft(ChatDraft $draft): array
@@ -911,9 +1065,12 @@ class ChatController extends Controller
             'body' => $draft->body,
             'mentions' => is_array($draft->mentions) ? array_values($draft->mentions) : [],
             'status' => $draft->status,
-            'scheduled_at' => $draft->scheduled_at?->toIso8601String(),
+            'scheduled_at' => $draft->scheduled_at?->copy()->utc()->toIso8601String(),
             'scheduled_at_human' => $draft->scheduled_at?->format('M j, g:i A'),
-            'updated_at' => $draft->updated_at?->toIso8601String(),
+            'failed_at' => $draft->failed_at?->copy()->utc()->toIso8601String(),
+            'failure_reason' => $draft->failure_reason,
+            'is_failed' => $draft->failed_at !== null,
+            'updated_at' => $draft->updated_at?->copy()->utc()->toIso8601String(),
             'updated_at_human' => $draft->updated_at?->format('g:i A'),
         ];
     }
