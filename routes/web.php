@@ -34,12 +34,16 @@ Route::post('/channels/{channel}/leave', [ChatController::class, 'leaveChannel']
 Route::get('/channels/{channel}/members', [ChatController::class, 'channelMembers'])->name('channels.members');
 Route::post('/channels/{channel}/members/{userId}/role', [ChatController::class, 'updateChannelMemberRole'])->whereNumber('userId')->name('channels.members.role');
 Route::get('/channels/{channel}/messages', [ChatController::class, 'channelMessages'])->name('channels.messages');
+Route::get('/channels/{channel}/pins', [ChatController::class, 'channelPins'])->name('channels.pins');
 Route::post('/channels/{channel}/messages', [ChatController::class, 'sendChannelMessage'])->name('channels.send');
 Route::post('/channels/{channel}/read', [ChatController::class, 'markChannelRead'])->name('channels.read');
+Route::post('/channels/{channel}/notifications', [ChatController::class, 'updateChannelNotifications'])->name('channels.notifications');
 
 Route::get('/dms/{conversation}/messages', [ChatController::class, 'dmMessages'])->name('dms.messages');
+Route::get('/dms/{conversation}/pins', [ChatController::class, 'dmPins'])->name('dms.pins');
 Route::post('/dms/{conversation}/messages', [ChatController::class, 'sendDmMessage'])->name('dms.send');
 Route::post('/dms/{conversation}/read', [ChatController::class, 'markDmRead'])->name('dms.read');
+Route::post('/dms/{conversation}/notifications', [ChatController::class, 'updateDmNotifications'])->name('dms.notifications');
 Route::post('/dms', [ChatController::class, 'startDm'])->name('dms.start');
 
 Route::patch('/messages/{message}', [ChatController::class, 'updateMessage'])->name('messages.update');

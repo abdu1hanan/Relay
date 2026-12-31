@@ -67,6 +67,24 @@
         .relay-msg-enter {
             animation: relayFadeSlideUp 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
         }
+        @keyframes relayFlashRing {
+            0% {
+                background-color: rgba(251, 191, 36, 0.24);
+                box-shadow: inset 0 0 0 2px rgba(251, 191, 36, 0.85);
+            }
+            70% {
+                background-color: rgba(251, 191, 36, 0.14);
+                box-shadow: inset 0 0 0 2px rgba(251, 191, 36, 0.55);
+            }
+            100% {
+                background-color: transparent;
+                box-shadow: inset 0 0 0 0 rgba(251, 191, 36, 0);
+            }
+        }
+        .relay-msg-highlight {
+            animation: relayFlashRing 2400ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+            border-radius: 0.5rem;
+        }
         emoji-picker.relay-emoji {
             --background: #1e2025;
             --border-color: rgba(255, 255, 255, 0.1);

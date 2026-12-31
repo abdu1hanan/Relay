@@ -6,6 +6,7 @@ use Abdu1hanan\Relay\Events\MessageSent;
 use Abdu1hanan\Relay\Models\ChatChannel;
 use Abdu1hanan\Relay\Models\ChatChannelMember;
 use Abdu1hanan\Relay\Models\ChatConversation;
+use Abdu1hanan\Relay\Models\ChatConversationPreference;
 use Abdu1hanan\Relay\Models\ChatDraft;
 use Abdu1hanan\Relay\Models\ChatMessage;
 use Abdu1hanan\Relay\Services\ChatAccessResolver;
@@ -13,6 +14,7 @@ use Abdu1hanan\Relay\Services\ChatService;
 use Abdu1hanan\Relay\Services\PresenceService;
 use Carbon\Carbon;
 use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
@@ -73,6 +75,7 @@ class ChatController extends Controller
         $isAdmin = $this->access->isAdmin($user);
         $channels = $this->chat->browsableChannels($user);
         $unreads = $this->chat->unreadCounts($user, $channels, collect());
+        $prefs = $this->chat->userNotificationPreferences($user);
 
         return response()->json([
             'channels' => $channels->map(
@@ -80,7 +83,8 @@ class ChatController extends Controller
                     $channel,
                     $user,
                     $isAdmin,
-                    $unreads['channels'][$channel->id] ?? 0
+                    $unreads['channels'][$channel->id] ?? 0,
+                    $prefs['channels'][$channel->id] ?? null
                 )
             )->values(),
         ]);
@@ -115,7 +119,8 @@ class ChatController extends Controller
                 $channel,
                 $user,
                 $this->access->isAdmin($user),
-                $unreads['channels'][$channel->id] ?? 0
+                $unreads['channels'][$channel->id] ?? 0,
+                $this->chat->notificationPreferenceForChannel($user, $channel)
             ),
         ]);
     }
@@ -259,7 +264,8 @@ class ChatController extends Controller
                 $channel,
                 $user,
                 $isWorkspaceAdmin,
-                $unreads['channels'][$channel->id] ?? 0
+                $unreads['channels'][$channel->id] ?? 0,
+                $this->chat->notificationPreferenceForChannel($user, $channel)
             ),
         ]);
     }
@@ -273,30 +279,59 @@ class ChatController extends Controller
             abort(403, 'You do not have permission to view this channel.');
         }
 
-        $query = ChatMessage::query()
-            ->where('channel_id', $channel->id)
-            ->orderByDesc('id');
+        $page = $this->paginateMessages(
+            $request,
+            ChatMessage::query()->where('channel_id', $channel->id)
+        );
 
-        if ($beforeId = $request->integer('before_id')) {
-            $query->where('id', '<', $beforeId);
+        if (! $page) {
+            return response()->json(['message' => 'Target message not found in this channel.'], 404);
         }
 
-        $messages = $query->limit(50)->get()->reverse()->values();
-        $senderIds = $messages->pluck('sender_id')->all();
-        $senders = $this->chat->loadUsersByIds($senderIds);
-        $presences = $this->presence->loadByUserIds($senderIds);
+        if (! $request->filled('before_id') && ! $request->filled('after_id')) {
+            $this->chat->markChannelAsRead($user, $channel);
+        }
 
-        $this->chat->markChannelAsRead($user, $channel);
+        return response()->json(array_merge($page, [
+            'can_post' => $this->chat->canPostInChannel($user, $channel),
+        ]));
+    }
+
+    public function channelPins(Request $request, ChatChannel $channel): JsonResponse
+    {
+        /** @var Authenticatable $user */
+        $user = $request->user();
+
+        if (! $this->chat->canViewChannel($user, $channel)) {
+            abort(403, 'You do not have permission to view this channel.');
+        }
 
         return response()->json([
-            'messages' => $messages->map(
-                fn (ChatMessage $m) => $this->chat->serializeMessage(
-                    $m,
-                    $senders->get($m->sender_id),
-                    $presences->get($m->sender_id)
-                )
-            )->values(),
-            'can_post' => $this->chat->canPostInChannel($user, $channel),
+            'pins' => $this->serializePinnedMessages(
+                ChatMessage::query()->where('channel_id', $channel->id)
+            ),
+        ]);
+    }
+
+    public function updateChannelNotifications(Request $request, ChatChannel $channel): JsonResponse
+    {
+        /** @var Authenticatable $user */
+        $user = $request->user();
+
+        if (! $this->chat->canViewChannel($user, $channel)) {
+            abort(403, 'You do not have permission to update notifications for this channel.');
+        }
+
+        $validated = $request->validate([
+            'notification_level' => ['required', Rule::in(ChatConversationPreference::LEVELS)],
+        ]);
+
+        $level = $this->chat->updateChannelNotificationPreference($user, $channel, $validated['notification_level']);
+
+        return response()->json([
+            'ok' => true,
+            'channel_id' => $channel->id,
+            'notification_level' => $level,
         ]);
     }
 
@@ -353,29 +388,57 @@ class ChatController extends Controller
             abort(403, 'You do not have access to this conversation.');
         }
 
-        $query = ChatMessage::query()
-            ->where('conversation_id', $conversation->id)
-            ->orderByDesc('id');
+        $page = $this->paginateMessages(
+            $request,
+            ChatMessage::query()->where('conversation_id', $conversation->id)
+        );
 
-        if ($beforeId = $request->integer('before_id')) {
-            $query->where('id', '<', $beforeId);
+        if (! $page) {
+            return response()->json(['message' => 'Target message not found in this conversation.'], 404);
         }
 
-        $messages = $query->limit(50)->get()->reverse()->values();
-        $senderIds = $messages->pluck('sender_id')->all();
-        $senders = $this->chat->loadUsersByIds($senderIds);
-        $presences = $this->presence->loadByUserIds($senderIds);
+        if (! $request->filled('before_id') && ! $request->filled('after_id')) {
+            $this->chat->markDmAsRead($user, $conversation);
+        }
 
-        $this->chat->markDmAsRead($user, $conversation);
+        return response()->json($page);
+    }
+
+    public function dmPins(Request $request, ChatConversation $conversation): JsonResponse
+    {
+        /** @var Authenticatable $user */
+        $user = $request->user();
+
+        if (! $conversation->includesUser((int) $user->getAuthIdentifier())) {
+            abort(403, 'You do not have access to this conversation.');
+        }
 
         return response()->json([
-            'messages' => $messages->map(
-                fn (ChatMessage $m) => $this->chat->serializeMessage(
-                    $m,
-                    $senders->get($m->sender_id),
-                    $presences->get($m->sender_id)
-                )
-            )->values(),
+            'pins' => $this->serializePinnedMessages(
+                ChatMessage::query()->where('conversation_id', $conversation->id)
+            ),
+        ]);
+    }
+
+    public function updateDmNotifications(Request $request, ChatConversation $conversation): JsonResponse
+    {
+        /** @var Authenticatable $user */
+        $user = $request->user();
+
+        if (! $conversation->includesUser((int) $user->getAuthIdentifier())) {
+            abort(403, 'You do not have access to this conversation.');
+        }
+
+        $validated = $request->validate([
+            'notification_level' => ['required', Rule::in(ChatConversationPreference::LEVELS)],
+        ]);
+
+        $level = $this->chat->updateDmNotificationPreference($user, $conversation, $validated['notification_level']);
+
+        return response()->json([
+            'ok' => true,
+            'conversation_id' => $conversation->id,
+            'notification_level' => $level,
         ]);
     }
 
@@ -521,7 +584,10 @@ class ChatController extends Controller
                 $conversation,
                 $userId,
                 $usersById,
-                $presences
+                $presences,
+                null,
+                0,
+                $this->chat->notificationPreferenceForConversation($user, $conversation)
             ),
             'deduplicated' => $deduplicated,
         ]);
@@ -812,6 +878,7 @@ class ChatController extends Controller
         $browsableChannels = $this->chat->browsableChannels($user);
         $conversations = $this->chat->userConversations($user);
         $unreads = $this->chat->unreadCounts($user, $browsableChannels, $conversations);
+        $prefs = $this->chat->userNotificationPreferences($user);
 
         $participantIds = $conversations
             ->flatMap(fn (ChatConversation $c) => $c->participantIds())
@@ -869,25 +936,142 @@ class ChatController extends Controller
                 $channel,
                 $user,
                 $isAdmin,
-                $unreads['channels'][$channel->id] ?? 0
+                $unreads['channels'][$channel->id] ?? 0,
+                $prefs['channels'][$channel->id] ?? null
             ))->values(),
             'browsable_channels' => $browsableChannels->map(fn (ChatChannel $channel) => $this->chat->serializeChannel(
                 $channel,
                 $user,
                 $isAdmin,
-                $unreads['channels'][$channel->id] ?? 0
+                $unreads['channels'][$channel->id] ?? 0,
+                $prefs['channels'][$channel->id] ?? null
             ))->values(),
-            'conversations' => $conversations->map(function (ChatConversation $conversation) use ($userId, $usersById, $allPresenceRecords, $unreads, $lastMessages) {
+            'conversations' => $conversations->map(function (ChatConversation $conversation) use ($userId, $usersById, $allPresenceRecords, $unreads, $lastMessages, $prefs) {
                 return $this->chat->serializeConversation(
                     $conversation,
                     $userId,
                     $usersById,
                     $allPresenceRecords,
                     $lastMessages->get($conversation->id),
-                    $unreads['dms'][$conversation->id] ?? 0
+                    $unreads['dms'][$conversation->id] ?? 0,
+                    $prefs['dms'][$conversation->id] ?? null
                 );
             })->values(),
         ];
+    }
+
+    /**
+     * Load a contiguous message window supporting latest tail, before_id, after_id, and around_id cursor jumps.
+     *
+     * @return array<string, mixed>|null Returns null when around_id is not found in the scoped thread.
+     */
+    protected function paginateMessages(Request $request, Builder $baseQuery): ?array
+    {
+        $limit = max(1, min(100, $request->integer('limit', 50)));
+        $aroundId = $request->integer('around_id');
+        $beforeId = $request->integer('before_id');
+        $afterId = $request->integer('after_id');
+
+        if ($aroundId > 0) {
+            $target = (clone $baseQuery)->where('id', $aroundId)->first();
+            if (! $target) {
+                return null;
+            }
+
+            $half = intdiv($limit, 2);
+            $before = (clone $baseQuery)
+                ->where('id', '<', $aroundId)
+                ->orderByDesc('id')
+                ->limit($half)
+                ->get()
+                ->reverse()
+                ->values();
+
+            $after = (clone $baseQuery)
+                ->where('id', '>', $aroundId)
+                ->orderBy('id')
+                ->limit($half)
+                ->get()
+                ->values();
+
+            $messages = $before->push($target)->merge($after)->values();
+        } elseif ($afterId > 0) {
+            $messages = (clone $baseQuery)
+                ->where('id', '>', $afterId)
+                ->orderBy('id')
+                ->limit($limit)
+                ->get()
+                ->values();
+        } elseif ($beforeId > 0) {
+            $messages = (clone $baseQuery)
+                ->where('id', '<', $beforeId)
+                ->orderByDesc('id')
+                ->limit($limit)
+                ->get()
+                ->reverse()
+                ->values();
+        } else {
+            $messages = (clone $baseQuery)
+                ->orderByDesc('id')
+                ->limit($limit)
+                ->get()
+                ->reverse()
+                ->values();
+        }
+
+        $firstId = $messages->first()?->id;
+        $lastId = $messages->last()?->id;
+
+        $hasMoreOlder = $firstId !== null
+            ? (clone $baseQuery)->where('id', '<', $firstId)->exists()
+            : false;
+
+        $hasMoreNewer = $lastId !== null
+            ? (clone $baseQuery)->where('id', '>', $lastId)->exists()
+            : false;
+
+        $senderIds = $messages->pluck('sender_id')->all();
+        $senders = $this->chat->loadUsersByIds($senderIds);
+        $presences = $this->presence->loadByUserIds($senderIds);
+
+        $payload = [
+            'messages' => $messages->map(
+                fn (ChatMessage $m) => $this->chat->serializeMessage(
+                    $m,
+                    $senders->get($m->sender_id),
+                    $presences->get($m->sender_id)
+                )
+            )->values(),
+            'has_more_older' => $hasMoreOlder,
+            'has_more_newer' => $hasMoreNewer,
+        ];
+
+        if ($aroundId > 0) {
+            $payload['target_id'] = $aroundId;
+        }
+
+        return $payload;
+    }
+
+    protected function serializePinnedMessages(Builder $baseQuery): array
+    {
+        $pins = (clone $baseQuery)
+            ->where('is_pinned', true)
+            ->orderByDesc('pinned_at')
+            ->orderByDesc('id')
+            ->get();
+
+        $senderIds = $pins->pluck('sender_id')->all();
+        $senders = $this->chat->loadUsersByIds($senderIds);
+        $presences = $this->presence->loadByUserIds($senderIds);
+
+        return $pins->map(
+            fn (ChatMessage $m) => $this->chat->serializeMessage(
+                $m,
+                $senders->get($m->sender_id),
+                $presences->get($m->sender_id)
+            )
+        )->values()->all();
     }
 
     protected function dispatchBroadcast(ChatMessage $message, array $payload): void

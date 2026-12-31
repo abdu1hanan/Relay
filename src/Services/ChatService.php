@@ -8,6 +8,7 @@ use Abdu1hanan\Relay\Models\ChatChannelMember;
 use Abdu1hanan\Relay\Models\ChatChannelRead;
 use Abdu1hanan\Relay\Models\ChatConversation;
 use Abdu1hanan\Relay\Models\ChatConversationParticipant;
+use Abdu1hanan\Relay\Models\ChatConversationPreference;
 use Abdu1hanan\Relay\Models\ChatDmRead;
 use Abdu1hanan\Relay\Models\ChatDraft;
 use Abdu1hanan\Relay\Models\ChatMessage;
@@ -338,7 +339,8 @@ class ChatService
         ChatChannel $channel,
         Authenticatable $user,
         bool $isAdmin,
-        int $unreadCount = 0
+        int $unreadCount = 0,
+        ?string $notificationLevel = null
     ): array {
         $membership = $this->activeMembership($user, $channel);
         $isMember = $this->isChannelMember($user, $channel);
@@ -346,6 +348,7 @@ class ChatService
             ->filter(fn (ChatChannelMember $m) => $m->left_at === null)
             ->count();
         $leaveBlockedReason = $isMember ? $this->leaveBlockedReason($user, $channel) : null;
+        $resolvedLevel = $notificationLevel ?? ChatConversationPreference::LEVEL_ALL;
 
         $data = [
             'id' => $channel->id,
@@ -363,6 +366,9 @@ class ChatService
             'can_join' => ! $isMember && $this->canJoinChannel($user, $channel),
             'can_leave' => $isMember && $leaveBlockedReason === null,
             'leave_blocked_reason' => $leaveBlockedReason,
+            'notification_level' => in_array($resolvedLevel, ChatConversationPreference::LEVELS, true)
+                ? $resolvedLevel
+                : ChatConversationPreference::LEVEL_ALL,
         ];
 
         if ($isAdmin) {
@@ -706,6 +712,100 @@ class ChatService
     }
 
     /**
+     * Load all per-conversation notification preferences for a user in one query.
+     *
+     * @return array{channels: array<int, string>, dms: array<int, string>}
+     */
+    public function userNotificationPreferences(Authenticatable $user): array
+    {
+        $userId = (int) $user->getAuthIdentifier();
+        $rows = ChatConversationPreference::query()
+            ->where('user_id', $userId)
+            ->get();
+
+        $channels = [];
+        $dms = [];
+
+        foreach ($rows as $row) {
+            if ($row->channel_id !== null) {
+                $channels[(int) $row->channel_id] = $row->notification_level;
+            }
+            if ($row->conversation_id !== null) {
+                $dms[(int) $row->conversation_id] = $row->notification_level;
+            }
+        }
+
+        return [
+            'channels' => $channels,
+            'dms' => $dms,
+        ];
+    }
+
+    public function notificationPreferenceForChannel(Authenticatable $user, ChatChannel $channel): string
+    {
+        $pref = ChatConversationPreference::query()
+            ->where('user_id', (int) $user->getAuthIdentifier())
+            ->where('channel_id', $channel->id)
+            ->value('notification_level');
+
+        return in_array($pref, ChatConversationPreference::LEVELS, true)
+            ? $pref
+            : ChatConversationPreference::LEVEL_ALL;
+    }
+
+    public function notificationPreferenceForConversation(Authenticatable $user, ChatConversation $conversation): string
+    {
+        $pref = ChatConversationPreference::query()
+            ->where('user_id', (int) $user->getAuthIdentifier())
+            ->where('conversation_id', $conversation->id)
+            ->value('notification_level');
+
+        return in_array($pref, ChatConversationPreference::LEVELS, true)
+            ? $pref
+            : ChatConversationPreference::LEVEL_ALL;
+    }
+
+    public function updateChannelNotificationPreference(Authenticatable $user, ChatChannel $channel, string $level): string
+    {
+        if (! in_array($level, ChatConversationPreference::LEVELS, true)) {
+            throw new InvalidArgumentException('Invalid notification level.');
+        }
+
+        ChatConversationPreference::updateOrCreate(
+            [
+                'user_id' => (int) $user->getAuthIdentifier(),
+                'channel_id' => $channel->id,
+            ],
+            [
+                'conversation_id' => null,
+                'notification_level' => $level,
+            ]
+        );
+
+        return $level;
+    }
+
+    public function updateDmNotificationPreference(Authenticatable $user, ChatConversation $conversation, string $level): string
+    {
+        if (! in_array($level, ChatConversationPreference::LEVELS, true)) {
+            throw new InvalidArgumentException('Invalid notification level.');
+        }
+
+        ChatConversationPreference::updateOrCreate(
+            [
+                'user_id' => (int) $user->getAuthIdentifier(),
+                'conversation_id' => $conversation->id,
+            ],
+            [
+                'channel_id' => null,
+                'notification_level' => $level,
+            ]
+        );
+
+        return $level;
+    }
+
+    /**
      * Serialize a ChatConversation (1-to-1 DM or Group chat) cleanly using preloaded users & presences.
      */
     public function serializeConversation(
@@ -714,7 +814,8 @@ class ChatService
         Collection $usersById,
         Collection $presencesByUserId,
         ?ChatMessage $lastMsg = null,
-        int $unreadCount = 0
+        int $unreadCount = 0,
+        ?string $notificationLevel = null
     ): array {
         $lastTime = null;
         if ($lastMsg?->created_at) {
@@ -749,10 +850,13 @@ class ChatService
             }
         }
 
+        $resolvedLevel = $notificationLevel ?? ChatConversationPreference::LEVEL_ALL;
+
         return [
             'id' => $conversation->id,
             'is_group' => $isGroup,
             'name' => $conversation->name,
+            'created_by' => $conversation->created_by ? (int) $conversation->created_by : null,
             'display_name' => $isGroup ? ($displayName ?: 'Group chat') : ($otherUser ? $this->access->userName($otherUser, $otherPresence) : 'Unknown User'),
             'participant_count' => count($participantIds),
             'participants' => $otherParticipants->all(),
@@ -767,6 +871,9 @@ class ChatService
             ] : null,
             'last_message_at' => $conversation->last_message_at?->toIso8601String(),
             'unread_count' => $unreadCount,
+            'notification_level' => in_array($resolvedLevel, ChatConversationPreference::LEVELS, true)
+                ? $resolvedLevel
+                : ChatConversationPreference::LEVEL_ALL,
         ];
     }
 

@@ -707,6 +707,24 @@
                                     </button>
                                 </template>
                             </div>
+
+                            <div x-show="!loadingMessages && hasMoreNewer" class="mt-3 flex items-center justify-center gap-2 px-5 pb-1">
+                                <button
+                                    type="button"
+                                    :disabled="loadingNewerMessages"
+                                    @click="loadNewerMessages()"
+                                    class="rounded-full border border-white/10 bg-white/[0.04] px-3.5 py-1 text-xs font-medium text-zinc-300 transition hover:bg-white/10 hover:text-white disabled:opacity-50"
+                                    x-text="loadingNewerMessages ? 'Loading newer...' : 'Load newer messages'"
+                                ></button>
+                                <button
+                                    type="button"
+                                    @click="jumpToLatestMessages()"
+                                    style="background-color: var(--relay-primary);"
+                                    class="rounded-full px-3.5 py-1 text-xs font-medium text-white transition hover:opacity-90"
+                                >
+                                    Jump to latest
+                                </button>
+                            </div>
                         </div>
 
                         <div x-show="channelsExpanded" x-transition.opacity.duration.150ms class="space-y-0.5">
@@ -732,6 +750,15 @@
                                     </span>
                                     <span class="ml-2 flex shrink-0 items-center gap-1.5">
                                         <svg
+                                            x-show="channel.notification_level === 'muted'"
+                                            class="h-3 w-3 shrink-0 text-zinc-500"
+                                            fill="none" stroke="currentColor" viewBox="0 0 24 24"
+                                            title="Muted"
+                                        >
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"/>
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2"/>
+                                        </svg>
+                                        <svg
                                             x-show="hasDraftFor('channel', channel.id)"
                                             class="h-3 w-3 text-zinc-400"
                                             fill="none" stroke="currentColor" viewBox="0 0 24 24"
@@ -741,8 +768,9 @@
                                         </svg>
                                         <span
                                             x-show="channel.unread_count > 0"
-                                            style="background-color: var(--relay-accent);"
-                                            class="rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums leading-none text-white"
+                                            :style="channel.notification_level === 'muted' ? '' : 'background-color: var(--relay-accent);'"
+                                            :class="channel.notification_level === 'muted' ? 'bg-white/10 text-zinc-400' : 'text-white'"
+                                            class="rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums leading-none"
                                             x-text="channel.unread_count"
                                         ></span>
                                     </span>
@@ -869,6 +897,15 @@
                                     </span>
                                     <span class="ml-2 flex shrink-0 items-center gap-1.5">
                                         <svg
+                                            x-show="dm.notification_level === 'muted'"
+                                            class="h-3 w-3 shrink-0 text-zinc-500"
+                                            fill="none" stroke="currentColor" viewBox="0 0 24 24"
+                                            title="Muted"
+                                        >
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"/>
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2"/>
+                                        </svg>
+                                        <svg
                                             x-show="hasDraftFor('dm', dm.id)"
                                             class="h-3 w-3 text-zinc-400"
                                             fill="none" stroke="currentColor" viewBox="0 0 24 24"
@@ -878,8 +915,9 @@
                                         </svg>
                                         <span
                                             x-show="dm.unread_count > 0"
-                                            style="background-color: var(--relay-accent);"
-                                            class="rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums leading-none text-white"
+                                            :style="dm.notification_level === 'muted' ? '' : 'background-color: var(--relay-accent);'"
+                                            :class="dm.notification_level === 'muted' ? 'bg-white/10 text-zinc-400' : 'text-white'"
+                                            class="rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums leading-none"
                                             x-text="dm.unread_count"
                                         ></span>
                                     </span>
@@ -1346,9 +1384,16 @@
                 <template x-if="!viewingDrafts && !composingNew">
                     <div class="flex flex-1 flex-col overflow-hidden">
                         <!-- Channel / DM Header -->
-                        <header class="flex h-12 shrink-0 items-center justify-between border-b border-white/[0.07] px-4 lg:px-5">
+                        <header class="flex h-12 shrink-0 items-center justify-between border-b border-white/[0.07] px-3 lg:px-4">
                             <template x-if="activeItem">
-                                <div class="flex items-center gap-2.5 min-w-0">
+                                <button
+                                    type="button"
+                                    @click="openDetailsDrawer()"
+                                    aria-haspopup="dialog"
+                                    :aria-expanded="showDetailsDrawer"
+                                    aria-label="Open conversation details"
+                                    class="group flex items-center gap-2.5 min-w-0 rounded-lg px-2 py-1 text-left transition hover:bg-white/[0.06] focus:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
+                                >
                                     <template x-if="activeType === 'channel'">
                                         <span class="text-base font-semibold text-zinc-400" x-text="activeItem.visibility === 'private' ? '🔒' : '#'"></span>
                                     </template>
@@ -1403,6 +1448,23 @@
 
                                     <h1 class="truncate text-[15px] font-bold tracking-tight text-white" x-text="activeTitle()"></h1>
 
+                                    <span
+                                        x-show="currentNotificationLevel() === 'muted'"
+                                        class="inline-flex shrink-0 items-center gap-1 rounded-full bg-white/[0.07] px-2 py-0.5 text-[10px] font-medium text-zinc-400"
+                                        title="Notifications muted"
+                                    >
+                                        <svg class="h-3 w-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"/>
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2"/>
+                                        </svg>
+                                        <span>Muted</span>
+                                    </span>
+
+                                    <span
+                                        x-show="currentNotificationLevel() === 'mentions'"
+                                        class="hidden shrink-0 rounded-full bg-indigo-500/15 px-2 py-0.5 text-[10px] font-medium text-indigo-300 sm:inline-block"
+                                    >@ Mentions</span>
+
                                     <template x-if="activeType === 'dm' && !activeItem.is_group && activeItem.other_user">
                                         <div class="hidden items-center gap-2 sm:flex">
                                             <span class="rounded-full bg-white/[0.06] px-2 py-0.5 text-[11px] capitalize text-zinc-300" x-text="presenceLabel(activeItem.other_user.id)"></span>
@@ -1415,13 +1477,10 @@
                                     </template>
 
                                     <template x-if="activeType === 'dm' && activeItem.is_group">
-                                        <button
-                                            type="button"
-                                            @click="showGroupMembersModal = true"
-                                            class="hidden rounded-full bg-white/[0.06] px-2.5 py-0.5 text-[11px] text-zinc-300 transition hover:bg-white/10 hover:text-white sm:inline-block"
+                                        <span
+                                            class="hidden rounded-full bg-white/[0.06] px-2.5 py-0.5 text-[11px] text-zinc-300 sm:inline-block"
                                             x-text="activeItem.participant_count + ' members'"
-                                            title="View group members"
-                                        ></button>
+                                        ></span>
                                     </template>
 
                                     <template x-if="activeType === 'channel' && activeItem.post_policy === 'admins_only'">
@@ -1435,14 +1494,32 @@
                                         class="hidden truncate pl-1 text-xs text-zinc-400 md:block"
                                         x-text="activeItem.description"
                                     ></p>
-                                </div>
+
+                                    <svg class="h-3.5 w-3.5 shrink-0 text-zinc-500 transition group-hover:text-zinc-200" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
+                                    </svg>
+                                </button>
                             </template>
 
                             <template x-if="!activeItem">
                                 <h1 class="text-[15px] font-bold text-white">{{ $theme['app_name'] ?? 'Relay' }}</h1>
                             </template>
 
-                            <div class="flex items-center gap-2">
+                            <div class="flex items-center gap-1.5">
+                                <template x-if="activeItem">
+                                    <button
+                                        type="button"
+                                        @click="openDetailsDrawer()"
+                                        class="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1 text-xs font-medium text-zinc-300 transition duration-150 hover:bg-white/10 hover:text-white active:scale-95"
+                                        title="Conversation details"
+                                        aria-label="Conversation details"
+                                    >
+                                        <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                                        </svg>
+                                        <span class="hidden sm:inline">Details</span>
+                                    </button>
+                                </template>
                                 <template x-if="activeType === 'channel' && activeItem">
                                     <div class="flex items-center gap-1.5">
                                         <button
@@ -1484,6 +1561,7 @@
                         <!-- Messages / Pins Tab Bar -->
                         <div x-show="activeItem" class="flex shrink-0 items-center gap-1 border-b border-white/[0.07] px-4 lg:px-5">
                             <button
+                                type="button"
                                 @click="activeTab = 'messages'"
                                 :class="activeTab === 'messages' ? 'border-white text-white' : 'border-transparent text-zinc-400 hover:text-zinc-200'"
                                 class="flex items-center gap-1.5 border-b-2 px-2.5 py-2 text-xs font-medium transition"
@@ -1494,7 +1572,8 @@
                                 <span>Messages</span>
                             </button>
                             <button
-                                @click="activeTab = 'pins'"
+                                type="button"
+                                @click="openPinsTab()"
                                 :class="activeTab === 'pins' ? 'border-white text-white' : 'border-transparent text-zinc-400 hover:text-zinc-200'"
                                 class="flex items-center gap-1.5 border-b-2 px-2.5 py-2 text-xs font-medium transition"
                             >
@@ -1529,36 +1608,74 @@
                             x-show="activeItem && activeTab === 'pins'"
                             class="relay-scroll flex-1 overflow-y-auto p-5"
                         >
-                            <div x-show="pinnedMessages().length === 0" class="flex flex-col items-center justify-center py-16 text-center">
+                            <div x-show="loadingPins" class="flex items-center justify-center py-12 text-xs text-zinc-400">
+                                Loading pinned messages...
+                            </div>
+
+                            <div x-show="!loadingPins && pinsError" class="mx-auto max-w-xl rounded-xl border border-red-500/30 bg-red-950/30 p-4 text-center">
+                                <p class="text-xs text-red-200" x-text="pinsError"></p>
+                                <button type="button" @click="loadPinsForActive()" class="mt-2 rounded-lg border border-white/10 px-3 py-1 text-xs text-white hover:bg-white/10">Retry</button>
+                            </div>
+
+                            <div x-show="!loadingPins && !pinsError && pinnedMessages().length === 0" class="flex flex-col items-center justify-center py-16 text-center">
                                 <p class="text-sm font-medium text-zinc-300">No pinned messages yet</p>
                                 <p class="mt-1 text-xs text-zinc-500">Hover any message and click the pin icon to pin it here.</p>
                             </div>
 
-                            <div class="mx-auto max-w-3xl space-y-3">
+                            <div x-show="!loadingPins && !pinsError && pinnedMessages().length > 0" class="mx-auto max-w-3xl space-y-3">
                                 <template x-for="pmsg in pinnedMessages()" :key="'pin-' + pmsg.id">
-                                    <div class="rounded-xl border border-white/10 bg-[#15171b] p-4">
+                                    <div class="group rounded-xl border border-white/10 bg-[#15171b] p-4 transition hover:border-white/25">
                                         <div class="flex items-start justify-between gap-3">
-                                            <div class="flex items-center gap-2.5">
+                                            <button
+                                                type="button"
+                                                @click="jumpToPinnedMessage(pmsg)"
+                                                :disabled="jumpingToMessageId === pmsg.id"
+                                                class="flex flex-1 items-start gap-2.5 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/70 rounded-lg"
+                                            >
                                                 <div
                                                     :style="`background-color: ${avatarColor(pmsg.sender_id)}`"
                                                     class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-[11px] font-semibold text-white"
-                                                    x-text="pmsg.sender.initials"
+                                                    x-text="pmsg.sender?.initials || '?'"
                                                 ></div>
-                                                <div>
-                                                    <span class="text-sm font-semibold text-white" x-text="pmsg.sender.name"></span>
-                                                    <span class="ml-2 text-[11px] text-zinc-500" x-text="formatLocalDateLabel(pmsg.created_at) + ' · ' + formatLocalTime(pmsg.created_at)"></span>
+                                                <div class="min-w-0 flex-1">
+                                                    <div class="flex flex-wrap items-center gap-2">
+                                                        <span class="text-sm font-semibold text-white" x-text="pmsg.sender?.name || 'Unknown User'"></span>
+                                                        <span class="text-[11px] text-zinc-500" x-text="formatLocalDateLabel(pmsg.created_at) + ' · ' + formatLocalTime(pmsg.created_at)"></span>
+                                                        <span class="ml-auto text-[11px] font-medium text-amber-300/80 opacity-0 transition group-hover:opacity-100 group-focus-within:opacity-100" x-text="jumpingToMessageId === pmsg.id ? 'Jumping...' : 'Jump to message →'"></span>
+                                                    </div>
+                                                    <div class="mt-2 text-[14px] leading-relaxed text-zinc-200">
+                                                        <span class="whitespace-pre-wrap break-words" x-html="formatMessageBody(pmsg.body)"></span>
+                                                    </div>
                                                 </div>
-                                            </div>
+                                            </button>
                                             <button
-                                                @click="togglePinMessage(pmsg)"
-                                                class="rounded-md border border-white/10 px-2 py-1 text-[11px] text-zinc-400 transition hover:bg-white/10 hover:text-white"
+                                                type="button"
+                                                @click.stop="togglePinMessage(pmsg)"
+                                                class="shrink-0 rounded-md border border-white/10 px-2 py-1 text-[11px] text-zinc-400 transition hover:bg-white/10 hover:text-white"
                                             >
                                                 Unpin
                                             </button>
                                         </div>
-                                        <div class="mt-2.5 text-[14px] leading-relaxed text-zinc-200"><span class="whitespace-pre-wrap break-words" x-html="formatMessageBody(pmsg.body)"></span></div>
                                     </div>
                                 </template>
+                            </div>
+
+                            <div x-show="!loadingMessages && hasMoreNewer" class="mt-3 flex items-center justify-center gap-2 px-5 pb-1">
+                                <button
+                                    type="button"
+                                    :disabled="loadingNewerMessages"
+                                    @click="loadNewerMessages()"
+                                    class="rounded-full border border-white/10 bg-white/[0.04] px-3.5 py-1 text-xs font-medium text-zinc-300 transition hover:bg-white/10 hover:text-white disabled:opacity-50"
+                                    x-text="loadingNewerMessages ? 'Loading newer...' : 'Load newer messages'"
+                                ></button>
+                                <button
+                                    type="button"
+                                    @click="jumpToLatestMessages()"
+                                    style="background-color: var(--relay-primary);"
+                                    class="rounded-full px-3.5 py-1 text-xs font-medium text-white transition hover:opacity-90"
+                                >
+                                    Jump to latest
+                                </button>
                             </div>
                         </div>
 
@@ -1570,6 +1687,16 @@
                         >
                             <div x-show="loadingMessages" class="flex items-center justify-center py-12 text-xs text-zinc-500">
                                 Loading messages...
+                            </div>
+
+                            <div x-show="!loadingMessages && hasMoreOlder" class="flex justify-center pb-3">
+                                <button
+                                    type="button"
+                                    :disabled="loadingOlderMessages"
+                                    @click="loadOlderMessages()"
+                                    class="rounded-full border border-white/10 bg-white/[0.04] px-3.5 py-1 text-xs font-medium text-zinc-300 transition hover:bg-white/10 hover:text-white disabled:opacity-50"
+                                    x-text="loadingOlderMessages ? 'Loading older...' : 'Load older messages'"
+                                ></button>
                             </div>
 
                             <div x-show="!loadingMessages && messages.length === 0" class="flex flex-col items-center justify-center py-16 text-center">
@@ -1589,8 +1716,10 @@
 
                                         <!-- Message Row -->
                                         <div
-                                            :class="isGroupedWithPrevious(index) ? 'py-0.5' : 'mt-2.5 py-1.5'"
-                                            class="group relative flex items-start gap-3 px-5 transition-colors duration-100 hover:bg-white/[0.03]"
+                                            :id="'relay-msg-' + msg.id"
+                                            :data-message-id="msg.id"
+                                            :class="[isGroupedWithPrevious(index) ? 'py-0.5' : 'mt-2.5 py-1.5', highlightedMessageId === msg.id ? 'relay-msg-highlight ring-2 ring-amber-400/70 bg-amber-400/15' : '']"
+                                            class="group relative flex items-start gap-3 px-5 transition-colors duration-150 hover:bg-white/[0.03]"
                                         >
                                             <!-- Hover Action Pill (Top-Right) -->
                                             <div class="pointer-events-none absolute right-5 -top-3 z-10 flex items-center gap-0.5 rounded-lg border border-white/10 bg-[#222529] p-0.5 opacity-0 shadow-lg transition-all duration-150 group-hover:pointer-events-auto group-hover:opacity-100">
@@ -1727,6 +1856,24 @@
                                         </div>
                                     </div>
                                 </template>
+                            </div>
+
+                            <div x-show="!loadingMessages && hasMoreNewer" class="mt-3 flex items-center justify-center gap-2 px-5 pb-1">
+                                <button
+                                    type="button"
+                                    :disabled="loadingNewerMessages"
+                                    @click="loadNewerMessages()"
+                                    class="rounded-full border border-white/10 bg-white/[0.04] px-3.5 py-1 text-xs font-medium text-zinc-300 transition hover:bg-white/10 hover:text-white disabled:opacity-50"
+                                    x-text="loadingNewerMessages ? 'Loading newer...' : 'Load newer messages'"
+                                ></button>
+                                <button
+                                    type="button"
+                                    @click="jumpToLatestMessages()"
+                                    style="background-color: var(--relay-primary);"
+                                    class="rounded-full px-3.5 py-1 text-xs font-medium text-white transition hover:opacity-90"
+                                >
+                                    Jump to latest
+                                </button>
                             </div>
                         </div>
 
@@ -2771,6 +2918,284 @@
             </div>
         </div>
     </div>
+
+    <!-- Slide-Over Conversation Details Drawer -->
+    <div
+        x-show="showDetailsDrawer && activeItem"
+        x-cloak
+        x-transition.opacity.duration.150ms
+        role="dialog"
+        aria-modal="true"
+        aria-label="Conversation details"
+        class="fixed inset-0 z-50 flex justify-end bg-black/60 backdrop-blur-[2px]"
+        @click.self="closeDetailsDrawer()"
+    >
+        <aside
+            x-show="showDetailsDrawer && activeItem"
+            x-transition:enter="transition ease-out duration-200 transform"
+            x-transition:enter-start="translate-x-full"
+            x-transition:enter-end="translate-x-0"
+            x-transition:leave="transition ease-in duration-150 transform"
+            x-transition:leave-start="translate-x-0"
+            x-transition:leave-end="translate-x-full"
+            class="flex h-full w-full max-w-md flex-col border-l border-white/10 bg-[#1e2025] shadow-2xl"
+        >
+            <!-- Drawer Header -->
+            <div class="flex items-start justify-between gap-3 border-b border-white/[0.08] px-5 py-4">
+                <div class="flex items-center gap-3 min-w-0">
+                    <template x-if="activeType === 'channel'">
+                        <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/[0.08] text-lg font-semibold text-zinc-200" x-text="activeItem?.visibility === 'private' ? '🔒' : '#'"></div>
+                    </template>
+                    <template x-if="activeType === 'dm' && activeItem?.is_group">
+                        <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-500/20 text-sm font-bold text-indigo-200" x-text="activeItem?.participant_count || 0"></div>
+                    </template>
+                    <template x-if="activeType === 'dm' && !activeItem?.is_group">
+                        <div class="relative shrink-0">
+                            <template x-if="activeItem?.other_user?.avatar">
+                                <img :src="activeItem.other_user.avatar" :alt="activeItem.other_user.name" class="h-10 w-10 rounded-xl object-cover" />
+                            </template>
+                            <template x-if="!activeItem?.other_user?.avatar">
+                                <div
+                                    :style="`background-color: ${avatarColor(activeItem?.other_user?.id || 1)}`"
+                                    class="flex h-10 w-10 items-center justify-center rounded-xl text-sm font-bold text-white"
+                                    x-text="activeItem?.other_user?.initials || '?'"
+                                ></div>
+                            </template>
+                            <span
+                                :class="presenceDotClass(activeItem?.other_user?.id, 'border-[#1e2025]')"
+                                class="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2"
+                            ></span>
+                        </div>
+                    </template>
+                    <div class="min-w-0">
+                        <h2 class="truncate text-base font-bold text-white" x-text="activeTitle()"></h2>
+                        <p class="mt-0.5 text-xs text-zinc-400" x-text="detailsDrawerSubtitle()"></p>
+                    </div>
+                </div>
+                <button
+                    type="button"
+                    x-ref="detailsDrawerCloseBtn"
+                    @click="closeDetailsDrawer()"
+                    class="rounded-lg p-1.5 text-zinc-400 transition hover:bg-white/10 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-white/50"
+                    aria-label="Close conversation details"
+                >
+                    <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                </button>
+            </div>
+
+            <!-- Drawer Body -->
+            <div class="relay-scroll flex-1 overflow-y-auto p-5 space-y-5">
+                <!-- Quick Actions -->
+                <div class="flex flex-wrap items-center gap-2">
+                    <button
+                        type="button"
+                        :disabled="savingNotificationPref"
+                        @click="toggleMuteConversation()"
+                        :class="currentNotificationLevel() === 'muted'
+                            ? 'border-amber-500/40 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25'
+                            : 'border-white/10 bg-[#15171b] text-zinc-200 hover:bg-white/10'"
+                        class="inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-medium transition disabled:opacity-50"
+                    >
+                        <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"/>
+                            <path x-show="currentNotificationLevel() === 'muted'" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2"/>
+                        </svg>
+                        <span x-text="currentNotificationLevel() === 'muted' ? 'Unmute' : 'Mute'"></span>
+                    </button>
+
+                    <button
+                        x-show="activeType === 'channel' && currentUser.is_admin"
+                        type="button"
+                        @click="const ch = activeItem; closeDetailsDrawer(); openEditChannelModal(ch)"
+                        class="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-[#15171b] px-3 py-2 text-xs font-medium text-zinc-200 transition hover:bg-white/10"
+                    >
+                        <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/>
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
+                        </svg>
+                        <span>Channel settings</span>
+                    </button>
+
+                    <button
+                        x-show="activeType === 'channel'"
+                        type="button"
+                        @click="const ch = activeItem; closeDetailsDrawer(); openLeaveChannelModal(ch)"
+                        class="inline-flex items-center gap-1.5 rounded-xl border border-red-500/25 bg-red-500/10 px-3 py-2 text-xs font-medium text-red-300 transition hover:bg-red-500/20"
+                    >
+                        <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/>
+                        </svg>
+                        <span>Leave channel</span>
+                    </button>
+                </div>
+
+                <!-- Topic / Description / Details -->
+                <section class="rounded-xl border border-white/10 bg-[#15171b] p-4 space-y-2.5">
+                    <h3 class="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">About</h3>
+
+                    <template x-if="activeType === 'channel'">
+                        <div class="space-y-2 text-xs">
+                            <div>
+                                <p class="text-[11px] text-zinc-500">Topic / Description</p>
+                                <p
+                                    x-show="activeItem?.description"
+                                    class="mt-0.5 whitespace-pre-wrap break-words text-sm text-zinc-200"
+                                    x-text="activeItem?.description"
+                                ></p>
+                                <p x-show="!activeItem?.description" class="mt-0.5 italic text-zinc-500">No topic or description set.</p>
+                            </div>
+                            <div class="flex flex-wrap items-center gap-2 pt-1">
+                                <span class="rounded-md bg-white/[0.07] px-2 py-0.5 text-[11px] capitalize text-zinc-300" x-text="(activeItem?.visibility || 'public') + ' channel'"></span>
+                                <span class="rounded-md bg-white/[0.07] px-2 py-0.5 text-[11px] text-zinc-300" x-text="activeItem?.post_policy === 'admins_only' ? 'Admins only' : (activeItem?.post_policy === 'selected' ? 'Selected members' : 'All members can post')"></span>
+                            </div>
+                        </div>
+                    </template>
+
+                    <template x-if="activeType === 'dm' && activeItem?.is_group">
+                        <div class="space-y-1.5 text-xs">
+                            <p class="text-[11px] text-zinc-500">Topic / Group name</p>
+                            <p class="text-sm font-medium text-zinc-200" x-text="dmTitle(activeItem)"></p>
+                            <p class="text-[11px] text-zinc-400" x-text="(activeItem?.participant_count || 0) + ' participants in this group conversation.'"></p>
+                        </div>
+                    </template>
+
+                    <template x-if="activeType === 'dm' && !activeItem?.is_group">
+                        <div class="space-y-2 text-xs">
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="text-zinc-500">Availability</span>
+                                <span class="capitalize font-medium text-zinc-200" x-text="presenceLabel(activeItem?.other_user?.id)"></span>
+                            </div>
+                            <div x-show="userStatusEmoji(activeItem?.other_user?.id) || userStatusText(activeItem?.other_user?.id)" class="flex items-center justify-between gap-2">
+                                <span class="text-zinc-500">Status</span>
+                                <span class="truncate text-zinc-200" x-text="((userStatusEmoji(activeItem?.other_user?.id) || '') + ' ' + (userStatusText(activeItem?.other_user?.id) || '')).trim()"></span>
+                            </div>
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="text-zinc-500">Email</span>
+                                <span class="truncate text-zinc-200" x-text="activeItem?.other_user?.email || 'Not provided'"></span>
+                            </div>
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="text-zinc-500">Role</span>
+                                <span class="text-zinc-200" x-text="activeItem?.other_user?.is_admin ? 'Workspace Admin' : 'Member'"></span>
+                            </div>
+                        </div>
+                    </template>
+                </section>
+
+                <!-- Notification Preferences -->
+                <section class="rounded-xl border border-white/10 bg-[#15171b] p-4 space-y-2.5">
+                    <div class="flex items-center justify-between">
+                        <h3 class="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Notifications</h3>
+                        <span x-show="savingNotificationPref" class="text-[10px] text-zinc-400">Saving...</span>
+                    </div>
+
+                    <div role="radiogroup" aria-label="Conversation notification preferences" class="space-y-1.5">
+                        <template x-for="opt in notificationPreferenceOptions" :key="'notif-' + opt.value">
+                            <button
+                                type="button"
+                                role="radio"
+                                :aria-checked="currentNotificationLevel() === opt.value"
+                                :disabled="savingNotificationPref"
+                                @click="setNotificationPreference(opt.value)"
+                                :class="currentNotificationLevel() === opt.value
+                                    ? 'border-indigo-400/60 bg-indigo-500/15 text-white'
+                                    : 'border-white/[0.07] bg-white/[0.02] text-zinc-300 hover:bg-white/[0.06]'"
+                                class="flex w-full items-start justify-between gap-3 rounded-xl border px-3 py-2.5 text-left transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 disabled:opacity-60"
+                            >
+                                <div class="min-w-0">
+                                    <p class="text-xs font-semibold" x-text="opt.label"></p>
+                                    <p class="mt-0.5 text-[11px] text-zinc-400" x-text="opt.description"></p>
+                                </div>
+                                <span
+                                    :class="currentNotificationLevel() === opt.value ? 'border-indigo-400 bg-indigo-400' : 'border-zinc-500 bg-transparent'"
+                                    class="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-2"
+                                >
+                                    <span x-show="currentNotificationLevel() === opt.value" class="h-1.5 w-1.5 rounded-full bg-white"></span>
+                                </span>
+                            </button>
+                        </template>
+                    </div>
+                </section>
+
+                <!-- Member List -->
+                <section class="rounded-xl border border-white/10 bg-[#15171b] p-4 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <h3 class="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Members</h3>
+                        <span class="rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-medium tabular-nums text-zinc-300" x-text="drawerMembersCount()"></span>
+                    </div>
+
+                    <div x-show="loadingDrawerMembers" class="py-6 text-center text-xs text-zinc-400">
+                        Loading members...
+                    </div>
+
+                    <div x-show="!loadingDrawerMembers && drawerMembersError" class="rounded-xl border border-red-500/30 bg-red-950/30 p-3 text-center">
+                        <p class="text-xs text-red-200" x-text="drawerMembersError"></p>
+                        <button type="button" @click="loadDrawerMembers()" class="mt-2 rounded-lg border border-white/10 px-3 py-1 text-xs text-white hover:bg-white/10">Retry</button>
+                    </div>
+
+                    <div x-show="!loadingDrawerMembers && !drawerMembersError && drawerMembersList().length === 0" class="py-6 text-center text-xs text-zinc-500">
+                        No members recorded yet.
+                    </div>
+
+                    <div x-show="!loadingDrawerMembers && !drawerMembersError && drawerMembersList().length > 0" class="space-y-2">
+                        <template x-for="m in drawerMembersList()" :key="'drw-m-' + m.id">
+                            <div class="flex items-center justify-between gap-2.5 rounded-xl border border-white/[0.06] bg-[#1a1d21] px-3 py-2">
+                                <div class="flex items-center gap-2.5 min-w-0">
+                                    <span class="relative shrink-0">
+                                        <template x-if="m.avatar">
+                                            <img :src="m.avatar" :alt="m.name" class="h-8 w-8 rounded-lg object-cover" />
+                                        </template>
+                                        <template x-if="!m.avatar">
+                                            <span :style="`background-color: ${avatarColor(m.id)}`" class="flex h-8 w-8 items-center justify-center rounded-lg text-xs font-semibold text-white" x-text="m.initials || '?'"></span>
+                                        </template>
+                                        <span :class="presenceDotClass(m.id, 'border-[#1a1d21]')" class="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2"></span>
+                                    </span>
+                                    <div class="min-w-0">
+                                        <p class="truncate text-xs font-semibold text-white">
+                                            <span x-text="m.name"></span>
+                                            <span x-show="m.id === currentUser.id" class="ml-1 text-[10px] font-normal text-zinc-400">(you)</span>
+                                        </p>
+                                        <p class="truncate text-[11px] text-zinc-400">
+                                            <span class="capitalize" x-text="presenceLabel(m.id)"></span>
+                                            <span x-show="userStatusEmoji(m.id) || userStatusText(m.id)" x-text="' · ' + ((userStatusEmoji(m.id) || '') + ' ' + (userStatusText(m.id) || '')).trim()"></span>
+                                        </p>
+                                    </div>
+                                </div>
+
+                                <div class="flex shrink-0 items-center gap-1.5">
+                                    <template x-if="activeType === 'channel' && drawerMembersCanManage">
+                                        <select
+                                            :value="m.role"
+                                            :disabled="updatingMemberRoleId === m.id"
+                                            @change="updateChannelMemberRole(m, $event.target.value)"
+                                            class="rounded-lg border border-white/10 bg-[#15171b] px-2 py-1 text-[11px] text-white focus:outline-none disabled:opacity-50"
+                                            :aria-label="'Role for ' + m.name"
+                                        >
+                                            <option value="owner">Owner</option>
+                                            <option value="admin">Admin</option>
+                                            <option value="member">Member</option>
+                                        </select>
+                                    </template>
+                                    <template x-if="!(activeType === 'channel' && drawerMembersCanManage)">
+                                        <span class="rounded bg-white/10 px-2 py-0.5 text-[10px] capitalize text-zinc-300" x-text="m.role || 'member'"></span>
+                                    </template>
+                                    <button
+                                        x-show="activeType === 'dm' && activeItem?.is_group && m.id !== currentUser.id"
+                                        type="button"
+                                        @click="closeDetailsDrawer(); startDmWith(m)"
+                                        class="rounded-lg border border-white/10 px-2 py-1 text-[10px] text-zinc-300 transition hover:bg-white/10 hover:text-white"
+                                    >
+                                        DM
+                                    </button>
+                                </div>
+                            </div>
+                        </template>
+                    </div>
+                </section>
+            </div>
+        </aside>
+    </div>
 </div>
 
 <script>
@@ -2875,6 +3300,32 @@ function relayApp() {
 
         showGroupMembersModal: false,
 
+        showDetailsDrawer: false,
+        drawerMembers: [],
+        drawerMembersCanManage: false,
+        loadingDrawerMembers: false,
+        drawerMembersError: '',
+        savingNotificationPref: false,
+        notificationPreferenceOptions: [
+            { value: 'all', label: 'All messages', description: 'Notify for every new message' },
+            { value: 'mentions', label: 'Mentions only', description: 'Only notify when you are @mentioned' },
+            { value: 'muted', label: 'Muted', description: 'Mute notifications and dim unread badges' },
+        ],
+
+        pinnedItems: [],
+        pinsLoadedKey: null,
+        pinsRequestSeq: 0,
+        loadingPins: false,
+        pinsError: '',
+
+        hasMoreOlder: false,
+        hasMoreNewer: false,
+        loadingOlderMessages: false,
+        loadingNewerMessages: false,
+        highlightedMessageId: null,
+        highlightTimer: null,
+        jumpingToMessageId: null,
+
         messagesRequestSeq: 0,
         searchingUsers: false,
         userSearchSeq: 0,
@@ -2882,6 +3333,12 @@ function relayApp() {
         toastMessage: '',
         toastType: 'info',
         toastTimer: null,
+        copyTimer: null,
+        liveSyncInterval: null,
+        heartbeatInterval: null,
+        _boundMarkInteraction: null,
+        _boundVisibilityChange: null,
+        _boundPageHide: null,
 
         activeType: null,
         activeId: null,
@@ -2945,12 +3402,60 @@ function relayApp() {
             this.startPresenceHeartbeat();
         },
 
+        destroy() {
+            if (this.liveSyncInterval) {
+                clearInterval(this.liveSyncInterval);
+                this.liveSyncInterval = null;
+            }
+            if (this.heartbeatInterval) {
+                clearInterval(this.heartbeatInterval);
+                this.heartbeatInterval = null;
+            }
+            if (this.toastTimer) {
+                clearTimeout(this.toastTimer);
+                this.toastTimer = null;
+            }
+            if (this.copyTimer) {
+                clearTimeout(this.copyTimer);
+                this.copyTimer = null;
+            }
+            if (this.highlightTimer) {
+                clearTimeout(this.highlightTimer);
+                this.highlightTimer = null;
+            }
+            if (this.profileForm.avatarPreview && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+                URL.revokeObjectURL(this.profileForm.avatarPreview);
+                this.profileForm.avatarPreview = null;
+            }
+            if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+                if (this._boundMarkInteraction) {
+                    ['mousemove', 'keydown', 'mousedown', 'touchstart'].forEach((evt) => {
+                        window.removeEventListener(evt, this._boundMarkInteraction);
+                    });
+                    this._boundMarkInteraction = null;
+                }
+                if (this._boundPageHide) {
+                    window.removeEventListener('pagehide', this._boundPageHide);
+                    this._boundPageHide = null;
+                }
+            }
+            if (typeof document !== 'undefined' && typeof document.removeEventListener === 'function' && this._boundVisibilityChange) {
+                document.removeEventListener('visibilitychange', this._boundVisibilityChange);
+                this._boundVisibilityChange = null;
+            }
+            if (this.echo && typeof this.echo.disconnect === 'function') {
+                this.echo.disconnect();
+            }
+            this.subscribedChannels.clear();
+        },
+
         showToast(message, type = 'info') {
             this.toastMessage = message;
             this.toastType = type;
             if (this.toastTimer) clearTimeout(this.toastTimer);
             this.toastTimer = setTimeout(() => {
                 this.toastMessage = '';
+                this.toastTimer = null;
             }, 3500);
         },
 
@@ -2973,6 +3478,7 @@ function relayApp() {
             this.showLeaveChannelModal = false;
             this.showChannelMembersModal = false;
             this.showGroupMembersModal = false;
+            this.showDetailsDrawer = false;
         },
 
         toggleWorkspaceMenu() {
@@ -3194,11 +3700,16 @@ function relayApp() {
         async openDraftsView() {
             this.viewingDrafts = true;
             this.composingNew = false;
+            this.showDetailsDrawer = false;
             this.sidebarOpen = false;
-            const data = await this.fetchJson(`${baseUrl}/drafts`);
-            this.drafts = data.drafts || [];
-            this.scheduled = data.scheduled || [];
-            this.sentMessages = data.sent || [];
+            try {
+                const data = await this.fetchJson(`${baseUrl}/drafts`);
+                this.drafts = data.drafts || [];
+                this.scheduled = data.scheduled || [];
+                this.sentMessages = data.sent || [];
+            } catch (_) {
+                // Error toast handled by fetchJson
+            }
         },
 
         async saveCurrentAsDraft() {
@@ -3210,16 +3721,20 @@ function relayApp() {
                 channel_id: this.activeType === 'channel' ? this.activeId : null,
                 conversation_id: this.activeType === 'dm' ? this.activeId : null,
             };
-            const data = this.activeDraftId
-                ? await this.fetchJson(`${baseUrl}/drafts/${this.activeDraftId}`, { method: 'PATCH', body: JSON.stringify({ body }) })
-                : await this.fetchJson(`${baseUrl}/drafts`, { method: 'POST', body: JSON.stringify(payload) });
+            try {
+                const data = this.activeDraftId
+                    ? await this.fetchJson(`${baseUrl}/drafts/${this.activeDraftId}`, { method: 'PATCH', body: JSON.stringify({ body }) })
+                    : await this.fetchJson(`${baseUrl}/drafts`, { method: 'POST', body: JSON.stringify(payload) });
 
-            if (data.draft) {
-                this.drafts = this.drafts.filter((d) => d.id !== data.draft.id);
-                this.drafts.unshift(data.draft);
+                if (data.draft) {
+                    this.drafts = this.drafts.filter((d) => d.id !== data.draft.id);
+                    this.drafts.unshift(data.draft);
+                }
+                this.draft = '';
+                this.activeDraftId = null;
+            } catch (_) {
+                // Error toast handled by fetchJson
             }
-            this.draft = '';
-            this.activeDraftId = null;
         },
 
         loadDraftIntoComposer(d) {
@@ -3240,18 +3755,26 @@ function relayApp() {
         },
 
         async sendDraftItemNow(item) {
-            await this.fetchJson(`${baseUrl}/drafts/${item.id}/send`, { method: 'POST' });
-            this.drafts = this.drafts.filter((d) => d.id !== item.id);
-            this.scheduled = this.scheduled.filter((s) => s.id !== item.id);
-            if (this.viewingDrafts) {
-                await this.openDraftsView();
+            try {
+                await this.fetchJson(`${baseUrl}/drafts/${item.id}/send`, { method: 'POST' });
+                this.drafts = this.drafts.filter((d) => d.id !== item.id);
+                this.scheduled = this.scheduled.filter((s) => s.id !== item.id);
+                if (this.viewingDrafts) {
+                    await this.openDraftsView();
+                }
+            } catch (_) {
+                // Error toast handled by fetchJson
             }
         },
 
         async deleteDraftItem(item) {
-            await this.fetchJson(`${baseUrl}/drafts/${item.id}`, { method: 'DELETE' });
-            this.drafts = this.drafts.filter((d) => d.id !== item.id);
-            this.scheduled = this.scheduled.filter((s) => s.id !== item.id);
+            try {
+                await this.fetchJson(`${baseUrl}/drafts/${item.id}`, { method: 'DELETE' });
+                this.drafts = this.drafts.filter((d) => d.id !== item.id);
+                this.scheduled = this.scheduled.filter((s) => s.id !== item.id);
+            } catch (_) {
+                // Error toast handled by fetchJson
+            }
         },
 
         schedulePresets() {
@@ -3296,56 +3819,214 @@ function relayApp() {
                 channel_id: this.activeType === 'channel' ? this.activeId : null,
                 conversation_id: this.activeType === 'dm' ? this.activeId : null,
             };
-            const data = await this.fetchJson(`${baseUrl}/drafts`, {
-                method: 'POST',
-                body: JSON.stringify(payload),
-            });
-            if (data.draft) {
-                this.scheduled.push(data.draft);
+            try {
+                const data = await this.fetchJson(`${baseUrl}/drafts`, {
+                    method: 'POST',
+                    body: JSON.stringify(payload),
+                });
+                if (data.draft) {
+                    this.scheduled.push(data.draft);
+                }
+                if (this.activeDraftId) {
+                    await this.fetchJson(`${baseUrl}/drafts/${this.activeDraftId}`, { method: 'DELETE' }, true);
+                    this.drafts = this.drafts.filter((d) => d.id !== this.activeDraftId);
+                    this.activeDraftId = null;
+                }
+                this.draft = '';
+            } catch (_) {
+                // Error toast handled by fetchJson
             }
-            if (this.activeDraftId) {
-                await this.fetchJson(`${baseUrl}/drafts/${this.activeDraftId}`, { method: 'DELETE' }, true);
-                this.drafts = this.drafts.filter((d) => d.id !== this.activeDraftId);
-                this.activeDraftId = null;
-            }
-            this.draft = '';
+        },
+
+        activeThreadKey() {
+            if (!this.activeType || !this.activeId) return null;
+            return `${this.activeType}:${this.activeId}`;
         },
 
         pinnedMessages() {
+            const key = this.activeThreadKey();
+            if (key && this.pinsLoadedKey === key) {
+                return this.pinnedItems;
+            }
             return this.messages.filter((m) => Boolean(m.is_pinned));
         },
 
+        async openPinsTab() {
+            this.activeTab = 'pins';
+            await this.loadPinsForActive();
+        },
+
+        async loadPinsForActive(silent = false) {
+            if (!this.activeItem || !this.activeType || !this.activeId) return;
+            const key = this.activeThreadKey();
+            const seq = ++this.pinsRequestSeq;
+            if (!silent) {
+                this.loadingPins = true;
+                this.pinsError = '';
+            }
+            const url = this.activeType === 'channel'
+                ? `${baseUrl}/channels/${this.activeId}/pins`
+                : `${baseUrl}/dms/${this.activeId}/pins`;
+            try {
+                const data = await this.fetchJson(url, {}, silent);
+                if (seq !== this.pinsRequestSeq || key !== this.activeThreadKey()) return;
+                if (Array.isArray(data?.pins)) {
+                    this.pinnedItems = data.pins;
+                    this.pinsLoadedKey = key;
+                }
+            } catch (err) {
+                if (seq !== this.pinsRequestSeq || key !== this.activeThreadKey()) return;
+                if (!silent) {
+                    this.pinsError = err?.message || 'Failed to load pinned messages.';
+                }
+            } finally {
+                if (!silent && seq === this.pinsRequestSeq) {
+                    this.loadingPins = false;
+                }
+            }
+        },
+
+        scrollMessageIntoView(messageId) {
+            const domId = `relay-msg-${messageId}`;
+            const el = (typeof document !== 'undefined' && typeof document.getElementById === 'function')
+                ? document.getElementById(domId)
+                : (this.$refs?.messageFeed?.querySelector?.(`[data-message-id="${messageId}"]`) || null);
+
+            if (el && typeof el.scrollIntoView === 'function') {
+                el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+        },
+
+        flashHighlightMessage(messageId) {
+            if (this.highlightTimer) {
+                clearTimeout(this.highlightTimer);
+                this.highlightTimer = null;
+            }
+            this.highlightedMessageId = messageId;
+            this.highlightTimer = setTimeout(() => {
+                if (this.highlightedMessageId === messageId) {
+                    this.highlightedMessageId = null;
+                }
+                this.highlightTimer = null;
+            }, 2400);
+        },
+
+        async jumpToPinnedMessage(pmsg) {
+            if (!pmsg || !this.activeItem) return;
+            const targetId = pmsg.id;
+            const expectedKey = this.activeThreadKey();
+
+            this.activeTab = 'messages';
+
+            if (this.messages.some((m) => m.id === targetId)) {
+                this.$nextTick(() => {
+                    this.scrollMessageIntoView(targetId);
+                    this.flashHighlightMessage(targetId);
+                });
+                return;
+            }
+
+            const seq = ++this.messagesRequestSeq;
+            this.jumpingToMessageId = targetId;
+            this.loadingMessages = true;
+
+            const baseThreadUrl = this.activeType === 'channel'
+                ? `${baseUrl}/channels/${this.activeId}/messages`
+                : `${baseUrl}/dms/${this.activeId}/messages`;
+
+            try {
+                const data = await this.fetchJson(`${baseThreadUrl}?around_id=${encodeURIComponent(targetId)}`);
+                if (seq !== this.messagesRequestSeq || expectedKey !== this.activeThreadKey()) return;
+
+                const loaded = Array.isArray(data.messages) ? data.messages : [];
+                if (!loaded.some((m) => m.id === targetId)) {
+                    this.showToast('Pinned message could not be found in this conversation.', 'error');
+                    this.pinnedItems = this.pinnedItems.filter((p) => p.id !== targetId);
+                    return;
+                }
+
+                this.messages = loaded;
+                this.hasMoreOlder = Boolean(data.has_more_older);
+                this.hasMoreNewer = Boolean(data.has_more_newer);
+                if (this.activeType === 'channel' && typeof data.can_post === 'boolean' && this.activeItem) {
+                    this.activeItem.can_post = data.can_post;
+                }
+
+                this.$nextTick(() => {
+                    this.scrollMessageIntoView(targetId);
+                    this.flashHighlightMessage(targetId);
+                });
+            } catch (_) {
+                // Keep existing feed intact; error toast handled by fetchJson
+            } finally {
+                if (seq === this.messagesRequestSeq) {
+                    this.loadingMessages = false;
+                }
+                if (this.jumpingToMessageId === targetId) {
+                    this.jumpingToMessageId = null;
+                }
+            }
+        },
+
         async togglePinMessage(msg) {
-            const data = await this.fetchJson(`${baseUrl}/messages/${msg.id}/pin`, {
-                method: 'POST',
-            });
-            if (data.message) {
-                const idx = this.messages.findIndex((m) => m.id === msg.id);
-                if (idx !== -1) this.messages[idx] = data.message;
+            try {
+                const data = await this.fetchJson(`${baseUrl}/messages/${msg.id}/pin`, {
+                    method: 'POST',
+                });
+                if (data.message) {
+                    const idx = this.messages.findIndex((m) => m.id === msg.id);
+                    if (idx !== -1) this.messages[idx] = data.message;
+
+                    if (data.message.is_pinned) {
+                        this.pinnedItems = [data.message, ...this.pinnedItems.filter((p) => p.id !== data.message.id)];
+                    } else {
+                        this.pinnedItems = this.pinnedItems.filter((p) => p.id !== data.message.id);
+                    }
+                }
+            } catch (_) {
+                // Error toast handled by fetchJson
             }
         },
 
         insertLink() {
-            const url = prompt('Enter URL (https://...):');
-            if (!url) return;
-            this.wrapSelection('[', `](${url})`);
+            const raw = prompt('Enter URL (https://...):');
+            if (!raw) return;
+            const trimmed = raw.trim();
+            if (!/^https?:\/\/[^\s<>"']+$/i.test(trimmed)) {
+                this.showToast('Please enter a valid http:// or https:// URL.', 'error');
+                return;
+            }
+            this.wrapSelection('[', `](${trimmed})`);
         },
 
         formatMessageBody(body) {
             const escaped = String(body || '')
                 .replace(/&/g, '&amp;')
                 .replace(/</g, '&lt;')
-                .replace(/>/g, '&gt;');
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
 
-            return escaped
-                .replace(/```([\s\S]*?)```/g, '<pre class="my-1 overflow-x-auto rounded-lg bg-black/40 p-2.5 font-mono text-xs text-zinc-200"><code>$1</code></pre>')
-                .replace(/`([^`]+)`/g, '<code class="rounded bg-white/10 px-1.5 py-0.5 font-mono text-[12.5px] text-amber-300">$1</code>')
-                .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener" class="text-indigo-400 underline hover:text-indigo-300">$1</a>')
+            const codeTokens = [];
+            const stashCode = (html) => {
+                const idx = codeTokens.length;
+                codeTokens.push(html);
+                return `\u0000CODE${idx}\u0000`;
+            };
+
+            const withCodePlaceholders = escaped
+                .replace(/```([\s\S]*?)```/g, (_, code) => stashCode(`<pre class="my-1 overflow-x-auto rounded-lg bg-black/40 p-2.5 font-mono text-xs text-zinc-200"><code>${code}</code></pre>`))
+                .replace(/`([^`]+)`/g, (_, code) => stashCode(`<code class="rounded bg-white/10 px-1.5 py-0.5 font-mono text-[12.5px] text-amber-300">${code}</code>`));
+
+            const formatted = withCodePlaceholders
+                .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)<>"']+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer" class="text-indigo-400 underline hover:text-indigo-300">$1</a>')
                 .replace(/\*\*([^*]+)\*\*/g, '<strong class="font-semibold text-white">$1</strong>')
                 .replace(/__([^_]+)__/g, '<span class="underline">$1</span>')
                 .replace(/\*([^*]+)\*/g, '<em class="italic">$1</em>')
                 .replace(/~~([^~]+)~~/g, '<del class="line-through opacity-75">$1</del>')
                 .replace(/^&gt;\s?(.*)$/gm, '<span class="block border-l-2 border-zinc-500 pl-2.5 text-zinc-300">$1</span>');
+
+            return formatted.replace(/\u0000CODE(\d+)\u0000/g, (_, idx) => codeTokens[Number(idx)] || '');
         },
 
         wrapSelection(prefix, suffix) {
@@ -3394,8 +4075,10 @@ function relayApp() {
         copyMessage(msg) {
             navigator.clipboard?.writeText(msg.body || '');
             this.copiedId = msg.id;
-            setTimeout(() => {
+            if (this.copyTimer) clearTimeout(this.copyTimer);
+            this.copyTimer = setTimeout(() => {
                 if (this.copiedId === msg.id) this.copiedId = null;
+                this.copyTimer = null;
             }, 1500);
         },
 
@@ -3412,22 +4095,33 @@ function relayApp() {
         async saveEditMessage(msg) {
             const body = this.editingBody.trim();
             if (!body) return;
-            const data = await this.fetchJson(`${baseUrl}/messages/${msg.id}`, {
-                method: 'PATCH',
-                body: JSON.stringify({ body }),
-            });
-            if (data.message) {
-                const idx = this.messages.findIndex((m) => m.id === msg.id);
-                if (idx !== -1) this.messages[idx] = data.message;
+            try {
+                const data = await this.fetchJson(`${baseUrl}/messages/${msg.id}`, {
+                    method: 'PATCH',
+                    body: JSON.stringify({ body }),
+                });
+                if (data.message) {
+                    const idx = this.messages.findIndex((m) => m.id === msg.id);
+                    if (idx !== -1) this.messages[idx] = data.message;
+                    const pIdx = this.pinnedItems.findIndex((p) => p.id === msg.id);
+                    if (pIdx !== -1) this.pinnedItems[pIdx] = data.message;
+                }
+                this.cancelEditMessage();
+            } catch (_) {
+                // Error toast handled by fetchJson
             }
-            this.cancelEditMessage();
         },
 
         async deleteMessage(msg) {
-            await this.fetchJson(`${baseUrl}/messages/${msg.id}`, {
-                method: 'DELETE',
-            });
-            this.messages = this.messages.filter((m) => m.id !== msg.id);
+            try {
+                await this.fetchJson(`${baseUrl}/messages/${msg.id}`, {
+                    method: 'DELETE',
+                });
+                this.messages = this.messages.filter((m) => m.id !== msg.id);
+                this.pinnedItems = this.pinnedItems.filter((p) => p.id !== msg.id);
+            } catch (_) {
+                // Error toast handled by fetchJson
+            }
         },
 
         autoResize(el) {
@@ -3479,14 +4173,17 @@ function relayApp() {
         },
 
         startLiveSync() {
-            setInterval(async () => {
+            if (this.liveSyncInterval) {
+                clearInterval(this.liveSyncInterval);
+            }
+            this.liveSyncInterval = setInterval(async () => {
                 if (document.hidden) return;
 
                 try {
                     const data = await this.fetchJson(`${baseUrl}/bootstrap`, {}, true);
                     this.mergeBootstrap(data);
 
-                    if (!this.echoConnected && !this.composingNew && this.activeItem) {
+                    if (!this.echoConnected && !this.composingNew && this.activeItem && !this.hasMoreNewer) {
                         await this.silentRefreshActiveMessages();
                     }
                 } catch (_) {
@@ -3497,26 +4194,31 @@ function relayApp() {
 
         startPresenceHeartbeat() {
             const intervalMs = Math.max(10, Number(presenceConfig?.heartbeat_interval_seconds || 25)) * 1000;
-            const markInteraction = () => {
+            if (this.heartbeatInterval) {
+                clearInterval(this.heartbeatInterval);
+            }
+
+            this._boundMarkInteraction = () => {
                 this.lastInteractionAt = Date.now();
             };
-
-            ['mousemove', 'keydown', 'mousedown', 'touchstart'].forEach((evt) => {
-                window.addEventListener(evt, markInteraction, { passive: true });
-            });
-
-            document.addEventListener('visibilitychange', () => {
+            this._boundVisibilityChange = () => {
                 if (!document.hidden) {
                     this.lastInteractionAt = Date.now();
                     this.sendPresenceHeartbeat(true);
                 }
-            });
-
-            window.addEventListener('pagehide', () => {
+            };
+            this._boundPageHide = () => {
                 this.markPresenceOffline();
+            };
+
+            ['mousemove', 'keydown', 'mousedown', 'touchstart'].forEach((evt) => {
+                window.addEventListener(evt, this._boundMarkInteraction, { passive: true });
             });
 
-            setInterval(() => {
+            document.addEventListener('visibilitychange', this._boundVisibilityChange);
+            window.addEventListener('pagehide', this._boundPageHide);
+
+            this.heartbeatInterval = setInterval(() => {
                 if (document.hidden) return;
                 const isRecentlyActive = (Date.now() - this.lastInteractionAt) < 120000;
                 this.sendPresenceHeartbeat(isRecentlyActive);
@@ -3684,7 +4386,7 @@ function relayApp() {
         },
 
         async silentRefreshActiveMessages() {
-            if (!this.activeItem) return;
+            if (!this.activeItem || this.hasMoreNewer) return;
             const url = this.activeType === 'channel'
                 ? `${baseUrl}/channels/${this.activeId}/messages`
                 : `${baseUrl}/dms/${this.activeId}/messages`;
@@ -3769,14 +4471,14 @@ function relayApp() {
                 }
             }
             if (!this.composingNew && this.activeType === type && this.activeId === targetId) {
-                if (!this.messages.some((m) => m.id === message.id)) {
+                if (!this.hasMoreNewer && !this.messages.some((m) => m.id === message.id)) {
                     this.messages.push(message);
                     this.scrollToBottom();
                 }
                 const readUrl = type === 'channel'
                     ? `${baseUrl}/channels/${targetId}/read`
                     : `${baseUrl}/dms/${targetId}/read`;
-                this.fetchJson(readUrl, { method: 'POST' });
+                this.fetchJson(readUrl, { method: 'POST' }, true).catch(() => {});
             } else {
                 const list = type === 'channel' ? this.channels : this.conversations;
                 const item = list.find((i) => i.id === targetId);
@@ -3794,6 +4496,22 @@ function relayApp() {
             return this.dmTitle(this.activeItem);
         },
 
+        resetThreadViewState() {
+            this.hasMoreOlder = false;
+            this.hasMoreNewer = false;
+            this.loadingOlderMessages = false;
+            this.loadingNewerMessages = false;
+            this.jumpingToMessageId = null;
+            this.pinnedItems = [];
+            this.pinsLoadedKey = null;
+            this.pinsError = '';
+            this.highlightedMessageId = null;
+            if (this.highlightTimer) {
+                clearTimeout(this.highlightTimer);
+                this.highlightTimer = null;
+            }
+        },
+
         async selectChannel(channel) {
             this.viewingDrafts = false;
             this.composingNew = false;
@@ -3804,8 +4522,14 @@ function relayApp() {
             this.activeItem = channel;
             this.sidebarOpen = false;
             channel.unread_count = 0;
+            this.resetThreadViewState();
+
+            if (this.showDetailsDrawer) {
+                this.loadDrawerMembers();
+            }
 
             await this.loadMessages(`${baseUrl}/channels/${channel.id}/messages`);
+            this.loadPinsForActive(true);
         },
 
         async selectDm(dm) {
@@ -3818,18 +4542,28 @@ function relayApp() {
             this.activeItem = dm;
             this.sidebarOpen = false;
             dm.unread_count = 0;
+            this.resetThreadViewState();
+
+            if (this.showDetailsDrawer) {
+                this.loadDrawerMembers();
+            }
 
             await this.loadMessages(`${baseUrl}/dms/${dm.id}/messages`);
+            this.loadPinsForActive(true);
         },
 
         async loadMessages(url) {
             const seq = ++this.messagesRequestSeq;
             this.loadingMessages = true;
             this.messages = [];
+            this.hasMoreOlder = false;
+            this.hasMoreNewer = false;
             try {
                 const data = await this.fetchJson(url);
                 if (seq !== this.messagesRequestSeq) return;
                 this.messages = data.messages || [];
+                this.hasMoreOlder = Boolean(data.has_more_older);
+                this.hasMoreNewer = Boolean(data.has_more_newer);
                 if (this.activeType === 'channel' && typeof data.can_post === 'boolean' && this.activeItem) {
                     this.activeItem.can_post = data.can_post;
                 }
@@ -3842,6 +4576,76 @@ function relayApp() {
                     this.loadingMessages = false;
                 }
             }
+        },
+
+        async loadOlderMessages() {
+            if (!this.activeItem || !this.hasMoreOlder || this.loadingOlderMessages || this.messages.length === 0) return;
+            const beforeId = this.messages[0].id;
+            const expectedKey = this.activeThreadKey();
+            const seq = this.messagesRequestSeq;
+            this.loadingOlderMessages = true;
+
+            const feedEl = this.$refs?.messageFeed;
+            const prevScrollHeight = feedEl?.scrollHeight || 0;
+            const prevScrollTop = feedEl?.scrollTop || 0;
+
+            const url = this.activeType === 'channel'
+                ? `${baseUrl}/channels/${this.activeId}/messages?before_id=${encodeURIComponent(beforeId)}`
+                : `${baseUrl}/dms/${this.activeId}/messages?before_id=${encodeURIComponent(beforeId)}`;
+
+            try {
+                const data = await this.fetchJson(url);
+                if (seq !== this.messagesRequestSeq || expectedKey !== this.activeThreadKey()) return;
+                const older = Array.isArray(data.messages) ? data.messages : [];
+                const existingIds = new Set(this.messages.map((m) => m.id));
+                const merged = [...older.filter((m) => !existingIds.has(m.id)), ...this.messages];
+                this.messages = merged;
+                this.hasMoreOlder = Boolean(data.has_more_older);
+
+                this.$nextTick(() => {
+                    if (feedEl) {
+                        const delta = (feedEl.scrollHeight || 0) - prevScrollHeight;
+                        feedEl.scrollTop = prevScrollTop + delta;
+                    }
+                });
+            } catch (_) {
+                // Error toast handled by fetchJson
+            } finally {
+                this.loadingOlderMessages = false;
+            }
+        },
+
+        async loadNewerMessages() {
+            if (!this.activeItem || !this.hasMoreNewer || this.loadingNewerMessages || this.messages.length === 0) return;
+            const afterId = this.messages[this.messages.length - 1].id;
+            const expectedKey = this.activeThreadKey();
+            const seq = this.messagesRequestSeq;
+            this.loadingNewerMessages = true;
+
+            const url = this.activeType === 'channel'
+                ? `${baseUrl}/channels/${this.activeId}/messages?after_id=${encodeURIComponent(afterId)}`
+                : `${baseUrl}/dms/${this.activeId}/messages?after_id=${encodeURIComponent(afterId)}`;
+
+            try {
+                const data = await this.fetchJson(url);
+                if (seq !== this.messagesRequestSeq || expectedKey !== this.activeThreadKey()) return;
+                const newer = Array.isArray(data.messages) ? data.messages : [];
+                const existingIds = new Set(this.messages.map((m) => m.id));
+                this.messages = [...this.messages, ...newer.filter((m) => !existingIds.has(m.id))];
+                this.hasMoreNewer = Boolean(data.has_more_newer);
+            } catch (_) {
+                // Error toast handled by fetchJson
+            } finally {
+                this.loadingNewerMessages = false;
+            }
+        },
+
+        async jumpToLatestMessages() {
+            if (!this.activeItem) return;
+            const url = this.activeType === 'channel'
+                ? `${baseUrl}/channels/${this.activeId}/messages`
+                : `${baseUrl}/dms/${this.activeId}/messages`;
+            await this.loadMessages(url);
         },
 
         async sendMessage() {
@@ -3858,11 +4662,13 @@ function relayApp() {
                     method: 'POST',
                     body: JSON.stringify({ body }),
                 });
-                if (data.message && !this.messages.some((m) => m.id === data.message.id)) {
+                if (this.hasMoreNewer) {
+                    await this.jumpToLatestMessages();
+                } else if (data.message && !this.messages.some((m) => m.id === data.message.id)) {
                     this.messages.push(data.message);
                 }
                 if (this.activeDraftId) {
-                    await this.fetchJson(`${baseUrl}/drafts/${this.activeDraftId}`, { method: 'DELETE' }, true);
+                    await this.fetchJson(`${baseUrl}/drafts/${this.activeDraftId}`, { method: 'DELETE' }, true).catch(() => {});
                     this.drafts = this.drafts.filter((d) => d.id !== this.activeDraftId);
                     this.activeDraftId = null;
                 }
@@ -3871,6 +4677,8 @@ function relayApp() {
                     this.$refs.composerInput.style.height = 'auto';
                 }
                 this.scrollToBottom();
+            } catch (_) {
+                // Error toast handled by fetchJson
             } finally {
                 this.sending = false;
             }
@@ -3977,6 +4785,8 @@ function relayApp() {
                 this.groupChatName = '';
 
                 await this.upsertAndSelectConversation(data.conversation, Boolean(data.deduplicated));
+            } catch (_) {
+                // Error toast handled by fetchJson
             } finally {
                 this.startingConversation = false;
             }
@@ -3995,6 +4805,8 @@ function relayApp() {
                 this.groupChatName = '';
 
                 await this.upsertAndSelectConversation(data.conversation, false);
+            } catch (_) {
+                // Error toast handled by fetchJson
             } finally {
                 this.startingConversation = false;
             }
@@ -4016,6 +4828,8 @@ function relayApp() {
                 this.groupChatName = '';
 
                 await this.upsertAndSelectConversation(data.conversation, Boolean(data.deduplicated));
+            } catch (_) {
+                // Error toast handled by fetchJson
             } finally {
                 this.startingConversation = false;
             }
@@ -4109,6 +4923,8 @@ function relayApp() {
                     }
                     this.showToast(`Joined #${data.channel.name}`);
                 }
+            } catch (_) {
+                // Error toast handled by fetchJson
             } finally {
                 this.channelActionLoadingId = null;
             }
@@ -4193,8 +5009,163 @@ function relayApp() {
             }
         },
 
+        async openDetailsDrawer() {
+            if (!this.activeItem) return;
+            this.showDetailsDrawer = true;
+            await this.loadDrawerMembers();
+            this.$nextTick(() => this.$refs.detailsDrawerCloseBtn?.focus?.());
+        },
+
+        closeDetailsDrawer() {
+            this.showDetailsDrawer = false;
+        },
+
+        detailsDrawerSubtitle() {
+            if (!this.activeItem) return '';
+            if (this.activeType === 'channel') {
+                const vis = this.activeItem.visibility === 'private' ? 'Private channel' : 'Public channel';
+                const count = this.activeItem.member_count ?? this.drawerMembers.length;
+                return `${vis} · ${count} member${count === 1 ? '' : 's'}`;
+            }
+            if (this.activeItem.is_group) {
+                const count = this.activeItem.participant_count || (this.drawerMembersList().length);
+                return `Group DM · ${count} members`;
+            }
+            return `Direct message · ${this.presenceLabel(this.activeItem.other_user?.id)}`;
+        },
+
+        async loadDrawerMembers() {
+            if (!this.activeItem) return;
+            this.drawerMembersError = '';
+
+            if (this.activeType !== 'channel') {
+                this.drawerMembers = [];
+                this.drawerMembersCanManage = false;
+                this.loadingDrawerMembers = false;
+                return;
+            }
+
+            const expectedId = this.activeId;
+            this.loadingDrawerMembers = true;
+            try {
+                const data = await this.fetchJson(`${baseUrl}/channels/${expectedId}/members`, {}, true);
+                if (this.activeType !== 'channel' || this.activeId !== expectedId) return;
+                this.drawerMembers = data.members || [];
+                this.drawerMembersCanManage = Boolean(data.can_manage_roles);
+            } catch (err) {
+                if (this.activeType !== 'channel' || this.activeId !== expectedId) return;
+                this.drawerMembers = [];
+                this.drawerMembersError = err?.message || 'Failed to load channel members.';
+            } finally {
+                if (this.activeType === 'channel' && this.activeId === expectedId) {
+                    this.loadingDrawerMembers = false;
+                }
+            }
+        },
+
+        drawerMembersList() {
+            if (!this.activeItem) return [];
+            if (this.activeType === 'channel') {
+                return this.drawerMembers;
+            }
+            if (this.activeItem.is_group) {
+                const createdBy = this.activeItem.created_by;
+                const me = {
+                    ...this.currentUser,
+                    role: createdBy && createdBy === this.currentUser.id ? 'owner' : 'member',
+                };
+                const others = (this.activeItem.participants || []).map((p) => ({
+                    ...p,
+                    role: createdBy && createdBy === p.id ? 'owner' : 'member',
+                }));
+                return [me, ...others];
+            }
+            const other = this.activeItem.other_user;
+            const list = [];
+            if (other) {
+                list.push({
+                    ...other,
+                    role: other.is_admin ? 'admin' : 'member',
+                });
+            }
+            list.push({
+                ...this.currentUser,
+                role: this.currentUser?.is_admin ? 'admin' : 'member',
+            });
+            return list;
+        },
+
+        drawerMembersCount() {
+            if (!this.activeItem) return 0;
+            if (this.activeType === 'channel') {
+                return this.drawerMembers.length || this.activeItem.member_count || 0;
+            }
+            return this.drawerMembersList().length;
+        },
+
+        currentNotificationLevel() {
+            return this.activeItem?.notification_level || 'all';
+        },
+
+        applyNotificationLevelLocally(type, id, level) {
+            if (type === 'channel') {
+                this.channels = this.channels.map((c) => (c.id === id ? { ...c, notification_level: level } : c));
+                this.browsableChannels = this.browsableChannels.map((c) => (c.id === id ? { ...c, notification_level: level } : c));
+                if (this.activeType === 'channel' && this.activeId === id && this.activeItem) {
+                    this.activeItem = { ...this.activeItem, notification_level: level };
+                }
+            } else if (type === 'dm') {
+                this.conversations = this.conversations.map((d) => (d.id === id ? { ...d, notification_level: level } : d));
+                if (this.activeType === 'dm' && this.activeId === id && this.activeItem) {
+                    this.activeItem = { ...this.activeItem, notification_level: level };
+                }
+            }
+        },
+
+        async setNotificationPreference(level) {
+            if (!this.activeItem || this.savingNotificationPref) return;
+            const allowed = ['all', 'mentions', 'muted'];
+            if (!allowed.includes(level)) return;
+
+            const type = this.activeType;
+            const id = this.activeId;
+            const previousLevel = this.currentNotificationLevel();
+            if (previousLevel === level) return;
+
+            this.savingNotificationPref = true;
+            this.applyNotificationLevelLocally(type, id, level);
+
+            const url = type === 'channel'
+                ? `${baseUrl}/channels/${id}/notifications`
+                : `${baseUrl}/dms/${id}/notifications`;
+
+            try {
+                const data = await this.fetchJson(url, {
+                    method: 'POST',
+                    body: JSON.stringify({ notification_level: level }),
+                });
+                const savedLevel = data?.notification_level || level;
+                this.applyNotificationLevelLocally(type, id, savedLevel);
+                const label = savedLevel === 'muted'
+                    ? 'Conversation muted'
+                    : (savedLevel === 'mentions' ? 'Notifications set to mentions only' : 'Notifications set to all messages');
+                this.showToast(label);
+            } catch (_) {
+                this.applyNotificationLevelLocally(type, id, previousLevel);
+            } finally {
+                this.savingNotificationPref = false;
+            }
+        },
+
+        async toggleMuteConversation() {
+            const nextLevel = this.currentNotificationLevel() === 'muted' ? 'all' : 'muted';
+            await this.setNotificationPreference(nextLevel);
+        },
+
         async updateChannelMemberRole(member, nextRole) {
-            const channel = this.channelMembersTarget;
+            const channel = (this.showDetailsDrawer && this.activeType === 'channel')
+                ? this.activeItem
+                : this.channelMembersTarget;
             if (!channel || !member || this.updatingMemberRoleId === member.id) return;
             const prevRole = member.role;
             if (prevRole === nextRole) return;
@@ -4208,8 +5179,12 @@ function relayApp() {
                 });
                 if (data.channel) {
                     this.syncChannelIntoState(data.channel);
-                    this.channelMembersTarget = data.channel;
+                    if (this.channelMembersTarget?.id === data.channel.id) {
+                        this.channelMembersTarget = data.channel;
+                    }
                 }
+                this.channelMembersList = this.channelMembersList.map((m) => (m.id === member.id ? { ...m, role: nextRole } : m));
+                this.drawerMembers = this.drawerMembers.map((m) => (m.id === member.id ? { ...m, role: nextRole } : m));
                 this.showToast(`Updated ${member.name}'s role to ${nextRole}`);
             } catch (_) {
                 member.role = prevRole;
@@ -4402,6 +5377,8 @@ function relayApp() {
                 }
                 this.showProfileModal = false;
                 this.showToast('Profile updated');
+            } catch (_) {
+                // Error toast handled by fetchJson
             } finally {
                 this.savingProfile = false;
             }
@@ -4409,9 +5386,13 @@ function relayApp() {
 
         async signOut() {
             this.showProfileMenu = false;
-            const data = await this.fetchJson(logoutUrl, { method: 'POST' });
-            if (data?.redirect && typeof window !== 'undefined') {
-                window.location.assign(data.redirect);
+            try {
+                const data = await this.fetchJson(logoutUrl, { method: 'POST' });
+                if (data?.redirect && typeof window !== 'undefined') {
+                    window.location.assign(data.redirect);
+                }
+            } catch (_) {
+                // Error toast handled by fetchJson
             }
         },
 
@@ -4419,25 +5400,29 @@ function relayApp() {
             this.showWorkspaceMenu = false;
             if (!ws || ws.is_current) return;
 
-            const data = await this.fetchJson(`${baseUrl}/workspace/switch`, {
-                method: 'POST',
-                body: JSON.stringify({ workspace_id: ws.id }),
-            });
+            try {
+                const data = await this.fetchJson(`${baseUrl}/workspace/switch`, {
+                    method: 'POST',
+                    body: JSON.stringify({ workspace_id: ws.id }),
+                });
 
-            if (data.redirect && typeof window !== 'undefined') {
-                window.location.assign(data.redirect);
-                return;
-            }
+                if (data.redirect && typeof window !== 'undefined') {
+                    window.location.assign(data.redirect);
+                    return;
+                }
 
-            if (data.workspace) {
-                this.workspace = data.workspace;
+                if (data.workspace) {
+                    this.workspace = data.workspace;
+                }
+                if (Array.isArray(data.workspaces)) {
+                    this.workspaces = data.workspaces;
+                }
+                const refreshed = await this.fetchJson(`${baseUrl}/bootstrap`);
+                this.mergeBootstrap(refreshed);
+                this.showToast(`Switched to ${ws.name}`);
+            } catch (_) {
+                // Error toast handled by fetchJson
             }
-            if (Array.isArray(data.workspaces)) {
-                this.workspaces = data.workspaces;
-            }
-            const refreshed = await this.fetchJson(`${baseUrl}/bootstrap`);
-            this.mergeBootstrap(refreshed);
-            this.showToast(`Switched to ${ws.name}`);
         },
 
         async openInviteModal() {
@@ -4469,19 +5454,25 @@ function relayApp() {
                 this.inviteForm.email = '';
                 this.inviteForm.note = '';
                 this.showToast('Invitation sent');
+            } catch (_) {
+                // Error toast handled by fetchJson
             } finally {
                 this.sendingInvite = false;
             }
         },
 
         async revokeInvite(inv) {
-            const data = await this.fetchJson(`${baseUrl}/invites/${inv.id}`, {
-                method: 'DELETE',
-            });
-            if (data.invitation) {
-                this.pendingInvites = this.pendingInvites.map((i) => (i.id === inv.id ? data.invitation : i));
+            try {
+                const data = await this.fetchJson(`${baseUrl}/invites/${inv.id}`, {
+                    method: 'DELETE',
+                });
+                if (data.invitation) {
+                    this.pendingInvites = this.pendingInvites.map((i) => (i.id === inv.id ? data.invitation : i));
+                }
+                this.showToast('Invitation revoked');
+            } catch (_) {
+                // Error toast handled by fetchJson
             }
-            this.showToast('Invitation revoked');
         },
 
         async openCreateChannelModal() {
@@ -4512,8 +5503,12 @@ function relayApp() {
 
         async ensureAllUsersLoaded() {
             if (this.allUsers.length > 0) return;
-            const data = await this.fetchJson(`${baseUrl}/users`);
-            this.allUsers = data.users || [];
+            try {
+                const data = await this.fetchJson(`${baseUrl}/users`);
+                this.allUsers = data.users || [];
+            } catch (_) {
+                this.allUsers = [];
+            }
         },
 
         addPermissionRow() {
@@ -4535,39 +5530,47 @@ function relayApp() {
                 permissions: this.channelForm.permissions.filter((p) => p.target_id),
             };
 
-            if (isEdit) {
-                await this.fetchJson(`${baseUrl}/admin/channels/${this.channelForm.id}`, {
-                    method: 'PATCH',
-                    body: JSON.stringify(payload),
-                });
-                const updated = await this.fetchJson(`${baseUrl}/admin/channels/${this.channelForm.id}/permissions`, {
-                    method: 'PUT',
-                    body: JSON.stringify({ permissions: payload.permissions }),
-                });
-                this.syncChannelIntoState(updated.channel);
-            } else {
-                const created = await this.fetchJson(`${baseUrl}/admin/channels`, {
-                    method: 'POST',
-                    body: JSON.stringify(payload),
-                });
-                this.syncChannelIntoState(created.channel);
-                this.subscribeAll();
-                await this.selectChannel(created.channel);
-            }
+            try {
+                if (isEdit) {
+                    await this.fetchJson(`${baseUrl}/admin/channels/${this.channelForm.id}`, {
+                        method: 'PATCH',
+                        body: JSON.stringify(payload),
+                    });
+                    const updated = await this.fetchJson(`${baseUrl}/admin/channels/${this.channelForm.id}/permissions`, {
+                        method: 'PUT',
+                        body: JSON.stringify({ permissions: payload.permissions }),
+                    });
+                    this.syncChannelIntoState(updated.channel);
+                } else {
+                    const created = await this.fetchJson(`${baseUrl}/admin/channels`, {
+                        method: 'POST',
+                        body: JSON.stringify(payload),
+                    });
+                    this.syncChannelIntoState(created.channel);
+                    this.subscribeAll();
+                    await this.selectChannel(created.channel);
+                }
 
-            this.showChannelModal = false;
+                this.showChannelModal = false;
+            } catch (_) {
+                // Error toast handled by fetchJson
+            }
         },
 
         async archiveChannel(channelId) {
-            await this.fetchJson(`${baseUrl}/admin/channels/${channelId}/archive`, {
-                method: 'POST',
-            });
-            this.channels = this.channels.filter((c) => c.id !== channelId);
-            this.browsableChannels = this.browsableChannels.filter((c) => c.id !== channelId);
-            if (this.activeType === 'channel' && this.activeId === channelId) {
-                this.selectFallbackThread();
+            try {
+                await this.fetchJson(`${baseUrl}/admin/channels/${channelId}/archive`, {
+                    method: 'POST',
+                });
+                this.channels = this.channels.filter((c) => c.id !== channelId);
+                this.browsableChannels = this.browsableChannels.filter((c) => c.id !== channelId);
+                if (this.activeType === 'channel' && this.activeId === channelId) {
+                    this.selectFallbackThread();
+                }
+                this.showChannelModal = false;
+            } catch (_) {
+                // Error toast handled by fetchJson
             }
-            this.showChannelModal = false;
         },
 
         scrollToBottom() {
@@ -4588,10 +5591,18 @@ function relayApp() {
                 ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
                 ...(options.headers || {}),
             };
-            const res = await fetch(url, {
-                ...options,
-                headers,
-            });
+            let res;
+            try {
+                res = await fetch(url, {
+                    ...options,
+                    headers,
+                });
+            } catch (networkErr) {
+                if (!silent) {
+                    this.showToast(networkErr?.message || 'Network error — please try again', 'error');
+                }
+                throw networkErr;
+            }
             if (!res.ok) {
                 const err = await res.json().catch(() => ({}));
                 if (!silent) {

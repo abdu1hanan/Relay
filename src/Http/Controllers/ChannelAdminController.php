@@ -99,7 +99,13 @@ class ChannelAdminController extends Controller
         $user = $request->user();
 
         return response()->json([
-            'channel' => $this->chat->serializeChannel($channel, $user, true),
+            'channel' => $this->chat->serializeChannel(
+                $channel,
+                $user,
+                true,
+                0,
+                $this->chat->notificationPreferenceForChannel($user, $channel)
+            ),
         ]);
     }
 
@@ -112,7 +118,13 @@ class ChannelAdminController extends Controller
         $user = $request->user();
 
         return response()->json([
-            'channel' => $this->chat->serializeChannel($channel->load(['permissions', 'members']), $user, true),
+            'channel' => $this->chat->serializeChannel(
+                $channel->load(['permissions', 'members']),
+                $user,
+                true,
+                0,
+                $this->chat->notificationPreferenceForChannel($user, $channel)
+            ),
         ]);
     }
 
@@ -136,7 +148,13 @@ class ChannelAdminController extends Controller
         $user = $request->user();
 
         return response()->json([
-            'channel' => $this->chat->serializeChannel($channel->load(['permissions', 'members']), $user, true),
+            'channel' => $this->chat->serializeChannel(
+                $channel->load(['permissions', 'members']),
+                $user,
+                true,
+                0,
+                $this->chat->notificationPreferenceForChannel($user, $channel)
+            ),
         ]);
     }
 
