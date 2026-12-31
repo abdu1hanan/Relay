@@ -61,6 +61,7 @@ Route::post('/messages/{message}/code-channel', [ChatController::class, 'createC
 Route::post('/messages/{message}/apps/{actionId}', [ChatController::class, 'executeAppAction'])->name('messages.apps.execute');
 
 Route::get('/apps/actions', [ChatController::class, 'appActionsIndex'])->name('apps.index');
+Route::get('/search', [ChatController::class, 'search'])->name('search');
 
 Route::get('/saved', [ChatController::class, 'savedIndex'])->name('saved.index');
 Route::get('/reminders', [ChatController::class, 'remindersIndex'])->name('reminders.index');

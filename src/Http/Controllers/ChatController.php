@@ -757,6 +757,28 @@ class ChatController extends Controller
         ]);
     }
 
+    public function search(Request $request): JsonResponse
+    {
+        /** @var Authenticatable $user */
+        $user = $request->user();
+
+        $validated = $request->validate([
+            'q' => ['nullable', 'string', 'max:300'],
+            'scope' => ['nullable', 'in:all,messages,threads,pinned'],
+            'from_user_id' => ['nullable', 'integer', 'min:1'],
+            'in_type' => ['nullable', 'in:channel,dm'],
+            'in_id' => ['nullable', 'integer', 'min:1'],
+            'after' => ['nullable', 'date'],
+            'before' => ['nullable', 'date'],
+            'page' => ['nullable', 'integer', 'min:1'],
+            'per_page' => ['nullable', 'integer', 'min:1', 'max:50'],
+        ]);
+
+        return response()->json(
+            $this->chat->searchMessages($user, $validated)
+        );
+    }
+
     public function executeAppAction(Request $request, ChatMessage $message, string $actionId): JsonResponse
     {
         /** @var Authenticatable $user */

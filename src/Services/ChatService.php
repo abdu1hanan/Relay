@@ -1834,4 +1834,388 @@ class ChatService
             return $response;
         });
     }
+
+    /**
+     * Escape SQL LIKE wildcard and escape characters safely across SQLite, MySQL, and Postgres.
+     */
+    public function escapeLike(string $term): string
+    {
+        return str_replace(
+            ['!', '%', '_'],
+            ['!!', '!%', '!_'],
+            mb_strtolower($term, 'UTF-8')
+        );
+    }
+
+    /**
+     * Parse inline search operators (from:, in:, before:, after:, is:thread, is:pinned)
+     * plus quoted phrases and plain keywords from a raw search input string.
+     *
+     * @return array{
+     *     terms: array<int, string>,
+     *     from: string|null,
+     *     in: string|null,
+     *     after: string|null,
+     *     before: string|null,
+     *     is_pinned: bool,
+     *     is_thread: bool
+     * }
+     */
+    public function parseSearchQuery(string $raw): array
+    {
+        $parsed = [
+            'terms' => [],
+            'from' => null,
+            'in' => null,
+            'after' => null,
+            'before' => null,
+            'is_pinned' => false,
+            'is_thread' => false,
+        ];
+
+        $tokens = [];
+        if (preg_match_all('/(?:from|in|after|before|is):(?:"([^"]+)"|\S+)|"([^"]+)"|\S+/i', trim($raw), $matches)) {
+            $tokens = $matches[0];
+        }
+
+        foreach ($tokens as $token) {
+            if (preg_match('/^(from|in|after|before|is):(.+)$/i', $token, $m)) {
+                $op = strtolower($m[1]);
+                $val = trim($m[2], "\"' \t\r\n");
+                if ($val === '') {
+                    continue;
+                }
+                if ($op === 'from') {
+                    $parsed['from'] = ltrim($val, '@');
+                } elseif ($op === 'in') {
+                    $parsed['in'] = ltrim($val, '#@');
+                } elseif ($op === 'after') {
+                    $parsed['after'] = $val;
+                } elseif ($op === 'before') {
+                    $parsed['before'] = $val;
+                } elseif ($op === 'is') {
+                    $flag = strtolower($val);
+                    if ($flag === 'pinned' || $flag === 'pin') {
+                        $parsed['is_pinned'] = true;
+                    } elseif ($flag === 'thread' || $flag === 'threads' || $flag === 'reply') {
+                        $parsed['is_thread'] = true;
+                    }
+                }
+                continue;
+            }
+
+            $clean = trim($token, "\"' \t\r\n");
+            if ($clean !== '') {
+                $parsed['terms'][] = $clean;
+            }
+        }
+
+        $parsed['terms'] = array_values(array_unique($parsed['terms']));
+
+        return $parsed;
+    }
+
+    /**
+     * Parse a date or timestamp filter into UTC Carbon bounds safely.
+     */
+    protected function parseSearchDateBoundary(?string $raw, bool $endOfDay): ?\Carbon\Carbon
+    {
+        if ($raw === null || trim($raw) === '') {
+            return null;
+        }
+
+        $trimmed = trim($raw);
+        try {
+            $dt = \Carbon\Carbon::parse($trimmed, 'UTC');
+            if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $trimmed)) {
+                return $endOfDay ? $dt->copy()->endOfDay()->utc() : $dt->copy()->startOfDay()->utc();
+            }
+
+            return $dt->copy()->utc();
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    /**
+     * Search across accessible channel messages, DMs, thread replies, and pinned items
+     * with SQL-safe LIKE escaping, operator filters, and pagination.
+     *
+     * @param  array<string, mixed>  $params
+     * @return array<string, mixed>
+     */
+    public function searchMessages(Authenticatable $user, array $params): array
+    {
+        $userId = (int) $user->getAuthIdentifier();
+        $rawQuery = trim((string) ($params['q'] ?? ''));
+        $parsed = $this->parseSearchQuery($rawQuery);
+
+        $scope = (string) ($params['scope'] ?? 'all');
+        if (! in_array($scope, ['all', 'messages', 'threads', 'pinned'], true)) {
+            $scope = 'all';
+        }
+        if ($parsed['is_pinned'] && $scope === 'all') {
+            $scope = 'pinned';
+        } elseif ($parsed['is_thread'] && $scope === 'all') {
+            $scope = 'threads';
+        }
+
+        $page = max(1, (int) ($params['page'] ?? 1));
+        $perPage = max(1, min(50, (int) ($params['per_page'] ?? 20)));
+
+        $accessibleChannels = ChatChannel::query()
+            ->with(['permissions', 'members'])
+            ->where('is_archived', false)
+            ->orderBy('name')
+            ->get()
+            ->filter(fn (ChatChannel $channel) => $this->canViewChannel($user, $channel))
+            ->values();
+        $accessibleConvs = $this->userConversations($user);
+        $channelMap = $accessibleChannels->keyBy('id');
+        $convMap = $accessibleConvs->keyBy('id');
+
+        $accessibleChannelIds = $channelMap->keys()->map(fn ($id) => (int) $id)->all();
+        $accessibleConvIds = $convMap->keys()->map(fn ($id) => (int) $id)->all();
+
+        $emptyResult = [
+            'results' => [],
+            'total' => 0,
+            'page' => $page,
+            'per_page' => $perPage,
+            'has_more' => false,
+            'scope' => $scope,
+            'filters' => [
+                'terms' => $parsed['terms'],
+                'from' => $parsed['from'],
+                'in' => $parsed['in'],
+                'after' => $params['after'] ?? $parsed['after'],
+                'before' => $params['before'] ?? $parsed['before'],
+            ],
+        ];
+
+        if ($accessibleChannelIds === [] && $accessibleConvIds === []) {
+            return $emptyResult;
+        }
+
+        $query = ChatMessage::query()
+            ->with('reactions')
+            ->where(function ($outer) use ($accessibleChannelIds, $accessibleConvIds) {
+                if ($accessibleChannelIds !== [] && $accessibleConvIds !== []) {
+                    $outer->whereIn('channel_id', $accessibleChannelIds)
+                        ->orWhereIn('conversation_id', $accessibleConvIds);
+                } elseif ($accessibleChannelIds !== []) {
+                    $outer->whereIn('channel_id', $accessibleChannelIds);
+                } else {
+                    $outer->whereIn('conversation_id', $accessibleConvIds);
+                }
+            });
+
+        if ($scope === 'messages') {
+            $query->whereNull('parent_id');
+        } elseif ($scope === 'threads') {
+            $query->whereNotNull('parent_id');
+        } elseif ($scope === 'pinned') {
+            $query->where('is_pinned', true);
+        }
+
+        // Sender filter (explicit from_user_id or inline from:)
+        $fromUserId = isset($params['from_user_id']) && is_numeric($params['from_user_id'])
+            ? (int) $params['from_user_id']
+            : null;
+        if ($fromUserId !== null && $fromUserId > 0) {
+            $query->where('sender_id', $fromUserId);
+        } elseif ($parsed['from'] !== null) {
+            $needle = mb_strtolower($parsed['from'], 'UTF-8');
+            $matchedIds = $this->access->eligibleUsers()
+                ->filter(function ($candidate) use ($needle) {
+                    $name = mb_strtolower($this->access->userName($candidate), 'UTF-8');
+                    $email = mb_strtolower((string) ($this->access->userEmail($candidate) ?? ''), 'UTF-8');
+
+                    return str_contains($name, $needle) || ($email !== '' && str_contains($email, $needle));
+                })
+                ->map(fn ($candidate) => (int) $candidate->getKey())
+                ->values()
+                ->all();
+
+            if ($matchedIds === []) {
+                return $emptyResult;
+            }
+            $query->whereIn('sender_id', $matchedIds);
+        }
+
+        // Container filter (explicit in_type/in_id or inline in:)
+        $inType = isset($params['in_type']) ? (string) $params['in_type'] : null;
+        $inId = isset($params['in_id']) && is_numeric($params['in_id']) ? (int) $params['in_id'] : null;
+        if ($inType === 'channel' && $inId) {
+            if (! $channelMap->has($inId)) {
+                return $emptyResult;
+            }
+            $query->where('channel_id', $inId);
+        } elseif ($inType === 'dm' && $inId) {
+            if (! $convMap->has($inId)) {
+                return $emptyResult;
+            }
+            $query->where('conversation_id', $inId);
+        } elseif ($parsed['in'] !== null) {
+            $inNeedle = mb_strtolower($parsed['in'], 'UTF-8');
+            $matchedChannelIds = $accessibleChannels
+                ->filter(fn (ChatChannel $ch) => str_contains(mb_strtolower($ch->name, 'UTF-8'), $inNeedle)
+                    || str_contains(mb_strtolower((string) $ch->slug, 'UTF-8'), $inNeedle))
+                ->pluck('id')
+                ->map(fn ($id) => (int) $id)
+                ->values()
+                ->all();
+
+            $convParticipantIds = $accessibleConvs->flatMap(fn (ChatConversation $c) => $c->participantIds())->unique()->all();
+            $convUsers = $this->loadUsersByIds($convParticipantIds);
+            $matchedConvIds = $accessibleConvs
+                ->filter(function (ChatConversation $conv) use ($userId, $convUsers, $inNeedle) {
+                    if ($conv->is_group && $conv->name && str_contains(mb_strtolower($conv->name, 'UTF-8'), $inNeedle)) {
+                        return true;
+                    }
+                    foreach ($conv->participantIds() as $pid) {
+                        if ((int) $pid === $userId) {
+                            continue;
+                        }
+                        $u = $convUsers->get((int) $pid);
+                        if ($u && str_contains(mb_strtolower($this->access->userName($u), 'UTF-8'), $inNeedle)) {
+                            return true;
+                        }
+                    }
+                    return false;
+                })
+                ->pluck('id')
+                ->map(fn ($id) => (int) $id)
+                ->values()
+                ->all();
+
+            if ($matchedChannelIds === [] && $matchedConvIds === []) {
+                return $emptyResult;
+            }
+
+            $query->where(function ($sub) use ($matchedChannelIds, $matchedConvIds) {
+                if ($matchedChannelIds !== [] && $matchedConvIds !== []) {
+                    $sub->whereIn('channel_id', $matchedChannelIds)
+                        ->orWhereIn('conversation_id', $matchedConvIds);
+                } elseif ($matchedChannelIds !== []) {
+                    $sub->whereIn('channel_id', $matchedChannelIds);
+                } else {
+                    $sub->whereIn('conversation_id', $matchedConvIds);
+                }
+            });
+        }
+
+        // Date range filters
+        $afterBound = $this->parseSearchDateBoundary(
+            isset($params['after']) && trim((string) $params['after']) !== '' ? (string) $params['after'] : $parsed['after'],
+            false
+        );
+        $beforeBound = $this->parseSearchDateBoundary(
+            isset($params['before']) && trim((string) $params['before']) !== '' ? (string) $params['before'] : $parsed['before'],
+            true
+        );
+
+        if ($afterBound !== null) {
+            $query->where('created_at', '>=', $afterBound);
+        }
+        if ($beforeBound !== null) {
+            $query->where('created_at', '<=', $beforeBound);
+        }
+
+        // Keyword / phrase matching (SQL LIKE escaped)
+        foreach ($parsed['terms'] as $term) {
+            $likePattern = '%' . $this->escapeLike($term) . '%';
+            $query->whereRaw("LOWER(COALESCE(body, '')) LIKE ? ESCAPE '!'", [$likePattern]);
+        }
+
+        $total = (clone $query)->count();
+        $offset = ($page - 1) * $perPage;
+        $rows = $query
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->offset($offset)
+            ->limit($perPage + 1)
+            ->get();
+
+        $hasMore = $rows->count() > $perPage;
+        if ($hasMore) {
+            $rows = $rows->take($perPage)->values();
+        }
+
+        // Load sender details, parent snippets for thread replies, and conversation context labels
+        $parentIds = $rows->pluck('parent_id')->filter()->map(fn ($id) => (int) $id)->unique()->values()->all();
+        $parentsById = $parentIds === []
+            ? collect()
+            : ChatMessage::query()->whereIn('id', $parentIds)->get()->keyBy('id');
+
+        $allUserIds = $rows->pluck('sender_id')
+            ->merge($accessibleConvs->flatMap(fn (ChatConversation $c) => $c->participantIds()))
+            ->map(fn ($id) => (int) $id)
+            ->unique()
+            ->values()
+            ->all();
+        $senders = $this->loadUsersByIds($allUserIds);
+        $presences = $this->presence->loadByUserIds($allUserIds);
+        $threadSummaries = $this->loadThreadSummaries($rows);
+        $viewerStates = $this->loadViewerMessageStates($rows, $userId);
+
+        $results = $rows->map(function (ChatMessage $msg) use ($channelMap, $convMap, $userId, $senders, $presences, $threadSummaries, $viewerStates, $parentsById) {
+            $serialized = $this->serializeMessage(
+                $msg,
+                $senders->get($msg->sender_id),
+                $presences->get($msg->sender_id),
+                $userId,
+                $threadSummaries[$msg->id] ?? null,
+                [
+                    'is_saved' => ! empty($viewerStates['saved_ids'][$msg->id]),
+                    'thread_subscribed' => ! empty($viewerStates['subscribed_ids'][$msg->parent_id ?: $msg->id]),
+                ]
+            );
+
+            $contextType = $msg->channel_id ? 'channel' : 'dm';
+            $contextId = $msg->channel_id ? (int) $msg->channel_id : (int) $msg->conversation_id;
+            $contextLabel = 'Conversation';
+            if ($msg->channel_id && $channelMap->has($msg->channel_id)) {
+                $contextLabel = '#' . $channelMap->get($msg->channel_id)->name;
+            } elseif ($msg->conversation_id && $convMap->has($msg->conversation_id)) {
+                $conv = $convMap->get($msg->conversation_id);
+                if ($conv->is_group) {
+                    $contextLabel = $conv->name ?: 'Group chat';
+                } else {
+                    $otherId = $conv->otherUserId($userId);
+                    $otherUser = $senders->get($otherId);
+                    $contextLabel = $otherUser ? $this->access->userName($otherUser) : 'Direct Message';
+                }
+            }
+
+            $serialized['context_type'] = $contextType;
+            $serialized['context_id'] = $contextId;
+            $serialized['context_label'] = $contextLabel;
+
+            if ($msg->parent_id && $parentsById->has($msg->parent_id)) {
+                $parent = $parentsById->get($msg->parent_id);
+                $serialized['parent_preview'] = Str::limit((string) $parent->body, 110);
+            } else {
+                $serialized['parent_preview'] = null;
+            }
+
+            return $serialized;
+        })->values()->all();
+
+        return [
+            'results' => $results,
+            'total' => $total,
+            'page' => $page,
+            'per_page' => $perPage,
+            'has_more' => $hasMore,
+            'scope' => $scope,
+            'filters' => [
+                'terms' => $parsed['terms'],
+                'from' => $parsed['from'],
+                'in' => $parsed['in'],
+                'after' => $afterBound?->toDateString(),
+                'before' => $beforeBound?->toDateString(),
+            ],
+        ];
+    }
 }

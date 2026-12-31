@@ -355,4 +355,6 @@ test('blade view exposes code channel, connect to apps, and confirmation delete 
     assert.ok(bladeSource.includes('No workspace apps configured'));
     assert.ok(bladeSource.includes('aria-label="Delete message"'));
     assert.equal(bladeSource.includes('@click="deleteMessage('), false);
+    assert.ok(bladeSource.includes('<template x-if="channel.unread_count > 0">'));
+    assert.ok(bladeSource.includes('<template x-if="dm.unread_count > 0">'));
 });

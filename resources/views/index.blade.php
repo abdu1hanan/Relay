@@ -41,66 +41,232 @@
             </button>
         </div>
 
-        <!-- Centered Quick Search -->
-        <div class="relative mx-auto w-full max-w-xl px-2" @click.away="searchFocused = false">
-            <div class="relative">
+        <!-- Centered Global Search -->
+        <div class="relative mx-auto w-full max-w-2xl px-2" @click.away="closeGlobalSearch()">
+            <div class="relative flex items-center">
                 <svg class="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-white/45" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
                 </svg>
                 <input
+                    x-ref="globalSearchInput"
                     type="text"
-                    x-model="sidebarFilter"
-                    @focus="searchFocused = true"
-                    placeholder="Search {{ $theme['app_name'] ?? 'Relay' }}..."
-                    class="h-7 w-full rounded-md border border-white/10 bg-white/[0.08] pl-8 pr-3 text-xs text-white placeholder-white/50 transition duration-150 focus:border-white/25 focus:bg-white/[0.12] focus:outline-none"
+                    x-model="globalSearchQuery"
+                    @focus="openGlobalSearch()"
+                    @input="onGlobalSearchInput()"
+                    @keydown="handleGlobalSearchKeydown($event)"
+                    aria-label="Search messages, threads, and pins"
+                    aria-controls="relay-global-search-panel"
+                    :aria-expanded="Boolean(searchFocused)"
+                    placeholder="Search {{ $theme['app_name'] ?? 'Relay' }} (messages, threads, pins, from:, in:, after:, before:)..."
+                    class="h-7 w-full rounded-md border border-white/10 bg-white/[0.08] pl-8 pr-16 text-xs text-white placeholder-white/50 transition duration-150 focus:border-white/25 focus:bg-white/[0.12] focus:outline-none"
                 />
+                <div class="absolute right-2 top-1/2 flex -translate-y-1/2 items-center gap-1">
+                    <button
+                        x-show="globalSearchQuery.length > 0 || hasActiveSearchFilters()"
+                        x-cloak
+                        type="button"
+                        @click="resetSearchFilters(true)"
+                        class="rounded px-1 text-[11px] text-zinc-400 transition hover:bg-white/10 hover:text-white"
+                        aria-label="Clear search"
+                        title="Clear search and filters"
+                    >&times;</button>
+                    <kbd class="hidden rounded bg-white/[0.07] px-1.5 py-0.5 font-mono text-[9px] text-zinc-400 sm:inline">Ctrl+K</kbd>
+                </div>
             </div>
 
-            <!-- Quick Jump Dropdown -->
+            <!-- Global Search Dropdown Panel -->
             <div
-                x-show="searchFocused && sidebarFilter.trim().length > 0"
+                id="relay-global-search-panel"
+                x-show="searchFocused && (globalSearchQuery.trim().length > 0 || hasActiveSearchFilters() || searchResults.length > 0 || loadingSearch || searchError)"
                 x-cloak
+                role="region"
+                aria-label="Global search results"
                 x-transition:enter="transition ease-out duration-150"
                 x-transition:enter-start="opacity-0 -translate-y-1"
                 x-transition:enter-end="opacity-100 translate-y-0"
                 x-transition:leave="transition ease-in duration-100"
                 x-transition:leave-start="opacity-100"
                 x-transition:leave-end="opacity-0"
-                class="relay-scroll absolute left-2 right-2 top-9 z-50 max-h-72 overflow-y-auto rounded-xl border border-white/10 bg-[#1e2025] p-1.5 shadow-2xl"
+                class="absolute left-2 right-2 top-9 z-50 overflow-hidden rounded-xl border border-white/10 bg-[#1e2025] shadow-2xl"
             >
-                <template x-for="ch in filteredChannels()" :key="'qs-ch-' + ch.id">
-                    <button
-                        @click="selectChannel(ch); searchFocused = false; sidebarFilter = '';"
-                        class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs text-zinc-200 transition hover:bg-white/10"
-                    >
-                        <span class="font-mono text-zinc-400" x-text="ch.visibility === 'private' ? '🔒' : '#'"></span>
-                        <span class="font-medium" x-text="ch.name"></span>
-                    </button>
-                </template>
-                <template x-for="dm in filteredConversations()" :key="'qs-dm-' + dm.id">
-                    <button
-                        @click="selectDm(dm); searchFocused = false; sidebarFilter = '';"
-                        class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs text-zinc-200 transition hover:bg-white/10"
-                    >
-                        <template x-if="dm.is_group">
-                            <span class="flex h-4 w-4 shrink-0 items-center justify-center rounded bg-indigo-500/30 text-[9px] font-bold text-indigo-200" x-text="dm.participant_count"></span>
+                <!-- Scope Tabs -->
+                <div class="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] px-3 py-2">
+                    <div class="flex items-center gap-1" role="tablist" aria-label="Search scope">
+                        <template x-for="tab in [{ key: 'all', label: 'All' }, { key: 'messages', label: 'Messages' }, { key: 'threads', label: 'Threads' }, { key: 'pinned', label: 'Pinned' }]" :key="'ss-' + tab.key">
+                            <button
+                                type="button"
+                                role="tab"
+                                :aria-selected="searchScope === tab.key"
+                                @click="searchScope = tab.key; runGlobalSearch({ page: 1 })"
+                                :class="searchScope === tab.key ? 'bg-indigo-500/25 text-indigo-200 border-indigo-400/40' : 'border-transparent text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-200'"
+                                class="rounded-md border px-2 py-0.5 text-[11px] font-medium transition"
+                                x-text="tab.label"
+                            ></button>
                         </template>
-                        <template x-if="!dm.is_group">
-                            <span
-                                :style="`background-color: ${avatarColor(dm.other_user?.id || dm.id)}`"
-                                class="flex h-4 w-4 shrink-0 items-center justify-center rounded text-[9px] font-bold text-white"
-                                x-text="dm.other_user?.initials || '?'"
-                            ></span>
-                        </template>
-                        <span class="truncate font-medium" x-text="dmTitle(dm)"></span>
-                        <span x-show="dm.is_group" class="ml-auto text-[10px] text-zinc-400" x-text="dm.participant_count + ' members'"></span>
+                    </div>
+                    <button
+                        x-show="hasActiveSearchFilters()"
+                        x-cloak
+                        type="button"
+                        @click="resetSearchFilters(false)"
+                        class="text-[11px] font-medium text-indigo-300 transition hover:text-indigo-200"
+                    >
+                        Reset filters
                     </button>
-                </template>
-                <div
-                    x-show="filteredChannels().length === 0 && filteredConversations().length === 0"
-                    class="px-3 py-4 text-center text-xs text-zinc-500"
-                >
-                    No matching channels or people
+                </div>
+
+                <!-- Structured Filter Bar -->
+                <div class="grid grid-cols-2 gap-1.5 border-b border-white/[0.08] bg-[#16181c] px-3 py-2 sm:grid-cols-4">
+                    <div>
+                        <label class="mb-0.5 block text-[9px] font-medium uppercase tracking-wide text-zinc-500">From</label>
+                        <select
+                            x-model="searchFilters.fromUserId"
+                            @change="runGlobalSearch({ page: 1 })"
+                            aria-label="Filter by sender"
+                            class="w-full rounded-md border border-white/10 bg-[#1e2025] px-1.5 py-1 text-[11px] text-zinc-200"
+                        >
+                            <option value="">Anyone</option>
+                            <template x-for="u in globalSearchSenders()" :key="'sf-u-' + u.id">
+                                <option :value="String(u.id)" x-text="u.name"></option>
+                            </template>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="mb-0.5 block text-[9px] font-medium uppercase tracking-wide text-zinc-500">In</label>
+                        <select
+                            x-model="searchFilters.inTarget"
+                            @change="runGlobalSearch({ page: 1 })"
+                            aria-label="Filter by channel or DM"
+                            class="w-full rounded-md border border-white/10 bg-[#1e2025] px-1.5 py-1 text-[11px] text-zinc-200"
+                        >
+                            <option value="">Everywhere</option>
+                            <template x-for="ch in channels" :key="'sf-ch-' + ch.id">
+                                <option :value="'channel:' + ch.id" x-text="'#' + ch.name"></option>
+                            </template>
+                            <template x-for="dm in conversations" :key="'sf-dm-' + dm.id">
+                                <option :value="'dm:' + dm.id" x-text="dmTitle(dm)"></option>
+                            </template>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="mb-0.5 block text-[9px] font-medium uppercase tracking-wide text-zinc-500">After</label>
+                        <input
+                            type="date"
+                            x-model="searchFilters.afterDate"
+                            @change="runGlobalSearch({ page: 1 })"
+                            aria-label="Filter messages after date"
+                            class="w-full rounded-md border border-white/10 bg-[#1e2025] px-1.5 py-0.5 text-[11px] text-zinc-200"
+                        />
+                    </div>
+                    <div>
+                        <label class="mb-0.5 block text-[9px] font-medium uppercase tracking-wide text-zinc-500">Before</label>
+                        <input
+                            type="date"
+                            x-model="searchFilters.beforeDate"
+                            @change="runGlobalSearch({ page: 1 })"
+                            aria-label="Filter messages before date"
+                            class="w-full rounded-md border border-white/10 bg-[#1e2025] px-1.5 py-0.5 text-[11px] text-zinc-200"
+                        />
+                    </div>
+                </div>
+
+                <!-- Results Scroll Container -->
+                <div class="relay-scroll max-h-80 overflow-y-auto p-1.5 space-y-1">
+                    <!-- Quick Jump Channels & DMs (when query is simple text without active message filters) -->
+                    <template x-if="globalSearchQuery.trim().length > 0 && !hasStructuredOperatorsOnly()">
+                        <div>
+                            <template x-for="(ch, cIdx) in globalMatchingChannels()" :key="'qs-ch-' + ch.id">
+                                <button
+                                    type="button"
+                                    @click="selectChannel(ch); closeGlobalSearch(); globalSearchQuery = '';"
+                                    :class="searchActiveIndex === cIdx ? 'bg-indigo-500/20 text-white' : 'text-zinc-200 hover:bg-white/10'"
+                                    class="flex w-full items-center justify-between gap-2 rounded-lg px-3 py-1.5 text-left text-xs transition"
+                                >
+                                    <span class="flex items-center gap-2 min-w-0">
+                                        <span class="font-mono text-zinc-400" x-text="ch.visibility === 'private' ? '🔒' : '#'"></span>
+                                        <span class="truncate font-medium" x-text="ch.name"></span>
+                                    </span>
+                                    <span class="shrink-0 text-[10px] text-zinc-500">Channel</span>
+                                </button>
+                            </template>
+                            <template x-for="(dm, dIdx) in globalMatchingConversations()" :key="'qs-dm-' + dm.id">
+                                <button
+                                    type="button"
+                                    @click="selectDm(dm); closeGlobalSearch(); globalSearchQuery = '';"
+                                    :class="searchActiveIndex === (globalMatchingChannels().length + dIdx) ? 'bg-indigo-500/20 text-white' : 'text-zinc-200 hover:bg-white/10'"
+                                    class="flex w-full items-center justify-between gap-2 rounded-lg px-3 py-1.5 text-left text-xs transition"
+                                >
+                                    <span class="flex items-center gap-2 min-w-0">
+                                        <template x-if="dm.is_group">
+                                            <span class="flex h-4 w-4 shrink-0 items-center justify-center rounded bg-indigo-500/30 text-[9px] font-bold text-indigo-200" x-text="dm.participant_count"></span>
+                                        </template>
+                                        <template x-if="!dm.is_group">
+                                            <span
+                                                :style="`background-color: ${avatarColor(dm.other_user?.id || dm.id)}`"
+                                                class="flex h-4 w-4 shrink-0 items-center justify-center rounded text-[9px] font-bold text-white"
+                                                x-text="dm.other_user?.initials || '?'"
+                                            ></span>
+                                        </template>
+                                        <span class="truncate font-medium" x-text="dmTitle(dm)"></span>
+                                    </span>
+                                    <span class="shrink-0 text-[10px] text-zinc-500" x-text="dm.is_group ? (dm.participant_count + ' members') : 'Direct Message'"></span>
+                                </button>
+                            </template>
+                        </div>
+                    </template>
+
+                    <!-- Message / Thread / Pin Search Hits -->
+                    <template x-if="searchResults.length > 0">
+                        <div class="pt-1">
+                            <p class="px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-wide text-zinc-500" x-text="`Messages (${searchTotal})`"></p>
+                            <template x-for="(res, rIdx) in searchResults" :key="'gs-msg-' + res.id">
+                                <button
+                                    type="button"
+                                    @click="openSearchResult(res)"
+                                    :class="searchActiveIndex === (globalQuickJumpCount() + rIdx) ? 'bg-indigo-500/20 border-indigo-400/40' : 'border-transparent hover:bg-white/[0.06]'"
+                                    class="flex w-full items-start gap-2.5 rounded-lg border px-2.5 py-2 text-left transition"
+                                >
+                                    <span
+                                        :style="`background-color: ${avatarColor(res.sender_id)}`"
+                                        class="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[10px] font-semibold text-white"
+                                        x-text="res.sender?.initials || '?'"
+                                    ></span>
+                                    <div class="min-w-0 flex-1">
+                                        <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
+                                            <span class="font-semibold text-white" x-text="res.sender?.name || 'User'"></span>
+                                            <span class="rounded bg-white/[0.08] px-1.5 py-0.5 text-[10px] text-zinc-300" x-text="res.context_label || 'Chat'"></span>
+                                            <span x-show="res.parent_id" class="rounded bg-indigo-500/20 px-1.5 py-0.5 text-[10px] text-indigo-300">Thread reply</span>
+                                            <span x-show="res.is_pinned" class="rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] text-amber-300">Pinned</span>
+                                            <span class="ml-auto shrink-0 text-[10px] text-zinc-500" x-text="formatLocalDateLabel(res.created_at) + ' · ' + formatLocalTime(res.created_at)"></span>
+                                        </div>
+                                        <p x-show="res.parent_preview" class="mt-0.5 truncate text-[10px] text-zinc-500" x-text="'In thread: ' + res.parent_preview"></p>
+                                        <p class="mt-0.5 line-clamp-2 break-words text-xs text-zinc-200" x-text="formatSearchExcerpt(res)"></p>
+                                    </div>
+                                </button>
+                            </template>
+                        </div>
+                    </template>
+
+                    <div x-show="loadingSearch" class="px-3 py-4 text-center text-xs text-zinc-400">
+                        Searching messages...
+                    </div>
+                    <p x-show="searchError" class="px-3 py-2 text-center text-xs text-red-400" x-text="searchError"></p>
+                    <div
+                        x-show="!loadingSearch && !searchError && searchResults.length === 0 && globalQuickJumpCount() === 0"
+                        class="px-3 py-5 text-center text-xs text-zinc-500"
+                    >
+                        No matching messages, threads, pinned items, or channels
+                    </div>
+
+                    <div x-show="searchHasMore && !loadingSearch" class="flex justify-center pt-1 pb-0.5">
+                        <button
+                            type="button"
+                            @click="loadMoreSearchResults()"
+                            class="rounded-lg border border-white/10 px-3 py-1 text-[11px] font-medium text-indigo-300 transition hover:bg-white/10 hover:text-white"
+                        >
+                            Load more results
+                        </button>
+                    </div>
                 </div>
             </div>
         </div>
@@ -786,13 +952,14 @@
                                         >
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/>
                                         </svg>
-                                        <span
-                                            x-show="channel.unread_count > 0"
-                                            :style="channel.notification_level === 'muted' ? '' : 'background-color: var(--relay-accent);'"
-                                            :class="channel.notification_level === 'muted' ? 'bg-white/10 text-zinc-400' : 'text-white'"
-                                            class="rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums leading-none"
-                                            x-text="channel.unread_count"
-                                        ></span>
+                                        <template x-if="channel.unread_count > 0">
+                                            <span
+                                                :style="channel.notification_level === 'muted' ? {} : { backgroundColor: 'var(--relay-accent)' }"
+                                                :class="channel.notification_level === 'muted' ? 'bg-white/10 text-zinc-400' : 'text-white'"
+                                                class="rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums leading-none"
+                                                x-text="channel.unread_count"
+                                            ></span>
+                                        </template>
                                     </span>
                                 </button>
                             </template>
@@ -933,13 +1100,14 @@
                                         >
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/>
                                         </svg>
-                                        <span
-                                            x-show="dm.unread_count > 0"
-                                            :style="dm.notification_level === 'muted' ? '' : 'background-color: var(--relay-accent);'"
-                                            :class="dm.notification_level === 'muted' ? 'bg-white/10 text-zinc-400' : 'text-white'"
-                                            class="rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums leading-none"
-                                            x-text="dm.unread_count"
-                                        ></span>
+                                        <template x-if="dm.unread_count > 0">
+                                            <span
+                                                :style="dm.notification_level === 'muted' ? {} : { backgroundColor: 'var(--relay-accent)' }"
+                                                :class="dm.notification_level === 'muted' ? 'bg-white/10 text-zinc-400' : 'text-white'"
+                                                class="rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums leading-none"
+                                                x-text="dm.unread_count"
+                                            ></span>
+                                        </template>
                                     </span>
                                 </button>
                             </template>
@@ -1073,6 +1241,7 @@
                                         </p>
                                         <span
                                             x-show="dm.unread_count > 0"
+                                            x-cloak
                                             style="background-color: var(--relay-accent);"
                                             class="shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums leading-none text-white"
                                             x-text="dm.unread_count"
@@ -4558,6 +4727,23 @@ function relayApp() {
         dmFilter: '',
         dmUnreadsOnly: false,
         searchFocused: false,
+        globalSearchQuery: '',
+        searchScope: 'all',
+        searchFilters: {
+            fromUserId: '',
+            inTarget: '',
+            afterDate: '',
+            beforeDate: '',
+        },
+        searchResults: [],
+        searchTotal: 0,
+        searchPage: 1,
+        searchHasMore: false,
+        loadingSearch: false,
+        searchError: '',
+        searchDebounceTimer: null,
+        searchRequestSeq: 0,
+        searchActiveIndex: -1,
         railTab: 'home',
         channelsExpanded: true,
         dmsExpanded: true,
@@ -4834,6 +5020,10 @@ function relayApp() {
                 clearTimeout(this.highlightTimer);
                 this.highlightTimer = null;
             }
+            if (this.searchDebounceTimer) {
+                clearTimeout(this.searchDebounceTimer);
+                this.searchDebounceTimer = null;
+            }
             if (this.profileForm.avatarPreview && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
                 URL.revokeObjectURL(this.profileForm.avatarPreview);
                 this.profileForm.avatarPreview = null;
@@ -4907,7 +5097,7 @@ function relayApp() {
             this.forwardTargetQuery = '';
             this.forwardError = '';
             this.closeThread();
-            this.searchFocused = false;
+            this.closeGlobalSearch();
             this.showProfileModal = false;
             this.showStatusModal = false;
             this.showInviteModal = false;
@@ -5891,7 +6081,9 @@ function relayApp() {
             let targetObj = null;
 
             if (sm.channel_id) {
-                targetObj = this.channels.find((c) => c.id === sm.channel_id) || null;
+                targetObj = this.channels.find((c) => c.id === sm.channel_id)
+                    || this.browsableChannels.find((c) => c.id === sm.channel_id)
+                    || null;
                 type = 'channel';
             } else if (sm.conversation_id) {
                 targetObj = this.conversations.find((c) => c.id === sm.conversation_id) || null;
@@ -6064,6 +6256,10 @@ function relayApp() {
             if (this.highlightTimer) {
                 clearTimeout(this.highlightTimer);
                 this.highlightTimer = null;
+            }
+            if (this.searchDebounceTimer) {
+                clearTimeout(this.searchDebounceTimer);
+                this.searchDebounceTimer = null;
             }
             this.highlightedMessageId = messageId;
             this.highlightTimer = setTimeout(() => {
@@ -6807,8 +7003,8 @@ function relayApp() {
             const originId = Number(meta?.original_message_id || 0);
             if (!originId) return;
             try {
-                await this.openMessageTarget({
-                    message_id: originId,
+                await this.jumpToSentMessage({
+                    id: originId,
                     channel_id: meta?.source_type === 'channel' ? Number(meta.source_id || 0) : null,
                     conversation_id: meta?.source_type === 'dm' ? Number(meta.source_id || 0) : null,
                     parent_id: null,
@@ -6816,6 +7012,250 @@ function relayApp() {
             } catch (_) {
                 this.showToast('Unable to navigate to origin message.', 'error');
             }
+        },
+
+        async openGlobalSearch() {
+            this.searchFocused = true;
+            if (this.allUsers.length === 0 && typeof this.loadEligibleUsers === 'function') {
+                try {
+                    await this.loadEligibleUsers();
+                } catch (_) {
+                    // Best-effort sender dropdown hydration
+                }
+            }
+        },
+
+        closeGlobalSearch() {
+            this.searchFocused = false;
+            this.searchActiveIndex = -1;
+        },
+
+        globalSearchSenders() {
+            const map = new Map();
+            const add = (u) => {
+                if (!u || !u.id) return;
+                const id = Number(u.id);
+                if (!map.has(id)) {
+                    map.set(id, { id, name: String(u.name || 'User') });
+                }
+            };
+            if (this.currentUser) add(this.currentUser);
+            (this.allUsers || []).forEach(add);
+            (this.conversations || []).forEach((dm) => {
+                if (dm.other_user) add(dm.other_user);
+                if (Array.isArray(dm.participants)) dm.participants.forEach(add);
+            });
+            return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name));
+        },
+
+        hasStructuredOperatorsOnly() {
+            return /(?:from|in|after|before|is):/i.test(this.globalSearchQuery);
+        },
+
+        globalMatchingChannels() {
+            const q = this.globalSearchQuery.trim().replace(/^#/, '').toLowerCase();
+            if (!q || this.hasStructuredOperatorsOnly() || this.searchScope !== 'all') return [];
+            return (this.channels || []).filter((c) => String(c.name || '').toLowerCase().includes(q)).slice(0, 4);
+        },
+
+        globalMatchingConversations() {
+            const q = this.globalSearchQuery.trim().replace(/^@/, '').toLowerCase();
+            if (!q || this.hasStructuredOperatorsOnly() || this.searchScope !== 'all') return [];
+            return (this.conversations || []).filter((d) => this.dmTitle(d).toLowerCase().includes(q)).slice(0, 4);
+        },
+
+        globalQuickJumpCount() {
+            return this.globalMatchingChannels().length + this.globalMatchingConversations().length;
+        },
+
+        hasActiveSearchFilters() {
+            return Boolean(
+                this.searchScope !== 'all' ||
+                this.searchFilters.fromUserId ||
+                this.searchFilters.inTarget ||
+                this.searchFilters.afterDate ||
+                this.searchFilters.beforeDate
+            );
+        },
+
+        resetSearchFilters(clearQuery = false) {
+            if (clearQuery) {
+                this.globalSearchQuery = '';
+            }
+            this.searchScope = 'all';
+            this.searchFilters = {
+                fromUserId: '',
+                inTarget: '',
+                afterDate: '',
+                beforeDate: '',
+            };
+            this.searchActiveIndex = -1;
+            if (this.globalSearchQuery.trim().length > 0) {
+                this.runGlobalSearch({ page: 1 });
+            } else {
+                this.searchResults = [];
+                this.searchTotal = 0;
+                this.searchPage = 1;
+                this.searchHasMore = false;
+                this.searchError = '';
+            }
+        },
+
+        onGlobalSearchInput() {
+            this.searchFocused = true;
+            this.searchActiveIndex = -1;
+            if (this.searchDebounceTimer) {
+                clearTimeout(this.searchDebounceTimer);
+                this.searchDebounceTimer = null;
+            }
+            const hasInput = this.globalSearchQuery.trim().length > 0 || this.hasActiveSearchFilters();
+            if (!hasInput) {
+                this.searchRequestSeq++;
+                this.searchResults = [];
+                this.searchTotal = 0;
+                this.searchPage = 1;
+                this.searchHasMore = false;
+                this.searchError = '';
+                this.loadingSearch = false;
+                return;
+            }
+            this.searchDebounceTimer = setTimeout(() => {
+                this.searchDebounceTimer = null;
+                this.runGlobalSearch({ page: 1 });
+            }, 220);
+        },
+
+        async runGlobalSearch({ page = 1, append = false } = {}) {
+            const q = String(this.globalSearchQuery || '').trim();
+            if (!q && !this.hasActiveSearchFilters()) {
+                this.searchResults = [];
+                this.searchTotal = 0;
+                this.searchPage = 1;
+                this.searchHasMore = false;
+                this.searchError = '';
+                this.loadingSearch = false;
+                return;
+            }
+
+            const seq = ++this.searchRequestSeq;
+            this.loadingSearch = true;
+            this.searchError = '';
+
+            const params = new URLSearchParams();
+            if (q) params.set('q', q);
+            if (this.searchScope && this.searchScope !== 'all') params.set('scope', this.searchScope);
+            if (this.searchFilters.fromUserId) params.set('from_user_id', String(this.searchFilters.fromUserId));
+            if (this.searchFilters.inTarget) {
+                const [inType, inId] = String(this.searchFilters.inTarget).split(':');
+                if ((inType === 'channel' || inType === 'dm') && inId) {
+                    params.set('in_type', inType);
+                    params.set('in_id', inId);
+                }
+            }
+            if (this.searchFilters.afterDate) params.set('after', this.searchFilters.afterDate);
+            if (this.searchFilters.beforeDate) params.set('before', this.searchFilters.beforeDate);
+            params.set('page', String(page));
+            params.set('per_page', '15');
+
+            try {
+                const data = await this.fetchJson(`${baseUrl}/search?${params.toString()}`, {}, true);
+                if (seq !== this.searchRequestSeq) return;
+                const incoming = Array.isArray(data?.results) ? data.results : [];
+                if (append) {
+                    const existingIds = new Set(this.searchResults.map((r) => r.id));
+                    this.searchResults = [...this.searchResults, ...incoming.filter((r) => !existingIds.has(r.id))];
+                } else {
+                    this.searchResults = incoming;
+                }
+                this.searchTotal = Number(data?.total ?? this.searchResults.length);
+                this.searchPage = Number(data?.page ?? page);
+                this.searchHasMore = Boolean(data?.has_more);
+            } catch (err) {
+                if (seq !== this.searchRequestSeq) return;
+                this.searchError = err?.message || 'Unable to search messages.';
+            } finally {
+                if (seq === this.searchRequestSeq) {
+                    this.loadingSearch = false;
+                }
+            }
+        },
+
+        async loadMoreSearchResults() {
+            if (this.loadingSearch || !this.searchHasMore) return;
+            await this.runGlobalSearch({ page: this.searchPage + 1, append: true });
+        },
+
+        navigableSearchItems() {
+            const items = [];
+            this.globalMatchingChannels().forEach((ch) => items.push({ kind: 'channel', item: ch }));
+            this.globalMatchingConversations().forEach((dm) => items.push({ kind: 'dm', item: dm }));
+            (this.searchResults || []).forEach((res) => items.push({ kind: 'message', item: res }));
+            return items;
+        },
+
+        async handleGlobalSearchKeydown(event) {
+            if (!event) return;
+            const total = this.navigableSearchItems().length;
+
+            if (event.key === 'ArrowDown') {
+                if (typeof event.preventDefault === 'function') event.preventDefault();
+                if (total > 0) {
+                    this.searchFocused = true;
+                    this.searchActiveIndex = (this.searchActiveIndex + 1) % total;
+                }
+                return;
+            }
+            if (event.key === 'ArrowUp') {
+                if (typeof event.preventDefault === 'function') event.preventDefault();
+                if (total > 0) {
+                    this.searchFocused = true;
+                    this.searchActiveIndex = this.searchActiveIndex <= 0 ? total - 1 : this.searchActiveIndex - 1;
+                }
+                return;
+            }
+            if (event.key === 'Escape') {
+                if (typeof event.preventDefault === 'function') event.preventDefault();
+                this.closeGlobalSearch();
+                return;
+            }
+            if (event.key === 'Enter') {
+                if (typeof event.preventDefault === 'function') event.preventDefault();
+                const items = this.navigableSearchItems();
+                if (this.searchActiveIndex >= 0 && items[this.searchActiveIndex]) {
+                    const entry = items[this.searchActiveIndex];
+                    if (entry.kind === 'channel') {
+                        await this.selectChannel(entry.item);
+                        this.closeGlobalSearch();
+                    } else if (entry.kind === 'dm') {
+                        await this.selectDm(entry.item);
+                        this.closeGlobalSearch();
+                    } else if (entry.kind === 'message') {
+                        await this.openSearchResult(entry.item);
+                    }
+                    return;
+                }
+                if (this.searchDebounceTimer) {
+                    clearTimeout(this.searchDebounceTimer);
+                    this.searchDebounceTimer = null;
+                }
+                await this.runGlobalSearch({ page: 1 });
+            }
+        },
+
+        async openSearchResult(res) {
+            if (!res || !res.id) return;
+            this.closeGlobalSearch();
+            await this.jumpToSentMessage({
+                id: res.id,
+                parent_id: res.parent_id || null,
+                channel_id: res.channel_id || null,
+                conversation_id: res.conversation_id || null,
+            });
+        },
+
+        formatSearchExcerpt(res) {
+            if (!res) return '';
+            return String(res.body || res.forward_metadata?.body || '').trim();
         },
 
         openAppShortcutsModal(msg) {
@@ -7255,11 +7695,39 @@ function relayApp() {
 
         handleGlobalKeydown(event) {
             if (!event || !event.key) return;
+            const keyLower = String(event.key).toLowerCase();
+
+            // Cmd/Ctrl+K focuses Global Search (unless another blocking modal is open)
+            if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && keyLower === 'k') {
+                const anyNonSearchModal = Boolean(
+                    this.showProfileModal ||
+                    this.showStatusModal ||
+                    this.showInviteModal ||
+                    this.showChannelModal ||
+                    this.showCustomScheduleModal ||
+                    this.showBrowseChannelsModal ||
+                    this.showLeaveChannelModal ||
+                    this.showChannelMembersModal ||
+                    this.showGroupMembersModal ||
+                    this.showForwardModal ||
+                    this.showReminderModal ||
+                    this.showCodeChannelModal ||
+                    this.showAppShortcutsModal ||
+                    this.showDeleteMessageModal ||
+                    this.showDetailsDrawer
+                );
+                if (!anyNonSearchModal) {
+                    if (typeof event.preventDefault === 'function') event.preventDefault();
+                    this.openGlobalSearch();
+                    this.$nextTick(() => this.$refs.globalSearchInput?.focus?.());
+                }
+                return;
+            }
+
             if (this.isTypingInEditableTarget(event)) return;
             if (this.hasOpenOverlayOrModal()) return;
             if (this.editingMessageId !== null || this.editingScheduledId !== null) return;
 
-            const keyLower = String(event.key).toLowerCase();
             const isSaveCombo = (event.ctrlKey || event.metaKey) && event.shiftKey && keyLower === 's';
             const isPlainU = !event.ctrlKey && !event.metaKey && !event.altKey && keyLower === 'u';
             const isPlainL = !event.ctrlKey && !event.metaKey && !event.altKey && keyLower === 'l';
@@ -8262,6 +8730,10 @@ function relayApp() {
             if (this.highlightTimer) {
                 clearTimeout(this.highlightTimer);
                 this.highlightTimer = null;
+            }
+            if (this.searchDebounceTimer) {
+                clearTimeout(this.searchDebounceTimer);
+                this.searchDebounceTimer = null;
             }
         },
 
