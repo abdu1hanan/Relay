@@ -1501,7 +1501,8 @@
 
                 <!-- Active Channel / DM View -->
                 <template x-if="!viewingDrafts && !composingNew">
-                    <div class="flex flex-1 flex-col overflow-hidden">
+                    <div class="flex flex-1 overflow-hidden min-w-0">
+                    <div class="flex flex-1 flex-col overflow-hidden min-w-0">
                         <!-- Channel / DM Header -->
                         <header class="flex h-12 shrink-0 items-center justify-between border-b border-white/[0.07] px-3 lg:px-4">
                             <template x-if="activeItem">
@@ -1901,13 +1902,13 @@
                                                 <!-- Reply in Thread -->
                                                 <button
                                                     type="button"
-                                                    @click="replyToMessage(msg)"
+                                                    @click="openThread(msg)"
                                                     class="rounded-md p-1.5 text-zinc-400 transition hover:bg-white/10 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
                                                     title="Reply in thread"
                                                     aria-label="Reply in thread"
                                                 >
                                                     <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M3 10h10a5 5 0 015 5v4m0 0l-3-3m3 3l3-3M3 10l4-4m-4 4l4 4"/>
+                                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/>
                                                     </svg>
                                                 </button>
 
@@ -2032,7 +2033,35 @@
 
                                                 <!-- Normal Rendered Message -->
                                                 <template x-if="editingMessageId !== msg.id">
-                                                    <div class="mt-0.5 break-words text-[14px] leading-relaxed text-zinc-200 select-text"><span class="whitespace-pre-wrap" x-html="formatMessageBody(msg.body, msg.mentions)"></span><span x-show="msg.edited_at" class="ml-1 text-[11px] text-zinc-500">(edited)</span></div>
+                                                    <div>
+                                                        <div x-show="msg.body || !msg.forward_metadata" class="mt-0.5 break-words text-[14px] leading-relaxed text-zinc-200 select-text"><span class="whitespace-pre-wrap" x-html="formatMessageBody(msg.body, msg.mentions)"></span><span x-show="msg.edited_at" class="ml-1 text-[11px] text-zinc-500">(edited)</span></div>
+                                                        <template x-if="msg.forward_metadata">
+                                                            <div class="mt-1.5 rounded-xl border border-white/10 border-l-2 border-l-indigo-400/70 bg-white/[0.03] p-3">
+                                                                <div class="flex flex-wrap items-center gap-1.5 text-[11px] text-zinc-400">
+                                                                    <svg class="h-3 w-3 text-indigo-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 5l7 7-7 7M5 5l7 7-7 7"/>
+                                                                    </svg>
+                                                                    <span class="font-medium text-indigo-300">Forwarded</span>
+                                                                    <span x-show="msg.forward_metadata.source_label" x-text="'from ' + msg.forward_metadata.source_label"></span>
+                                                                    <span x-show="msg.forward_metadata.original_created_at" x-text="'· ' + formatLocalDateLabel(msg.forward_metadata.original_created_at) + ' at ' + formatLocalTime(msg.forward_metadata.original_created_at)"></span>
+                                                                </div>
+                                                                <div class="mt-1.5 flex items-center gap-2">
+                                                                    <span
+                                                                        :style="`background-color: ${avatarColor(msg.forward_metadata.sender_id || 1)}`"
+                                                                        class="flex h-5 w-5 shrink-0 items-center justify-center rounded text-[9px] font-semibold text-white"
+                                                                        x-text="msg.forward_metadata.sender_initials || '?'"
+                                                                    ></span>
+                                                                    <span class="text-xs font-semibold text-white" x-text="msg.forward_metadata.sender_name || 'Unknown User'"></span>
+                                                                </div>
+                                                                <div x-show="msg.forward_metadata.body" class="mt-1 break-words text-[13px] leading-relaxed text-zinc-300"><span class="whitespace-pre-wrap" x-html="formatMessageBody(msg.forward_metadata.body, msg.forward_metadata.mentions)"></span></div>
+                                                                <div x-show="Array.isArray(msg.forward_metadata.attachments) && msg.forward_metadata.attachments.length > 0" class="mt-2 flex flex-wrap gap-1.5">
+                                                                    <template x-for="(att, aIdx) in (msg.forward_metadata.attachments || [])" :key="'fatt-' + msg.id + '-' + aIdx">
+                                                                        <span class="inline-flex items-center gap-1 rounded-md border border-white/10 bg-[#15171b] px-2 py-0.5 text-[11px] text-zinc-300" x-text="att.name || att.filename || 'Attachment'"></span>
+                                                                    </template>
+                                                                </div>
+                                                            </div>
+                                                        </template>
+                                                    </div>
                                                 </template>
 
                                                 <!-- Inline Edit Form -->
@@ -2095,6 +2124,33 @@
                                                         title="Add reaction"
                                                         aria-label="Add another reaction"
                                                     >+</button>
+                                                </div>
+
+                                                <!-- Thread Reply Summary Bar -->
+                                                <div x-show="(msg.reply_count || 0) > 0" class="mt-1.5">
+                                                    <button
+                                                        type="button"
+                                                        @click="openThread(msg)"
+                                                        class="group/thread inline-flex items-center gap-2 rounded-lg border border-transparent px-2 py-1 text-xs transition hover:border-white/10 hover:bg-white/[0.04] focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
+                                                    >
+                                                        <div class="flex -space-x-1.5">
+                                                            <template x-for="rp in (msg.reply_participants || [])" :key="'rp-' + msg.id + '-' + rp.id">
+                                                                <span class="inline-flex">
+                                                                    <img x-show="rp.avatar" :src="rp.avatar" :alt="rp.name" class="h-5 w-5 rounded ring-1 ring-[#1a1d21] object-cover" />
+                                                                    <span
+                                                                        x-show="!rp.avatar"
+                                                                        :style="`background-color: ${avatarColor(rp.id)}`"
+                                                                        class="flex h-5 w-5 items-center justify-center rounded text-[9px] font-semibold text-white ring-1 ring-[#1a1d21]"
+                                                                        x-text="rp.initials || '?'"
+                                                                        :title="rp.name"
+                                                                    ></span>
+                                                                </span>
+                                                            </template>
+                                                        </div>
+                                                        <span class="font-semibold text-indigo-300 group-hover/thread:underline" x-text="msg.reply_count === 1 ? '1 reply' : msg.reply_count + ' replies'"></span>
+                                                        <span x-show="msg.last_reply_at" class="text-[11px] text-zinc-500" x-text="'Last reply ' + formatLocalShortDateOrTime(msg.last_reply_at)"></span>
+                                                        <span class="text-[11px] text-zinc-400 opacity-0 transition group-hover/thread:opacity-100">View thread →</span>
+                                                    </button>
                                                 </div>
                                             </div>
                                         </div>
@@ -2625,6 +2681,175 @@
                             </template>
                         </div>
                     </div>
+
+                    <!-- Dedicated Side-Thread Drawer / Panel -->
+                    <aside
+                        x-show="activeThreadParent"
+                        x-cloak
+                        role="complementary"
+                        aria-label="Message thread"
+                        class="fixed inset-0 z-40 flex flex-col border-l border-white/[0.08] bg-[#181a1e] shadow-2xl lg:static lg:inset-auto lg:w-[390px] xl:w-[420px] lg:shrink-0"
+                    >
+                        <header class="flex h-12 shrink-0 items-center justify-between border-b border-white/[0.07] px-4">
+                            <div class="min-w-0">
+                                <h2 class="text-sm font-bold text-white">Thread</h2>
+                                <p class="truncate text-[11px] text-zinc-400" x-text="activeTitle()"></p>
+                            </div>
+                            <button
+                                type="button"
+                                @click="closeThread()"
+                                class="rounded-lg p-1.5 text-zinc-400 transition hover:bg-white/10 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-white/50"
+                                aria-label="Close thread"
+                                title="Close thread"
+                            >
+                                <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+                                </svg>
+                            </button>
+                        </header>
+
+                        <div x-ref="threadFeed" class="relay-scroll flex-1 overflow-y-auto p-4 space-y-3">
+                            <!-- Anchored Parent Message -->
+                            <template x-if="activeThreadParent">
+                                <div class="rounded-xl border border-white/[0.08] bg-[#1e2025] p-3.5">
+                                    <div class="flex items-start gap-2.5">
+                                        <div
+                                            :style="`background-color: ${avatarColor(activeThreadParent.sender_id)}`"
+                                            class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-xs font-semibold text-white"
+                                            x-text="activeThreadParent.sender?.initials || '?'"
+                                        ></div>
+                                        <div class="min-w-0 flex-1">
+                                            <div class="flex items-baseline gap-2">
+                                                <span class="text-sm font-semibold text-white" x-text="activeThreadParent.sender?.name || 'User'"></span>
+                                                <span class="text-[11px] text-zinc-500" x-text="formatLocalDateLabel(activeThreadParent.created_at) + ' · ' + formatLocalTime(activeThreadParent.created_at)"></span>
+                                            </div>
+                                            <div x-show="activeThreadParent.body" class="mt-1 break-words text-[13.5px] leading-relaxed text-zinc-200"><span class="whitespace-pre-wrap" x-html="formatMessageBody(activeThreadParent.body, activeThreadParent.mentions)"></span></div>
+                                            <template x-if="activeThreadParent.forward_metadata">
+                                                <div class="mt-1.5 rounded-lg border border-white/10 border-l-2 border-l-indigo-400/70 bg-white/[0.03] p-2.5 text-xs text-zinc-300">
+                                                    <span class="font-medium text-indigo-300">Forwarded</span>
+                                                    <span x-show="activeThreadParent.forward_metadata.sender_name" x-text="' · ' + activeThreadParent.forward_metadata.sender_name"></span>
+                                                    <p class="mt-1 whitespace-pre-wrap" x-text="activeThreadParent.forward_metadata.body || ''"></p>
+                                                </div>
+                                            </template>
+                                        </div>
+                                    </div>
+                                </div>
+                            </template>
+
+                            <!-- Reply Count Divider -->
+                            <div class="flex items-center gap-2.5 py-1">
+                                <span class="text-[11px] font-medium text-zinc-400" x-text="(activeThreadParent?.reply_count || threadReplies.length) === 1 ? '1 reply' : (activeThreadParent?.reply_count || threadReplies.length) + ' replies'"></span>
+                                <div class="h-px flex-1 bg-white/[0.08]"></div>
+                            </div>
+
+                            <div x-show="loadingThread" class="py-8 text-center text-xs text-zinc-500">Loading thread replies...</div>
+
+                            <div x-show="!loadingThread && threadError" class="rounded-xl border border-red-500/30 bg-red-950/30 p-3 text-center">
+                                <p class="text-xs text-red-200" x-text="threadError"></p>
+                                <button type="button" @click="openThread(activeThreadParent)" class="mt-2 rounded-lg border border-white/10 px-2.5 py-1 text-xs text-white hover:bg-white/10">Retry</button>
+                            </div>
+
+                            <div x-show="!loadingThread && threadHasMoreOlder" class="flex justify-center">
+                                <button
+                                    type="button"
+                                    :disabled="loadingOlderThreadReplies"
+                                    @click="loadOlderThreadReplies()"
+                                    class="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-[11px] font-medium text-zinc-300 transition hover:bg-white/10 hover:text-white disabled:opacity-50"
+                                    x-text="loadingOlderThreadReplies ? 'Loading earlier...' : 'Load earlier replies'"
+                                ></button>
+                            </div>
+
+                            <div x-show="!loadingThread && !threadError && threadReplies.length === 0" class="py-6 text-center text-xs text-zinc-500">
+                                No replies yet. Start the thread below.
+                            </div>
+
+                            <!-- Thread Replies List -->
+                            <div class="space-y-3">
+                                <template x-for="reply in threadReplies" :key="'trep-' + reply.id">
+                                    <div class="group/rep flex items-start gap-2.5 rounded-lg p-1.5 transition hover:bg-white/[0.03]">
+                                        <div
+                                            :style="`background-color: ${avatarColor(reply.sender_id)}`"
+                                            class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-[11px] font-semibold text-white"
+                                            x-text="reply.sender?.initials || '?'"
+                                        ></div>
+                                        <div class="min-w-0 flex-1">
+                                            <div class="flex items-center justify-between gap-2">
+                                                <div class="flex items-baseline gap-1.5 min-w-0">
+                                                    <span class="truncate text-xs font-semibold text-white" x-text="reply.sender?.name || 'User'"></span>
+                                                    <span class="shrink-0 text-[10px] tabular-nums text-zinc-500" x-text="formatLocalTime(reply.created_at)"></span>
+                                                </div>
+                                                <div class="flex shrink-0 items-center gap-1 opacity-0 transition group-hover/rep:opacity-100 group-focus-within/rep:opacity-100">
+                                                    <button
+                                                        type="button"
+                                                        @click="toggleReaction(reply, '👍')"
+                                                        class="rounded p-0.5 text-[11px] text-zinc-400 hover:bg-white/10 hover:text-white"
+                                                        title="React with 👍"
+                                                        aria-label="React with thumbs up"
+                                                    >👍</button>
+                                                    <template x-if="reply.sender_id === currentUser.id || currentUser.is_admin">
+                                                        <button
+                                                            type="button"
+                                                            @click="deleteMessage(reply)"
+                                                            class="rounded p-0.5 text-[11px] text-zinc-400 hover:bg-red-500/15 hover:text-red-400"
+                                                            title="Delete reply"
+                                                            aria-label="Delete reply"
+                                                        >&times;</button>
+                                                    </template>
+                                                </div>
+                                            </div>
+                                            <div class="mt-0.5 break-words text-[13px] leading-relaxed text-zinc-200"><span class="whitespace-pre-wrap" x-html="formatMessageBody(reply.body, reply.mentions)"></span><span x-show="reply.edited_at" class="ml-1 text-[10px] text-zinc-500">(edited)</span></div>
+                                            <div x-show="Array.isArray(reply.reactions) && reply.reactions.length > 0" class="mt-1 flex flex-wrap gap-1">
+                                                <template x-for="rr in (reply.reactions || [])" :key="'rrx-' + reply.id + '-' + rr.emoji">
+                                                    <button
+                                                        type="button"
+                                                        @click="toggleReaction(reply, rr.emoji)"
+                                                        :class="rr.reacted ? 'border-indigo-400/60 bg-indigo-500/20 text-indigo-200' : 'border-white/10 bg-white/[0.05] text-zinc-300'"
+                                                        class="inline-flex h-5 items-center gap-1 rounded-full border px-1.5 text-[11px]"
+                                                    >
+                                                        <span x-text="rr.emoji"></span>
+                                                        <span class="tabular-nums" x-text="rr.count"></span>
+                                                    </button>
+                                                </template>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </template>
+                            </div>
+                        </div>
+
+                        <!-- Thread Reply Composer -->
+                        <div class="shrink-0 border-t border-white/[0.07] p-3">
+                            <template x-if="!threadCanPost">
+                                <div class="rounded-xl border border-white/[0.08] bg-[#222529] px-3 py-2 text-center text-xs text-zinc-400">
+                                    This channel is read-only.
+                                </div>
+                            </template>
+                            <template x-if="threadCanPost">
+                                <form @submit.prevent="sendThreadReply()" class="rounded-xl border border-white/10 bg-[#222529] p-2 focus-within:border-white/25">
+                                    <textarea
+                                        x-ref="threadComposerInput"
+                                        x-model="threadDraft"
+                                        @keydown.enter="if (!$event.shiftKey) { $event.preventDefault(); sendThreadReply(); }"
+                                        rows="2"
+                                        placeholder="Reply in thread..."
+                                        aria-label="Reply in thread"
+                                        class="relay-scroll max-h-32 w-full resize-none bg-transparent px-1.5 py-1 text-xs text-zinc-100 placeholder-zinc-500 focus:outline-none"
+                                    ></textarea>
+                                    <div class="mt-1.5 flex items-center justify-between">
+                                        <span class="text-[10px] text-zinc-500">Enter to send · Shift+Enter for newline</span>
+                                        <button
+                                            type="submit"
+                                            :disabled="sendingThreadReply || !threadDraft.trim()"
+                                            style="background-color: #007a5a;"
+                                            class="rounded-lg px-2.5 py-1 text-xs font-medium text-white transition hover:opacity-90 disabled:opacity-40"
+                                            x-text="sendingThreadReply ? 'Sending...' : 'Reply'"
+                                        ></button>
+                                    </div>
+                                </form>
+                            </template>
+                        </div>
+                    </aside>
+                    </div>
                 </template>
             </main>
         </div>
@@ -2635,6 +2860,9 @@
         x-show="showForwardModal"
         x-cloak
         x-transition.opacity.duration.150ms
+        role="dialog"
+        aria-modal="true"
+        aria-label="Forward message"
         class="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-[2px]"
     >
         <div @click.away="closeForwardModal()" class="w-full max-w-md rounded-2xl border border-white/10 bg-[#1e2025] p-5 shadow-2xl">
@@ -2642,35 +2870,76 @@
                 <h3 class="text-sm font-semibold text-white">Forward message</h3>
                 <button type="button" @click="closeForwardModal()" class="rounded-lg p-1 text-zinc-400 hover:bg-white/10 hover:text-white" aria-label="Close forward modal">&times;</button>
             </div>
-            <div x-show="forwardingMessage" class="mt-2.5 rounded-xl border border-white/10 bg-[#15171b] p-3">
-                <p class="text-[11px] font-semibold text-zinc-400" x-text="forwardingMessage?.sender?.name || 'User'"></p>
-                <p class="mt-0.5 line-clamp-3 whitespace-pre-wrap text-xs text-zinc-200" x-text="forwardingMessage?.body || ''"></p>
+
+            <!-- Original Message Preview Card -->
+            <div x-show="forwardingMessage" class="mt-3 rounded-xl border border-white/10 border-l-2 border-l-indigo-400/70 bg-[#15171b] p-3">
+                <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2 min-w-0">
+                        <span
+                            :style="`background-color: ${avatarColor(forwardPreviewAuthorId())}`"
+                            class="flex h-5 w-5 shrink-0 items-center justify-center rounded text-[9px] font-semibold text-white"
+                            x-text="forwardPreviewAuthorInitials()"
+                        ></span>
+                        <span class="truncate text-xs font-semibold text-white" x-text="forwardPreviewAuthorName()"></span>
+                    </div>
+                    <span class="shrink-0 text-[10px] text-zinc-500" x-text="formatLocalDateLabel(forwardPreviewTimestamp()) + ' · ' + formatLocalTime(forwardPreviewTimestamp())"></span>
+                </div>
+                <p class="mt-1.5 line-clamp-4 whitespace-pre-wrap break-words text-xs text-zinc-300" x-text="forwardPreviewBody()"></p>
+                <div x-show="forwardPreviewAttachments().length > 0" class="mt-2 flex flex-wrap gap-1.5">
+                    <template x-for="(att, idx) in forwardPreviewAttachments()" :key="'fwd-att-' + idx">
+                        <span class="inline-flex items-center gap-1 rounded border border-white/10 bg-white/[0.04] px-2 py-0.5 text-[10px] text-zinc-300" x-text="att.name || att.filename || 'Attachment'"></span>
+                    </template>
+                </div>
             </div>
-            <input
-                type="text"
+
+            <!-- Optional Note -->
+            <textarea
                 x-model="forwardNote"
-                placeholder="Add a note (optional)"
-                class="mt-3 w-full rounded-xl border border-white/10 bg-[#15171b] px-3 py-2 text-xs text-white placeholder-zinc-500 focus:border-white/25 focus:outline-none"
-            />
+                rows="2"
+                maxlength="5000"
+                placeholder="Add a note (optional)..."
+                aria-label="Forward note"
+                class="mt-3 w-full resize-none rounded-xl border border-white/10 bg-[#15171b] px-3 py-2 text-xs text-white placeholder-zinc-500 focus:border-white/25 focus:outline-none"
+            ></textarea>
+
+            <!-- Target Channel / DM / Group Picker -->
             <input
                 type="text"
                 x-model="forwardTargetQuery"
-                placeholder="Filter channels or people..."
+                placeholder="Search channels, people, or group chats..."
+                aria-label="Filter forward targets"
                 class="mt-2 w-full rounded-xl border border-white/10 bg-[#15171b] px-3 py-2 text-xs text-white placeholder-zinc-500 focus:border-white/25 focus:outline-none"
             />
-            <div class="relay-scroll mt-2.5 max-h-48 space-y-1 overflow-y-auto">
+            <div class="relay-scroll mt-2 max-h-44 space-y-1 overflow-y-auto">
                 <template x-for="tgt in forwardTargets()" :key="'fwd-' + tgt.type + '-' + tgt.id">
                     <button
                         type="button"
                         :disabled="forwardingBusy"
-                        @click="submitForwardMessage(tgt)"
-                        class="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs text-zinc-200 transition hover:bg-white/10 disabled:opacity-50"
+                        @click="selectedForwardTarget = tgt; forwardError = ''"
+                        :class="selectedForwardTarget && selectedForwardTarget.type === tgt.type && selectedForwardTarget.id === tgt.id
+                            ? 'border-indigo-400/60 bg-indigo-500/20 text-white'
+                            : 'border-transparent text-zinc-200 hover:bg-white/10'"
+                        class="flex w-full items-center justify-between rounded-lg border px-3 py-2 text-left text-xs transition disabled:opacity-50"
                     >
                         <span class="truncate font-medium" x-text="tgt.label"></span>
-                        <span class="shrink-0 text-[10px] text-zinc-400" x-text="tgt.type === 'channel' ? 'Channel' : 'Direct Message'"></span>
+                        <span class="shrink-0 text-[10px] text-zinc-400" x-text="tgt.kindLabel"></span>
                     </button>
                 </template>
                 <p x-show="forwardTargets().length === 0" class="py-4 text-center text-xs text-zinc-500">No matching conversations</p>
+            </div>
+
+            <p x-show="forwardError" class="mt-2 text-xs text-red-400" x-text="forwardError"></p>
+
+            <div class="mt-4 flex items-center justify-end gap-2">
+                <button type="button" @click="closeForwardModal()" class="rounded-xl border border-white/10 px-3.5 py-1.5 text-xs text-zinc-300 hover:bg-white/5">Cancel</button>
+                <button
+                    type="button"
+                    :disabled="!selectedForwardTarget || forwardingBusy"
+                    @click="submitForwardMessage(selectedForwardTarget)"
+                    style="background-color: #007a5a;"
+                    class="rounded-xl px-3.5 py-1.5 text-xs font-medium text-white transition hover:opacity-90 disabled:opacity-40"
+                    x-text="forwardingBusy ? 'Forwarding...' : 'Forward'"
+                ></button>
             </div>
         </div>
     </div>
@@ -3912,10 +4181,22 @@ function relayApp() {
         pendingReactionKeys: {},
         quickReactionEmojis: ['👍', '❤️', '😂', '🎉', '🔥', '👀', '✅', '🙏'],
         replyingToMessage: null,
+        activeThreadParent: null,
+        threadReplies: [],
+        loadingThread: false,
+        loadingOlderThreadReplies: false,
+        threadHasMoreOlder: false,
+        threadCanPost: true,
+        threadError: '',
+        threadDraft: '',
+        sendingThreadReply: false,
+        threadRequestSeq: 0,
         showForwardModal: false,
         forwardingMessage: null,
+        selectedForwardTarget: null,
         forwardNote: '',
         forwardTargetQuery: '',
+        forwardError: '',
         forwardingBusy: false,
 
         showFormattingBar: true,
@@ -4038,8 +4319,11 @@ function relayApp() {
             this.activeMoreMenuId = null;
             this.showForwardModal = false;
             this.forwardingMessage = null;
+            this.selectedForwardTarget = null;
             this.forwardNote = '';
             this.forwardTargetQuery = '';
+            this.forwardError = '';
+            this.closeThread();
             this.searchFocused = false;
             this.showProfileModal = false;
             this.showStatusModal = false;
@@ -5035,7 +5319,15 @@ function relayApp() {
                 return;
             }
 
-            await this.jumpToThreadMessage(type, targetObj, sm.id);
+            const feedTargetId = sm.parent_id ? sm.parent_id : sm.id;
+            await this.jumpToThreadMessage(type, targetObj, feedTargetId);
+
+            if (sm.parent_id) {
+                const parentMsg = this.messages.find((m) => m.id === sm.parent_id);
+                if (parentMsg) {
+                    await this.openThread(parentMsg);
+                }
+            }
         },
 
         async jumpToThreadMessage(type, targetObj, targetId) {
@@ -5758,6 +6050,11 @@ function relayApp() {
                     if (pIdx !== -1) this.pinnedItems[pIdx] = data.message;
                     const sIdx = this.sentMessages.findIndex((sm) => sm.id === msg.id);
                     if (sIdx !== -1) this.sentMessages[sIdx] = data.message;
+                    if (this.activeThreadParent?.id === msg.id) {
+                        this.activeThreadParent = data.message;
+                    }
+                    const rIdx = this.threadReplies.findIndex((r) => r.id === msg.id);
+                    if (rIdx !== -1) this.threadReplies[rIdx] = data.message;
                 }
                 this.cancelEditMessage();
             } catch (_) {
@@ -5767,12 +6064,19 @@ function relayApp() {
 
         async deleteMessage(msg) {
             try {
-                await this.fetchJson(`${baseUrl}/messages/${msg.id}`, {
+                const data = await this.fetchJson(`${baseUrl}/messages/${msg.id}`, {
                     method: 'DELETE',
                 });
                 this.messages = this.messages.filter((m) => m.id !== msg.id);
                 this.pinnedItems = this.pinnedItems.filter((p) => p.id !== msg.id);
                 this.sentMessages = this.sentMessages.filter((sm) => sm.id !== msg.id);
+                this.threadReplies = this.threadReplies.filter((r) => r.id !== msg.id);
+                if (this.activeThreadParent?.id === msg.id) {
+                    this.closeThread();
+                }
+                if (data?.parent_id && data?.parent_summary) {
+                    this.applyParentThreadSummary(data.parent_id, data.parent_summary);
+                }
             } catch (_) {
                 // Error toast handled by fetchJson
             }
@@ -5881,6 +6185,10 @@ function relayApp() {
             this.messages = this.messages.map((m) => (m.id === messageId ? { ...m, reactions: normalized } : m));
             this.pinnedItems = this.pinnedItems.map((p) => (p.id === messageId ? { ...p, reactions: normalized } : p));
             this.sentMessages = this.sentMessages.map((sm) => (sm.id === messageId ? { ...sm, reactions: normalized } : sm));
+            if (this.activeThreadParent?.id === messageId) {
+                this.activeThreadParent = { ...this.activeThreadParent, reactions: normalized };
+            }
+            this.threadReplies = this.threadReplies.map((r) => (r.id === messageId ? { ...r, reactions: normalized } : r));
         },
 
         async toggleReaction(msg, rawEmoji) {
@@ -5946,21 +6254,255 @@ function relayApp() {
             return `> **${senderName}**: ${snippet}\n\n${rawBody}`;
         },
 
+        applyParentThreadSummary(parentId, summary) {
+            if (!parentId || !summary) return;
+            const patch = {
+                reply_count: Number(summary.reply_count ?? 0),
+                reply_participants: Array.isArray(summary.reply_participants) ? summary.reply_participants : [],
+                last_reply_at: summary.last_reply_at ?? null,
+            };
+            this.messages = this.messages.map((m) => (m.id === parentId ? { ...m, ...patch } : m));
+            this.pinnedItems = this.pinnedItems.map((p) => (p.id === parentId ? { ...p, ...patch } : p));
+            if (this.activeThreadParent?.id === parentId) {
+                this.activeThreadParent = { ...this.activeThreadParent, ...patch };
+            }
+        },
+
+        isThreadNearBottom() {
+            const el = this.$refs?.threadFeed;
+            if (!el) return true;
+            const remaining = (el.scrollHeight || 0) - ((el.scrollTop || 0) + (el.clientHeight || 0));
+            return remaining < 80;
+        },
+
+        scrollThreadToBottom() {
+            this.$nextTick(() => {
+                const el = this.$refs?.threadFeed;
+                if (el) {
+                    el.scrollTop = el.scrollHeight;
+                }
+            });
+        },
+
+        async openThread(msg) {
+            if (!msg || !msg.id) return;
+            this.closeReactionPicker();
+            this.activeMoreMenuId = null;
+
+            const seq = ++this.threadRequestSeq;
+            const isSameParent = this.activeThreadParent?.id === msg.id;
+            this.activeThreadParent = { ...msg };
+            if (!isSameParent) {
+                this.threadReplies = [];
+                this.threadHasMoreOlder = false;
+                this.threadDraft = '';
+            }
+            this.loadingThread = true;
+            this.threadError = '';
+
+            try {
+                const data = await this.fetchJson(`${baseUrl}/messages/${msg.id}/replies`, {}, true);
+                if (seq !== this.threadRequestSeq || this.activeThreadParent?.id !== msg.id) return;
+
+                if (data?.parent) {
+                    this.activeThreadParent = data.parent;
+                    this.applyParentThreadSummary(msg.id, data.parent);
+                }
+                this.threadReplies = Array.isArray(data?.replies) ? data.replies : [];
+                this.threadHasMoreOlder = Boolean(data?.has_more_older);
+                this.threadCanPost = typeof data?.can_post === 'boolean' ? data.can_post : true;
+                this.scrollThreadToBottom();
+                this.$nextTick(() => {
+                    this.$refs?.threadComposerInput?.focus?.();
+                });
+            } catch (err) {
+                if (seq !== this.threadRequestSeq || this.activeThreadParent?.id !== msg.id) return;
+                this.threadError = err?.message || 'Failed to load thread replies.';
+            } finally {
+                if (seq === this.threadRequestSeq) {
+                    this.loadingThread = false;
+                }
+            }
+        },
+
+        closeThread() {
+            this.threadRequestSeq++;
+            this.activeThreadParent = null;
+            this.threadReplies = [];
+            this.loadingThread = false;
+            this.loadingOlderThreadReplies = false;
+            this.threadHasMoreOlder = false;
+            this.threadCanPost = true;
+            this.threadError = '';
+            this.threadDraft = '';
+            this.sendingThreadReply = false;
+        },
+
+        async loadOlderThreadReplies() {
+            if (!this.activeThreadParent || !this.threadHasMoreOlder || this.loadingOlderThreadReplies || this.threadReplies.length === 0) return;
+            const parentId = this.activeThreadParent.id;
+            const beforeId = this.threadReplies[0].id;
+            const seq = this.threadRequestSeq;
+            const feedEl = this.$refs?.threadFeed;
+            const prevScrollHeight = feedEl?.scrollHeight || 0;
+            const prevScrollTop = feedEl?.scrollTop || 0;
+
+            this.loadingOlderThreadReplies = true;
+            try {
+                const data = await this.fetchJson(`${baseUrl}/messages/${parentId}/replies?before_id=${encodeURIComponent(beforeId)}`);
+                if (seq !== this.threadRequestSeq || this.activeThreadParent?.id !== parentId) return;
+
+                const older = Array.isArray(data?.replies) ? data.replies : [];
+                const existingIds = new Set(this.threadReplies.map((r) => r.id));
+                this.threadReplies = [...older.filter((r) => !existingIds.has(r.id)), ...this.threadReplies];
+                this.threadHasMoreOlder = Boolean(data?.has_more_older);
+
+                this.$nextTick(() => {
+                    if (feedEl) {
+                        const delta = (feedEl.scrollHeight || 0) - prevScrollHeight;
+                        feedEl.scrollTop = prevScrollTop + delta;
+                    }
+                });
+            } catch (_) {
+                // Error toast handled by fetchJson
+            } finally {
+                this.loadingOlderThreadReplies = false;
+            }
+        },
+
+        async sendThreadReply() {
+            const body = this.threadDraft.trim();
+            if (!body || !this.activeThreadParent || this.sendingThreadReply || !this.threadCanPost) return;
+
+            const parentId = this.activeThreadParent.id;
+            this.sendingThreadReply = true;
+
+            try {
+                const data = await this.fetchJson(`${baseUrl}/messages/${parentId}/replies`, {
+                    method: 'POST',
+                    body: JSON.stringify({ body }),
+                });
+
+                if (data?.reply) {
+                    if (this.activeThreadParent?.id === parentId && !this.threadReplies.some((r) => r.id === data.reply.id)) {
+                        this.threadReplies = [...this.threadReplies, data.reply];
+                        this.scrollThreadToBottom();
+                    }
+                    this.sentMessages = [data.reply, ...this.sentMessages.filter((sm) => sm.id !== data.reply.id)].slice(0, 50);
+                }
+                if (data?.parent_summary) {
+                    this.applyParentThreadSummary(parentId, data.parent_summary);
+                }
+                this.threadDraft = '';
+            } catch (_) {
+                // Error toast handled by fetchJson
+            } finally {
+                this.sendingThreadReply = false;
+            }
+        },
+
+        handleIncomingThreadReply(event) {
+            if (!event || !event.parent_id) return;
+            const parentId = Number(event.parent_id);
+
+            this.applyParentThreadSummary(parentId, {
+                reply_count: event.reply_count,
+                reply_participants: event.reply_participants,
+                last_reply_at: event.last_reply_at,
+            });
+
+            if (this.activeThreadParent?.id === parentId && event.reply) {
+                if (!this.threadReplies.some((r) => r.id === event.reply.id)) {
+                    const shouldScroll = this.isThreadNearBottom();
+                    this.threadReplies = [...this.threadReplies, event.reply];
+                    if (shouldScroll) {
+                        this.scrollThreadToBottom();
+                    }
+                }
+            }
+        },
+
+        async silentRefreshThreadReplies() {
+            if (!this.activeThreadParent || this.loadingThread) return;
+            const parentId = this.activeThreadParent.id;
+            const seq = this.threadRequestSeq;
+            const lastId = this.threadReplies.length > 0 ? this.threadReplies[this.threadReplies.length - 1].id : 0;
+            const url = lastId > 0
+                ? `${baseUrl}/messages/${parentId}/replies?after_id=${encodeURIComponent(lastId)}`
+                : `${baseUrl}/messages/${parentId}/replies`;
+
+            try {
+                const data = await this.fetchJson(url, {}, true);
+                if (seq !== this.threadRequestSeq || this.activeThreadParent?.id !== parentId) return;
+
+                if (data?.parent) {
+                    this.applyParentThreadSummary(parentId, data.parent);
+                }
+                const incoming = Array.isArray(data?.replies) ? data.replies : [];
+                if (incoming.length > 0) {
+                    const existingIds = new Set(this.threadReplies.map((r) => r.id));
+                    const fresh = incoming.filter((r) => !existingIds.has(r.id));
+                    if (fresh.length > 0) {
+                        const shouldScroll = this.isThreadNearBottom();
+                        this.threadReplies = [...this.threadReplies, ...fresh];
+                        if (shouldScroll) {
+                            this.scrollThreadToBottom();
+                        }
+                    }
+                }
+            } catch (_) {
+                // Ignore transient polling errors
+            }
+        },
+
         openForwardModal(msg) {
             if (!msg) return;
             this.closeReactionPicker();
             this.activeMoreMenuId = null;
             this.forwardingMessage = msg;
+            this.selectedForwardTarget = null;
             this.forwardNote = '';
             this.forwardTargetQuery = '';
+            this.forwardError = '';
             this.showForwardModal = true;
         },
 
         closeForwardModal() {
             this.showForwardModal = false;
             this.forwardingMessage = null;
+            this.selectedForwardTarget = null;
             this.forwardNote = '';
             this.forwardTargetQuery = '';
+            this.forwardError = '';
+        },
+
+        forwardPreviewAuthorId() {
+            return this.forwardingMessage?.forward_metadata?.sender_id || this.forwardingMessage?.sender_id || 1;
+        },
+
+        forwardPreviewAuthorName() {
+            return this.forwardingMessage?.forward_metadata?.sender_name || this.forwardingMessage?.sender?.name || 'User';
+        },
+
+        forwardPreviewAuthorInitials() {
+            return this.forwardingMessage?.forward_metadata?.sender_initials || this.forwardingMessage?.sender?.initials || '?';
+        },
+
+        forwardPreviewTimestamp() {
+            return this.forwardingMessage?.forward_metadata?.original_created_at || this.forwardingMessage?.created_at || '';
+        },
+
+        forwardPreviewBody() {
+            if (!this.forwardingMessage) return '';
+            if (this.forwardingMessage.body) return this.forwardingMessage.body;
+            return this.forwardingMessage.forward_metadata?.body || '';
+        },
+
+        forwardPreviewAttachments() {
+            const fmAtt = this.forwardingMessage?.forward_metadata?.attachments;
+            const msgAtt = this.forwardingMessage?.attachments;
+            if (Array.isArray(msgAtt) && msgAtt.length > 0) return msgAtt;
+            return Array.isArray(fmAtt) ? fmAtt : [];
         },
 
         forwardTargets() {
@@ -5970,13 +6512,23 @@ function relayApp() {
                 if (!ch.can_post || ch.is_archived) return;
                 const label = `# ${ch.name}`;
                 if (!q || label.toLowerCase().includes(q)) {
-                    targets.push({ type: 'channel', id: ch.id, label });
+                    targets.push({
+                        type: 'channel',
+                        id: ch.id,
+                        label,
+                        kindLabel: ch.visibility === 'private' ? 'Private channel' : 'Channel',
+                    });
                 }
             });
             (this.conversations || []).forEach((dm) => {
                 const label = this.dmTitle(dm);
                 if (!q || label.toLowerCase().includes(q)) {
-                    targets.push({ type: 'dm', id: dm.id, label });
+                    targets.push({
+                        type: 'dm',
+                        id: dm.id,
+                        label,
+                        kindLabel: dm.is_group ? `Group · ${dm.participant_count} members` : 'Direct Message',
+                    });
                 }
             });
             return targets;
@@ -5985,25 +6537,20 @@ function relayApp() {
         async submitForwardMessage(target) {
             if (!target || !this.forwardingMessage || this.forwardingBusy) return;
             this.forwardingBusy = true;
+            this.forwardError = '';
 
-            const sourceName = this.forwardingMessage.sender?.name || 'User';
-            const sourceLabel = this.draftTargetLabel(this.forwardingMessage);
-            const quotedBody = String(this.forwardingMessage.body || '')
-                .split(/\r?\n/)
-                .map((line) => `> ${line}`)
-                .join('\n');
-            const note = this.forwardNote.trim();
-            const body = `${note ? note + '\n\n' : ''}> Forwarded from **${sourceName}** (${sourceLabel})\n${quotedBody}`;
-
-            const url = target.type === 'channel'
-                ? `${baseUrl}/channels/${target.id}/messages`
-                : `${baseUrl}/dms/${target.id}/messages`;
+            const payload = {
+                note: this.forwardNote.trim() || null,
+                channel_id: target.type === 'channel' ? target.id : null,
+                conversation_id: target.type === 'dm' ? target.id : null,
+            };
 
             try {
-                const data = await this.fetchJson(url, {
+                const data = await this.fetchJson(`${baseUrl}/messages/${this.forwardingMessage.id}/forward`, {
                     method: 'POST',
-                    body: JSON.stringify({ body }),
-                });
+                    body: JSON.stringify(payload),
+                }, true);
+
                 if (data?.message) {
                     const isCurrent = !this.composingNew && !this.viewingDrafts && this.activeType === target.type && this.activeId === target.id;
                     if (isCurrent && !this.hasMoreNewer && !this.messages.some((m) => m.id === data.message.id)) {
@@ -6014,7 +6561,7 @@ function relayApp() {
                         const dm = this.conversations.find((c) => c.id === target.id);
                         if (dm) {
                             dm.last_message = {
-                                body: data.message.body,
+                                body: data.message.body || (data.message.forward_metadata?.body || 'Forwarded message'),
                                 sender_id: data.message.sender_id,
                                 created_at: data.message.created_at,
                             };
@@ -6025,8 +6572,10 @@ function relayApp() {
                 }
                 this.closeForwardModal();
                 this.showToast(`Forwarded to ${target.label}`);
-            } catch (_) {
-                // Error toast handled by fetchJson
+            } catch (err) {
+                const msg = err?.message || 'Unable to forward message to this conversation.';
+                this.forwardError = msg;
+                this.showToast(msg, 'error');
             } finally {
                 this.forwardingBusy = false;
             }
@@ -6094,6 +6643,9 @@ function relayApp() {
 
                     if ((!this.echoConnected || scheduledDispatched) && !this.composingNew && this.activeItem && !this.hasMoreNewer) {
                         await this.silentRefreshActiveMessages();
+                    }
+                    if (!this.echoConnected && !this.composingNew && this.activeThreadParent) {
+                        await this.silentRefreshThreadReplies();
                     }
                 } catch (_) {
                     // Ignore transient polling errors
@@ -6320,6 +6872,8 @@ function relayApp() {
                     existing.body !== fresh.body ||
                     existing.edited_at !== fresh.edited_at ||
                     existing.is_pinned !== fresh.is_pinned ||
+                    Number(existing.reply_count || 0) !== Number(fresh.reply_count || 0) ||
+                    existing.last_reply_at !== fresh.last_reply_at ||
                     JSON.stringify(existing.reactions || []) !== JSON.stringify(nextReactions)
                 ) {
                     return {
@@ -6329,19 +6883,24 @@ function relayApp() {
                         edited_at: fresh.edited_at,
                         is_pinned: fresh.is_pinned,
                         reactions: nextReactions,
+                        reply_count: Number(fresh.reply_count || 0),
+                        reply_participants: Array.isArray(fresh.reply_participants) ? fresh.reply_participants : [],
+                        last_reply_at: fresh.last_reply_at ?? null,
                     };
                 }
                 return existing;
             });
 
             let added = false;
+            const feedEl = this.$refs?.messageFeed;
+            const wasNearBottom = !feedEl || (((feedEl.scrollHeight || 0) - ((feedEl.scrollTop || 0) + (feedEl.clientHeight || 0))) < 80);
             for (const msg of incoming) {
                 if (!existingIds.has(msg.id)) {
                     this.messages.push(msg);
                     added = true;
                 }
             }
-            if (added) {
+            if (added && wasNearBottom) {
                 this.scrollToBottom();
             }
         },
@@ -6388,6 +6947,9 @@ function relayApp() {
                     })
                     .listen('.message.reaction.updated', (e) => {
                         this.handleIncomingReactionUpdate(e.message_id, e.reactions);
+                    })
+                    .listen('.message.reply.created', (e) => {
+                        this.handleIncomingThreadReply(e);
                     });
             });
 
@@ -6401,11 +6963,17 @@ function relayApp() {
                     })
                     .listen('.message.reaction.updated', (e) => {
                         this.handleIncomingReactionUpdate(e.message_id, e.reactions);
+                    })
+                    .listen('.message.reply.created', (e) => {
+                        this.handleIncomingThreadReply(e);
                     });
             });
         },
 
         handleIncomingMessage(type, targetId, message) {
+            if (message && message.parent_id) {
+                return;
+            }
             if (type === 'dm') {
                 const dm = this.conversations.find((i) => i.id === targetId);
                 if (dm && message) {
@@ -6458,6 +7026,7 @@ function relayApp() {
             this.closeReactionPicker();
             this.activeMoreMenuId = null;
             this.replyingToMessage = null;
+            this.closeThread();
             if (this.highlightTimer) {
                 clearTimeout(this.highlightTimer);
                 this.highlightTimer = null;

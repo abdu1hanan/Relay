@@ -16,9 +16,12 @@ class ChatMessage extends Model
     protected $fillable = [
         'channel_id',
         'conversation_id',
+        'parent_id',
+        'forwarded_from_message_id',
         'sender_id',
         'body',
         'mentions',
+        'forward_metadata',
         'is_pinned',
         'pinned_by',
         'pinned_at',
@@ -28,8 +31,11 @@ class ChatMessage extends Model
     protected $casts = [
         'channel_id' => 'integer',
         'conversation_id' => 'integer',
+        'parent_id' => 'integer',
+        'forwarded_from_message_id' => 'integer',
         'sender_id' => 'integer',
         'mentions' => 'array',
+        'forward_metadata' => 'array',
         'is_pinned' => 'boolean',
         'pinned_by' => 'integer',
         'pinned_at' => 'datetime',
@@ -49,6 +55,16 @@ class ChatMessage extends Model
     public function sender(): BelongsTo
     {
         return $this->belongsTo((string) config('relay.user_model', 'App\\Models\\User'), 'sender_id');
+    }
+
+    public function parent(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'parent_id');
+    }
+
+    public function replies(): HasMany
+    {
+        return $this->hasMany(self::class, 'parent_id');
     }
 
     public function reactions(): HasMany

@@ -50,6 +50,9 @@ Route::patch('/messages/{message}', [ChatController::class, 'updateMessage'])->n
 Route::delete('/messages/{message}', [ChatController::class, 'deleteMessage'])->name('messages.destroy');
 Route::post('/messages/{message}/pin', [ChatController::class, 'togglePin'])->name('messages.pin');
 Route::post('/messages/{message}/reactions', [ChatController::class, 'toggleReaction'])->name('messages.reactions.toggle');
+Route::get('/messages/{message}/replies', [ChatController::class, 'threadReplies'])->name('messages.replies.index');
+Route::post('/messages/{message}/replies', [ChatController::class, 'sendThreadReply'])->name('messages.replies.store');
+Route::post('/messages/{message}/forward', [ChatController::class, 'forwardMessage'])->name('messages.forward');
 
 Route::get('/drafts', [ChatController::class, 'draftsIndex'])->name('drafts.index');
 Route::post('/drafts', [ChatController::class, 'storeDraft'])->name('drafts.store');

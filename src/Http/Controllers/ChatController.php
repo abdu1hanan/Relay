@@ -4,6 +4,7 @@ namespace Abdu1hanan\Relay\Http\Controllers;
 
 use Abdu1hanan\Relay\Events\MessageReactionUpdated;
 use Abdu1hanan\Relay\Events\MessageSent;
+use Abdu1hanan\Relay\Events\ThreadReplyCreated;
 use Abdu1hanan\Relay\Models\ChatChannel;
 use Abdu1hanan\Relay\Models\ChatChannelMember;
 use Abdu1hanan\Relay\Models\ChatConversation;
@@ -287,7 +288,7 @@ class ChatController extends Controller
 
         $page = $this->paginateMessages(
             $request,
-            ChatMessage::query()->where('channel_id', $channel->id)
+            ChatMessage::query()->where('channel_id', $channel->id)->whereNull('parent_id')
         );
 
         if (! $page) {
@@ -400,7 +401,7 @@ class ChatController extends Controller
 
         $page = $this->paginateMessages(
             $request,
-            ChatMessage::query()->where('conversation_id', $conversation->id)
+            ChatMessage::query()->where('conversation_id', $conversation->id)->whereNull('parent_id')
         );
 
         if (! $page) {
@@ -638,11 +639,19 @@ class ChatController extends Controller
             abort(403, 'You can only edit your own messages.');
         }
 
+        $hasForwardSnapshot = is_array($message->forward_metadata) && $message->forward_metadata !== [];
         $validated = $request->validate(array_merge([
-            'body' => ['required', 'string', 'max:5000'],
+            'body' => [$hasForwardSnapshot ? 'nullable' : 'required', 'string', 'max:5000'],
         ], $this->mentionValidationRules()));
 
-        $body = trim($validated['body']);
+        $body = trim((string) ($validated['body'] ?? ''));
+        if (! $hasForwardSnapshot && $body === '') {
+            return response()->json([
+                'message' => 'Message body cannot be empty.',
+                'errors' => ['body' => ['Message body cannot be empty.']],
+            ], 422);
+        }
+
         $mentions = array_key_exists('mentions', $validated)
             ? $this->chat->sanitizeMentions($validated['mentions'] ?? [], $body)
             : $this->chat->sanitizeMentions($message->mentions ?? [], $body);
@@ -655,9 +664,11 @@ class ChatController extends Controller
 
         $userId = (int) $user->getAuthIdentifier();
         $myPresence = $this->presence->loadByUserIds([$userId])->get($userId);
+        $fresh = $message->fresh(['reactions']);
+        $summary = $fresh->parent_id === null ? $this->chat->buildThreadSummaryForParent($fresh->id) : null;
 
         return response()->json([
-            'message' => $this->chat->serializeMessage($message->fresh(['reactions']), $user, $myPresence, $userId),
+            'message' => $this->chat->serializeMessage($fresh, $user, $myPresence, $userId, $summary),
         ]);
     }
 
@@ -672,12 +683,20 @@ class ChatController extends Controller
         }
 
         $messageId = $message->id;
+        $parentId = $message->parent_id ? (int) $message->parent_id : null;
         $message->delete();
 
-        return response()->json([
+        $response = [
             'ok' => true,
             'id' => $messageId,
-        ]);
+            'parent_id' => $parentId,
+        ];
+
+        if ($parentId !== null) {
+            $response['parent_summary'] = $this->chat->buildThreadSummaryForParent($parentId);
+        }
+
+        return response()->json($response);
     }
 
     public function togglePin(Request $request, ChatMessage $message): JsonResponse
@@ -707,15 +726,204 @@ class ChatController extends Controller
 
         $senders = $this->chat->loadUsersByIds([$message->sender_id]);
         $presences = $this->presence->loadByUserIds([$message->sender_id]);
+        $fresh = $message->fresh(['reactions']);
+        $summary = $fresh->parent_id === null ? $this->chat->buildThreadSummaryForParent($fresh->id) : null;
 
         return response()->json([
             'message' => $this->chat->serializeMessage(
-                $message->fresh(['reactions']),
+                $fresh,
                 $senders->get($message->sender_id),
                 $presences->get($message->sender_id),
-                $userId
+                $userId,
+                $summary
             ),
         ]);
+    }
+
+    public function threadReplies(Request $request, ChatMessage $message): JsonResponse
+    {
+        /** @var Authenticatable $user */
+        $user = $request->user();
+        $userId = (int) $user->getAuthIdentifier();
+        $parent = $message->parent_id
+            ? ChatMessage::query()->with('reactions')->findOrFail($message->parent_id)
+            : $message->loadMissing('reactions');
+
+        $canPost = true;
+        if ($parent->channel_id) {
+            $channel = ChatChannel::query()->with(['permissions', 'members'])->findOrFail($parent->channel_id);
+            if (! $this->chat->canViewChannel($user, $channel)) {
+                abort(403, 'You do not have permission to view this thread.');
+            }
+            $canPost = $this->chat->canPostInChannel($user, $channel);
+        } elseif ($parent->conversation_id) {
+            $conversation = ChatConversation::query()->with('participants')->findOrFail($parent->conversation_id);
+            if (! $conversation->includesUser($userId)) {
+                abort(403, 'You do not have access to this conversation.');
+            }
+        } else {
+            abort(404);
+        }
+
+        $page = $this->paginateMessages(
+            $request,
+            ChatMessage::query()->where('parent_id', $parent->id)
+        );
+
+        $parentSenders = $this->chat->loadUsersByIds([$parent->sender_id]);
+        $parentPresences = $this->presence->loadByUserIds([$parent->sender_id]);
+        $parentSummary = $this->chat->buildThreadSummaryForParent($parent->id);
+
+        return response()->json([
+            'parent' => $this->chat->serializeMessage(
+                $parent,
+                $parentSenders->get($parent->sender_id),
+                $parentPresences->get($parent->sender_id),
+                $userId,
+                $parentSummary
+            ),
+            'replies' => $page['messages'] ?? [],
+            'has_more_older' => (bool) ($page['has_more_older'] ?? false),
+            'has_more_newer' => (bool) ($page['has_more_newer'] ?? false),
+            'can_post' => $canPost,
+        ]);
+    }
+
+    public function sendThreadReply(Request $request, ChatMessage $message): JsonResponse
+    {
+        /** @var Authenticatable $user */
+        $user = $request->user();
+        $userId = (int) $user->getAuthIdentifier();
+        $parent = $message->parent_id
+            ? ChatMessage::query()->findOrFail($message->parent_id)
+            : $message;
+
+        if ($parent->channel_id) {
+            $channel = ChatChannel::query()->with(['permissions', 'members'])->findOrFail($parent->channel_id);
+            if ($channel->is_archived) {
+                return response()->json(['message' => 'Cannot reply in an archived channel.'], 422);
+            }
+            if (! $this->chat->canPostInChannel($user, $channel)) {
+                abort(403, 'You do not have permission to reply in this channel.');
+            }
+        } elseif ($parent->conversation_id) {
+            $conversation = ChatConversation::query()->with('participants')->findOrFail($parent->conversation_id);
+            if (! $conversation->includesUser($userId)) {
+                abort(403, 'You do not have access to this conversation.');
+            }
+        } else {
+            abort(404);
+        }
+
+        $validated = $request->validate(array_merge([
+            'body' => ['required', 'string', 'max:5000'],
+        ], $this->mentionValidationRules()));
+
+        $body = trim($validated['body']);
+        if ($body === '') {
+            return response()->json([
+                'message' => 'Reply body cannot be empty.',
+                'errors' => ['body' => ['Reply body cannot be empty.']],
+            ], 422);
+        }
+
+        $mentions = $this->chat->sanitizeMentions($validated['mentions'] ?? [], $body);
+
+        $reply = ChatMessage::create([
+            'channel_id' => $parent->channel_id,
+            'conversation_id' => $parent->conversation_id,
+            'parent_id' => $parent->id,
+            'sender_id' => $userId,
+            'body' => $body,
+            'mentions' => $mentions,
+        ]);
+
+        $myPresence = $this->presence->loadByUserIds([$userId])->get($userId);
+        $replyPayload = $this->chat->serializeMessage($reply, $user, $myPresence, $userId);
+        $summary = $this->chat->buildThreadSummaryForParent($parent->id);
+
+        $this->dispatchThreadReplyBroadcast($parent, $replyPayload, $summary);
+
+        return response()->json([
+            'reply' => $replyPayload,
+            'parent_summary' => $summary,
+        ], 201);
+    }
+
+    public function forwardMessage(Request $request, ChatMessage $message): JsonResponse
+    {
+        /** @var Authenticatable $user */
+        $user = $request->user();
+        $userId = (int) $user->getAuthIdentifier();
+
+        // 1. Verify read permission on the source message
+        if ($message->channel_id) {
+            $sourceChannel = ChatChannel::query()->with(['permissions', 'members'])->findOrFail($message->channel_id);
+            if (! $this->chat->canViewChannel($user, $sourceChannel)) {
+                abort(403, 'You do not have permission to forward this message.');
+            }
+        } elseif ($message->conversation_id) {
+            $sourceConv = ChatConversation::query()->with('participants')->findOrFail($message->conversation_id);
+            if (! $sourceConv->includesUser($userId)) {
+                abort(403, 'You do not have permission to forward this message.');
+            }
+        } else {
+            abort(404);
+        }
+
+        $validated = $request->validate(array_merge([
+            'channel_id' => ['nullable', 'integer', 'required_without:conversation_id'],
+            'conversation_id' => ['nullable', 'integer', 'required_without:channel_id'],
+            'note' => ['nullable', 'string', 'max:5000'],
+        ], $this->mentionValidationRules()));
+
+        $targetChannel = null;
+        $targetConversation = null;
+
+        // 2. Verify write permission on the target conversation
+        if (! empty($validated['channel_id'])) {
+            $targetChannel = ChatChannel::query()->with(['permissions', 'members'])->findOrFail($validated['channel_id']);
+            if ($targetChannel->is_archived) {
+                return response()->json(['message' => 'Cannot forward messages to an archived channel.'], 422);
+            }
+            if (! $this->chat->canPostInChannel($user, $targetChannel)) {
+                abort(403, 'You do not have permission to post in the target channel.');
+            }
+        } elseif (! empty($validated['conversation_id'])) {
+            $targetConversation = ChatConversation::query()->with('participants')->findOrFail($validated['conversation_id']);
+            if (! $targetConversation->includesUser($userId)) {
+                abort(403, 'You do not have access to the target conversation.');
+            }
+        }
+
+        $note = trim((string) ($validated['note'] ?? ''));
+        $mentions = $this->chat->sanitizeMentions($validated['mentions'] ?? [], $note);
+        $snapshot = $this->chat->buildForwardSnapshot($message, $user);
+
+        $forwarded = ChatMessage::create([
+            'channel_id' => $targetChannel?->id,
+            'conversation_id' => $targetConversation?->id,
+            'forwarded_from_message_id' => $message->id,
+            'sender_id' => $userId,
+            'body' => $note,
+            'mentions' => $mentions,
+            'forward_metadata' => $snapshot,
+        ]);
+
+        if ($targetChannel) {
+            $this->chat->markChannelAsRead($user, $targetChannel);
+        } elseif ($targetConversation) {
+            $targetConversation->update(['last_message_at' => now()]);
+            $this->chat->markDmAsRead($user, $targetConversation);
+        }
+
+        $myPresence = $this->presence->loadByUserIds([$userId])->get($userId);
+        $payload = $this->chat->serializeMessage($forwarded, $user, $myPresence, $userId);
+        $this->dispatchBroadcast($forwarded, $payload);
+
+        return response()->json([
+            'message' => $payload,
+        ], 201);
     }
 
     public function toggleReaction(Request $request, ChatMessage $message): JsonResponse
@@ -1221,6 +1429,7 @@ class ChatController extends Controller
             ? collect()
             : ChatMessage::query()
                 ->whereIn('conversation_id', $convIds)
+                ->whereNull('parent_id')
                 ->orderByDesc('id')
                 ->get()
                 ->unique('conversation_id')
@@ -1336,6 +1545,7 @@ class ChatController extends Controller
         $senders = $this->chat->loadUsersByIds($senderIds);
         $presences = $this->presence->loadByUserIds($senderIds);
         $messages->loadMissing('reactions');
+        $threadSummaries = $this->chat->loadThreadSummaries($messages);
         $viewerId = $request->user() ? (int) $request->user()->getAuthIdentifier() : null;
 
         $payload = [
@@ -1344,7 +1554,8 @@ class ChatController extends Controller
                     $m,
                     $senders->get($m->sender_id),
                     $presences->get($m->sender_id),
-                    $viewerId
+                    $viewerId,
+                    $threadSummaries[$m->id] ?? null
                 )
             )->values(),
             'has_more_older' => $hasMoreOlder,
@@ -1370,6 +1581,7 @@ class ChatController extends Controller
         $senderIds = $pins->pluck('sender_id')->all();
         $senders = $this->chat->loadUsersByIds($senderIds);
         $presences = $this->presence->loadByUserIds($senderIds);
+        $threadSummaries = $this->chat->loadThreadSummaries($pins);
         $viewerId = auth()->id() ? (int) auth()->id() : null;
 
         return $pins->map(
@@ -1377,7 +1589,8 @@ class ChatController extends Controller
                 $m,
                 $senders->get($m->sender_id),
                 $presences->get($m->sender_id),
-                $viewerId
+                $viewerId,
+                $threadSummaries[$m->id] ?? null
             )
         )->values()->all();
     }
@@ -1403,6 +1616,19 @@ class ChatController extends Controller
 
         try {
             broadcast(new MessageReactionUpdated($message, $reactions))->toOthers();
+        } catch (\Throwable $e) {
+            report($e);
+        }
+    }
+
+    protected function dispatchThreadReplyBroadcast(ChatMessage $parent, array $reply, array $summary): void
+    {
+        if (! config('relay.broadcasting.enabled', true)) {
+            return;
+        }
+
+        try {
+            broadcast(new ThreadReplyCreated($parent, $reply, $summary))->toOthers();
         } catch (\Throwable $e) {
             report($e);
         }

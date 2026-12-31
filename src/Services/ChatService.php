@@ -620,6 +620,7 @@ class ChatService
                         ->where('r.user_id', '=', $userId);
                 })
                 ->whereIn('chat_messages.channel_id', $channelIds)
+                ->whereNull('chat_messages.parent_id')
                 ->where('chat_messages.sender_id', '!=', $userId)
                 ->where(function ($q) {
                     $q->whereNull('r.last_read_at')
@@ -643,6 +644,7 @@ class ChatService
                         ->where('r.user_id', '=', $userId);
                 })
                 ->whereIn('chat_messages.conversation_id', $convIds)
+                ->whereNull('chat_messages.parent_id')
                 ->where('chat_messages.sender_id', '!=', $userId)
                 ->where(function ($q) {
                     $q->whereNull('r.last_read_at')
@@ -933,13 +935,183 @@ class ChatService
     }
 
     /**
+     * Batch-load thread reply summaries (count, latest timestamp, and up to 4 participant avatars)
+     * keyed by parent message ID.
+     *
+     * @return array<int, array{reply_count: int, last_reply_at: ?string, reply_participants: array<int, array<string, mixed>>}>
+     */
+    public function loadThreadSummaries(Collection $messages): array
+    {
+        $topLevelIds = $messages
+            ->filter(fn (ChatMessage $m) => $m->parent_id === null)
+            ->pluck('id')
+            ->unique()
+            ->values()
+            ->all();
+
+        if ($topLevelIds === []) {
+            return [];
+        }
+
+        $replies = ChatMessage::query()
+            ->whereIn('parent_id', $topLevelIds)
+            ->orderBy('id')
+            ->get(['id', 'parent_id', 'sender_id', 'created_at']);
+
+        if ($replies->isEmpty()) {
+            return [];
+        }
+
+        $senderIds = $replies->pluck('sender_id')->unique()->values()->all();
+        $usersById = $this->loadUsersByIds($senderIds);
+        $presences = $this->presence->loadByUserIds($senderIds);
+
+        return $this->summarizeRepliesGrouped($replies->groupBy('parent_id'), $usersById, $presences);
+    }
+
+    /**
+     * Compute thread summary for a single parent message ID.
+     *
+     * @return array{reply_count: int, last_reply_at: ?string, reply_participants: array<int, array<string, mixed>>}
+     */
+    public function buildThreadSummaryForParent(int $parentId): array
+    {
+        $replies = ChatMessage::query()
+            ->where('parent_id', $parentId)
+            ->orderBy('id')
+            ->get(['id', 'parent_id', 'sender_id', 'created_at']);
+
+        if ($replies->isEmpty()) {
+            return [
+                'reply_count' => 0,
+                'last_reply_at' => null,
+                'reply_participants' => [],
+            ];
+        }
+
+        $senderIds = $replies->pluck('sender_id')->unique()->values()->all();
+        $usersById = $this->loadUsersByIds($senderIds);
+        $presences = $this->presence->loadByUserIds($senderIds);
+
+        $map = $this->summarizeRepliesGrouped($replies->groupBy('parent_id'), $usersById, $presences);
+
+        return $map[$parentId] ?? [
+            'reply_count' => 0,
+            'last_reply_at' => null,
+            'reply_participants' => [],
+        ];
+    }
+
+    /**
+     * @return array<int, array{reply_count: int, last_reply_at: ?string, reply_participants: array<int, array<string, mixed>>}>
+     */
+    protected function summarizeRepliesGrouped(Collection $grouped, Collection $usersById, Collection $presences): array
+    {
+        $summaries = [];
+
+        foreach ($grouped as $pid => $items) {
+            $distinctParticipants = $items
+                ->pluck('sender_id')
+                ->map(fn ($id) => (int) $id)
+                ->unique()
+                ->take(4)
+                ->map(function (int $uid) use ($usersById, $presences) {
+                    $u = $usersById->get($uid);
+                    $p = $presences->get($uid);
+                    $serialized = $u
+                        ? $this->access->serializeUser($u, $p, $this->presence)
+                        : $this->unknownUserPayload($uid, $p);
+
+                    return [
+                        'id' => $serialized['id'],
+                        'name' => $serialized['name'],
+                        'initials' => $serialized['initials'],
+                        'avatar' => $serialized['avatar'] ?? null,
+                    ];
+                })
+                ->values()
+                ->all();
+
+            $latest = $items->last();
+
+            $summaries[(int) $pid] = [
+                'reply_count' => $items->count(),
+                'last_reply_at' => $latest?->created_at?->copy()->utc()->toIso8601String(),
+                'reply_participants' => $distinctParticipants,
+            ];
+        }
+
+        return $summaries;
+    }
+
+    /**
+     * Capture an immutable snapshot of a message being forwarded so edits or deletions
+     * of the original message do not mutate the forwarded copy.
+     *
+     * @return array<string, mixed>
+     */
+    public function buildForwardSnapshot(ChatMessage $source, Authenticatable $viewer): array
+    {
+        if (is_array($source->forward_metadata) && $source->forward_metadata !== [] && trim((string) $source->body) === '') {
+            return $source->forward_metadata;
+        }
+
+        $senderId = (int) $source->sender_id;
+        $users = $this->loadUsersByIds([$senderId]);
+        $presences = $this->presence->loadByUserIds([$senderId]);
+        $senderObj = $users->get($senderId);
+        $senderSerialized = $senderObj
+            ? $this->access->serializeUser($senderObj, $presences->get($senderId), $this->presence)
+            : $this->unknownUserPayload($senderId, $presences->get($senderId));
+
+        $sourceType = $source->channel_id ? 'channel' : 'dm';
+        $sourceId = (int) ($source->channel_id ?: $source->conversation_id);
+        $sourceLabel = 'Conversation';
+
+        if ($source->channel_id) {
+            $ch = ChatChannel::query()->find($source->channel_id);
+            $sourceLabel = $ch ? ('#' . $ch->name) : 'Channel';
+        } elseif ($source->conversation_id) {
+            $conv = ChatConversation::query()->with('participants')->find($source->conversation_id);
+            if ($conv) {
+                $viewerId = (int) $viewer->getAuthIdentifier();
+                if ($conv->is_group) {
+                    $sourceLabel = $conv->name ?: 'Group chat';
+                } else {
+                    $otherId = $conv->otherUserId($viewerId);
+                    $other = $this->loadUsersByIds([$otherId])->get($otherId);
+                    $sourceLabel = $other ? $this->access->userName($other) : 'Direct Message';
+                }
+            } else {
+                $sourceLabel = 'Direct Message';
+            }
+        }
+
+        return [
+            'original_message_id' => (int) $source->id,
+            'sender_id' => $senderId,
+            'sender_name' => $senderSerialized['name'],
+            'sender_initials' => $senderSerialized['initials'],
+            'sender_avatar' => $senderSerialized['avatar'] ?? null,
+            'source_type' => $sourceType,
+            'source_id' => $sourceId,
+            'source_label' => $sourceLabel,
+            'original_created_at' => $source->created_at?->copy()->utc()->toIso8601String(),
+            'body' => (string) $source->body,
+            'mentions' => is_array($source->mentions) ? array_values($source->mentions) : [],
+            'attachments' => [],
+        ];
+    }
+
+    /**
      * Serialize a ChatMessage for JSON responses and broadcast payloads.
      */
     public function serializeMessage(
         ChatMessage $message,
         ?object $sender = null,
         ?ChatUserPresence $senderPresence = null,
-        ?int $viewerId = null
+        ?int $viewerId = null,
+        ?array $threadSummary = null
     ): array {
         $senderObj = $sender ?? ($message->relationLoaded('sender') ? $message->sender : null);
         $resolvedViewerId = $viewerId ?? (auth()->id() ? (int) auth()->id() : null);
@@ -962,10 +1134,16 @@ class ChatService
             'id' => $message->id,
             'channel_id' => $message->channel_id,
             'conversation_id' => $message->conversation_id,
+            'parent_id' => $message->parent_id ? (int) $message->parent_id : null,
+            'forwarded_from_message_id' => $message->forwarded_from_message_id ? (int) $message->forwarded_from_message_id : null,
+            'forward_metadata' => is_array($message->forward_metadata) ? $message->forward_metadata : null,
             'sender_id' => $message->sender_id,
             'body' => $message->body,
             'mentions' => is_array($message->mentions) ? array_values($message->mentions) : [],
             'reactions' => $this->aggregateMessageReactions($reactions, $resolvedViewerId),
+            'reply_count' => (int) ($threadSummary['reply_count'] ?? 0),
+            'last_reply_at' => $threadSummary['last_reply_at'] ?? null,
+            'reply_participants' => $threadSummary['reply_participants'] ?? [],
             'is_pinned' => (bool) $message->is_pinned,
             'pinned_at' => $message->pinned_at?->toIso8601String(),
             'edited_at' => $message->edited_at?->toIso8601String(),

@@ -332,32 +332,24 @@ test('broadcast reaction updates normalize reacted per viewer and prevent duplic
     app.destroy();
 });
 
-test('reply in thread, forward message, and keyboard menu toggles work cleanly', async () => {
+test('thread drawer trigger, forward modal flow, and keyboard menu toggles work cleanly', async () => {
     const { app, fetchCalls } = createHarness();
     await app.selectChannel(app.channels[0]);
 
-    // Reply in thread
-    app.replyToMessage(app.messages[0]);
-    assert.equal(app.replyingToMessage.id, 101);
-    assert.equal(app.$refs.composerInput.focused, true);
+    // Speech-bubble action opens side-thread drawer anchored to parent message
+    await app.openThread(app.messages[0]);
+    assert.equal(app.activeThreadParent.id, 101);
 
-    app.draft = 'Sounds great!';
-    await app.sendMessage();
-    const replySend = fetchCalls.find((c) => c.url === '/relay/channels/10/messages' && c.options.method === 'POST');
-    assert.ok(replySend);
-    assert.match(JSON.parse(replySend.options.body).body, /^> \*\*Bob\*\*: First message from Bob\n\nSounds great!$/);
-    assert.equal(app.replyingToMessage, null);
-
-    // Forward message to #random (channel 11)
+    // Forward message to #random (channel 11) via dedicated forward endpoint
     app.openForwardModal(app.messages[0]);
     assert.equal(app.showForwardModal, true);
     app.forwardNote = 'FYI team';
     const target = app.forwardTargets().find((t) => t.type === 'channel' && t.id === 11);
     assert.ok(target);
     await app.submitForwardMessage(target);
-    const fwdSend = fetchCalls.find((c) => c.url === '/relay/channels/11/messages' && c.options.method === 'POST');
+    const fwdSend = fetchCalls.find((c) => c.url === '/relay/messages/101/forward' && c.options.method === 'POST');
     assert.ok(fwdSend);
-    assert.match(JSON.parse(fwdSend.options.body).body, /^FYI team\n\n> Forwarded from \*\*Bob\*\*/);
+    assert.equal(JSON.parse(fwdSend.options.body).note, 'FYI team');
     assert.equal(app.showForwardModal, false);
 
     // More menu & Escape closeAllMenus
@@ -366,6 +358,7 @@ test('reply in thread, forward message, and keyboard menu toggles work cleanly',
     app.closeAllMenus();
     assert.equal(app.activeMoreMenuId, null);
     assert.equal(app.activeReactionPickerId, null);
+    assert.equal(app.activeThreadParent, null);
 
     app.destroy();
 });
