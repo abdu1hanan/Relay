@@ -129,9 +129,9 @@ return [
     */
     'theme' => [
         'app_name' => env('RELAY_NAME', 'Relay'),
-        'primary_color' => env('RELAY_PRIMARY_COLOR', '#4f46e5'),
-        'sidebar_bg' => env('RELAY_SIDEBAR_BG', '#111827'),
-        'sidebar_text' => env('RELAY_SIDEBAR_TEXT', '#f9fafb'),
-        'accent_color' => env('RELAY_ACCENT_COLOR', '#6366f1'),
+        'primary_color' => env('RELAY_PRIMARY_COLOR', '#18181b'),
+        'sidebar_bg' => env('RELAY_SIDEBAR_BG', '#eef1f7'),
+        'sidebar_text' => env('RELAY_SIDEBAR_TEXT', '#334155'),
+        'accent_color' => env('RELAY_ACCENT_COLOR', '#4f46e5'),
     ],
 ];

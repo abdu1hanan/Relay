@@ -7,7 +7,7 @@
     @keydown.escape.window="closeAllMenus()"
     @keydown.window="handleGlobalKeydown($event)"
     style="background-color: var(--relay-sidebar-bg);"
-    class="flex h-screen w-screen flex-col overflow-hidden select-none"
+    class="relay-ambient-bg flex h-screen w-screen flex-col overflow-hidden text-slate-900 select-none"
 >
     <!-- Non-blocking Toast Banner -->
     <div
@@ -21,30 +21,32 @@
         x-transition:leave-end="opacity-0"
         role="status"
         aria-live="polite"
-        :class="toastType === 'error' ? 'border-red-500/40 bg-red-950/90 text-red-100' : 'border-white/15 bg-[#1e2025] text-zinc-100'"
-        class="fixed bottom-4 right-4 z-[70] flex items-center gap-2.5 rounded-xl border px-3.5 py-2.5 text-xs font-medium shadow-2xl"
+        :class="toastType === 'error' ? 'border-red-200 bg-red-50 text-red-800' : 'border-slate-200/90 bg-white text-slate-800'"
+        class="fixed bottom-5 right-5 z-[70] flex items-center gap-2.5 rounded-2xl border px-4 py-2.5 text-xs font-medium shadow-xl shadow-slate-900/10"
     >
         <span x-text="toastMessage"></span>
-        <button type="button" @click="toastMessage = ''" class="text-white/60 hover:text-white" aria-label="Dismiss notification">&times;</button>
+        <button type="button" @click="toastMessage = ''" class="text-slate-400 hover:text-slate-700" aria-label="Dismiss notification">&times;</button>
     </div>
-    <!-- Top Global Bar -->
-    <header class="flex h-11 shrink-0 items-center justify-between px-3">
-        <div class="flex items-center gap-2 lg:w-64">
-            <button
-                @click="sidebarOpen = !sidebarOpen"
-                class="rounded-md p-1.5 text-white/60 transition duration-150 hover:bg-white/10 hover:text-white lg:hidden"
-                aria-label="Toggle sidebar"
-            >
-                <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/>
-                </svg>
-            </button>
-        </div>
 
-        <!-- Centered Global Search -->
-        <div class="relative mx-auto w-full max-w-2xl px-2" @click.away="closeGlobalSearch()">
-            <div class="relative flex items-center">
-                <svg class="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-white/45" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+    <!-- Global Search Command Palette Overlay (Ctrl+K) -->
+    <div
+        x-show="searchFocused"
+        x-cloak
+        x-transition:enter="transition ease-out duration-150"
+        x-transition:enter-start="opacity-0"
+        x-transition:enter-end="opacity-100"
+        x-transition:leave="transition ease-in duration-100"
+        x-transition:leave-start="opacity-100"
+        x-transition:leave-end="opacity-0"
+        @click.self="closeGlobalSearch()"
+        class="fixed inset-0 z-50 flex items-start justify-center bg-slate-900/25 px-4 pt-16 backdrop-blur-[2px]"
+    >
+        <div
+            class="relative w-full max-w-2xl overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-2xl shadow-slate-900/15"
+            @click.away="closeGlobalSearch()"
+        >
+            <div class="relative flex items-center border-b border-slate-100 px-4">
+                <svg class="pointer-events-none h-4 w-4 shrink-0 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
                 </svg>
                 <input
@@ -57,40 +59,32 @@
                     aria-label="Search messages, threads, and pins"
                     aria-controls="relay-global-search-panel"
                     :aria-expanded="Boolean(searchFocused)"
-                    placeholder="Search {{ $theme['app_name'] ?? 'Relay' }} (messages, threads, pins, from:, in:, after:, before:)..."
-                    class="h-7 w-full rounded-md border border-white/10 bg-white/[0.08] pl-8 pr-16 text-xs text-white placeholder-white/50 transition duration-150 focus:border-white/25 focus:bg-white/[0.12] focus:outline-none"
+                    placeholder="Search {{ $theme['app_name'] ?? 'Relay' }} — messages, threads, pins, from:, in:, after:, before:..."
+                    class="h-12 w-full bg-transparent pl-3 pr-20 text-sm text-slate-900 placeholder-slate-400 focus:outline-none"
                 />
-                <div class="absolute right-2 top-1/2 flex -translate-y-1/2 items-center gap-1">
+                <div class="absolute right-3 top-1/2 flex -translate-y-1/2 items-center gap-1.5">
                     <button
                         x-show="globalSearchQuery.length > 0 || hasActiveSearchFilters()"
                         x-cloak
                         type="button"
                         @click="resetSearchFilters(true)"
-                        class="rounded px-1 text-[11px] text-zinc-400 transition hover:bg-white/10 hover:text-white"
+                        class="rounded-md px-1.5 py-0.5 text-xs text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
                         aria-label="Clear search"
                         title="Clear search and filters"
                     >&times;</button>
-                    <kbd class="hidden rounded bg-white/[0.07] px-1.5 py-0.5 font-mono text-[9px] text-zinc-400 sm:inline">Ctrl+K</kbd>
+                    <kbd class="rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px] text-slate-500">ESC</kbd>
                 </div>
             </div>
 
             <!-- Global Search Dropdown Panel -->
             <div
                 id="relay-global-search-panel"
-                x-show="searchFocused && (globalSearchQuery.trim().length > 0 || hasActiveSearchFilters() || searchResults.length > 0 || loadingSearch || searchError)"
-                x-cloak
                 role="region"
                 aria-label="Global search results"
-                x-transition:enter="transition ease-out duration-150"
-                x-transition:enter-start="opacity-0 -translate-y-1"
-                x-transition:enter-end="opacity-100 translate-y-0"
-                x-transition:leave="transition ease-in duration-100"
-                x-transition:leave-start="opacity-100"
-                x-transition:leave-end="opacity-0"
-                class="absolute left-2 right-2 top-9 z-50 overflow-hidden rounded-xl border border-white/10 bg-[#1e2025] shadow-2xl"
+                class="overflow-hidden bg-white"
             >
                 <!-- Scope Tabs -->
-                <div class="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] px-3 py-2">
+                <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-2">
                     <div class="flex items-center gap-1" role="tablist" aria-label="Search scope">
                         <template x-for="tab in [{ key: 'all', label: 'All' }, { key: 'messages', label: 'Messages' }, { key: 'threads', label: 'Threads' }, { key: 'pinned', label: 'Pinned' }]" :key="'ss-' + tab.key">
                             <button
@@ -98,8 +92,8 @@
                                 role="tab"
                                 :aria-selected="searchScope === tab.key"
                                 @click="searchScope = tab.key; runGlobalSearch({ page: 1 })"
-                                :class="searchScope === tab.key ? 'bg-indigo-500/25 text-indigo-200 border-indigo-400/40' : 'border-transparent text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-200'"
-                                class="rounded-md border px-2 py-0.5 text-[11px] font-medium transition"
+                                :class="searchScope === tab.key ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'"
+                                class="rounded-lg px-2.5 py-1 text-[11px] font-medium transition"
                                 x-text="tab.label"
                             ></button>
                         </template>
@@ -109,21 +103,21 @@
                         x-cloak
                         type="button"
                         @click="resetSearchFilters(false)"
-                        class="text-[11px] font-medium text-indigo-300 transition hover:text-indigo-200"
+                        class="text-[11px] font-medium text-indigo-600 transition hover:text-indigo-700"
                     >
                         Reset filters
                     </button>
                 </div>
 
                 <!-- Structured Filter Bar -->
-                <div class="grid grid-cols-2 gap-1.5 border-b border-white/[0.08] bg-[#16181c] px-3 py-2 sm:grid-cols-4">
+                <div class="grid grid-cols-2 gap-2 border-b border-slate-100 bg-slate-50/70 px-4 py-2.5 sm:grid-cols-4">
                     <div>
-                        <label class="mb-0.5 block text-[9px] font-medium uppercase tracking-wide text-zinc-500">From</label>
+                        <label class="mb-0.5 block text-[9px] font-semibold uppercase tracking-wide text-slate-400">From</label>
                         <select
                             x-model="searchFilters.fromUserId"
                             @change="runGlobalSearch({ page: 1 })"
                             aria-label="Filter by sender"
-                            class="w-full rounded-md border border-white/10 bg-[#1e2025] px-1.5 py-1 text-[11px] text-zinc-200"
+                            class="w-full rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] text-slate-700 focus:border-slate-400 focus:outline-none"
                         >
                             <option value="">Anyone</option>
                             <template x-for="u in globalSearchSenders()" :key="'sf-u-' + u.id">
@@ -132,12 +126,12 @@
                         </select>
                     </div>
                     <div>
-                        <label class="mb-0.5 block text-[9px] font-medium uppercase tracking-wide text-zinc-500">In</label>
+                        <label class="mb-0.5 block text-[9px] font-semibold uppercase tracking-wide text-slate-400">In</label>
                         <select
                             x-model="searchFilters.inTarget"
                             @change="runGlobalSearch({ page: 1 })"
                             aria-label="Filter by channel or DM"
-                            class="w-full rounded-md border border-white/10 bg-[#1e2025] px-1.5 py-1 text-[11px] text-zinc-200"
+                            class="w-full rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] text-slate-700 focus:border-slate-400 focus:outline-none"
                         >
                             <option value="">Everywhere</option>
                             <template x-for="ch in channels" :key="'sf-ch-' + ch.id">
@@ -149,67 +143,67 @@
                         </select>
                     </div>
                     <div>
-                        <label class="mb-0.5 block text-[9px] font-medium uppercase tracking-wide text-zinc-500">After</label>
+                        <label class="mb-0.5 block text-[9px] font-semibold uppercase tracking-wide text-slate-400">After</label>
                         <input
                             type="date"
                             x-model="searchFilters.afterDate"
                             @change="runGlobalSearch({ page: 1 })"
                             aria-label="Filter messages after date"
-                            class="w-full rounded-md border border-white/10 bg-[#1e2025] px-1.5 py-0.5 text-[11px] text-zinc-200"
+                            class="w-full rounded-lg border border-slate-200 bg-white px-2 py-0.5 text-[11px] text-slate-700 focus:border-slate-400 focus:outline-none"
                         />
                     </div>
                     <div>
-                        <label class="mb-0.5 block text-[9px] font-medium uppercase tracking-wide text-zinc-500">Before</label>
+                        <label class="mb-0.5 block text-[9px] font-semibold uppercase tracking-wide text-slate-400">Before</label>
                         <input
                             type="date"
                             x-model="searchFilters.beforeDate"
                             @change="runGlobalSearch({ page: 1 })"
                             aria-label="Filter messages before date"
-                            class="w-full rounded-md border border-white/10 bg-[#1e2025] px-1.5 py-0.5 text-[11px] text-zinc-200"
+                            class="w-full rounded-lg border border-slate-200 bg-white px-2 py-0.5 text-[11px] text-slate-700 focus:border-slate-400 focus:outline-none"
                         />
                     </div>
                 </div>
 
                 <!-- Results Scroll Container -->
-                <div class="relay-scroll max-h-80 overflow-y-auto p-1.5 space-y-1">
-                    <!-- Quick Jump Channels & DMs (when query is simple text without active message filters) -->
+                <div class="relay-scroll max-h-80 overflow-y-auto p-2 space-y-1">
+                    <!-- Quick Jump Channels & DMs -->
                     <template x-if="globalSearchQuery.trim().length > 0 && !hasStructuredOperatorsOnly()">
                         <div>
                             <template x-for="(ch, cIdx) in globalMatchingChannels()" :key="'qs-ch-' + ch.id">
                                 <button
                                     type="button"
                                     @click="selectChannel(ch); closeGlobalSearch(); globalSearchQuery = '';"
-                                    :class="searchActiveIndex === cIdx ? 'bg-indigo-500/20 text-white' : 'text-zinc-200 hover:bg-white/10'"
-                                    class="flex w-full items-center justify-between gap-2 rounded-lg px-3 py-1.5 text-left text-xs transition"
+                                    :class="searchActiveIndex === cIdx ? 'bg-slate-100 text-slate-900' : 'text-slate-700 hover:bg-slate-50'"
+                                    class="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs transition"
                                 >
                                     <span class="flex items-center gap-2 min-w-0">
-                                        <span class="font-mono text-zinc-400" x-text="ch.visibility === 'private' ? '🔒' : '#'"></span>
+                                        <span class="font-mono text-slate-400" x-text="ch.visibility === 'private' ? '🔒' : '#'"></span>
                                         <span class="truncate font-medium" x-text="ch.name"></span>
                                     </span>
-                                    <span class="shrink-0 text-[10px] text-zinc-500">Channel</span>
+                                    <span class="shrink-0 text-[10px] text-slate-400">Channel</span>
                                 </button>
                             </template>
                             <template x-for="(dm, dIdx) in globalMatchingConversations()" :key="'qs-dm-' + dm.id">
                                 <button
                                     type="button"
                                     @click="selectDm(dm); closeGlobalSearch(); globalSearchQuery = '';"
-                                    :class="searchActiveIndex === (globalMatchingChannels().length + dIdx) ? 'bg-indigo-500/20 text-white' : 'text-zinc-200 hover:bg-white/10'"
-                                    class="flex w-full items-center justify-between gap-2 rounded-lg px-3 py-1.5 text-left text-xs transition"
+                                    :class="searchActiveIndex === (globalMatchingChannels().length + dIdx) ? 'bg-slate-100 text-slate-900' : 'text-slate-700 hover:bg-slate-50'"
+                                    class="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs transition"
                                 >
                                     <span class="flex items-center gap-2 min-w-0">
                                         <template x-if="dm.is_group">
-                                            <span class="flex h-4 w-4 shrink-0 items-center justify-center rounded bg-indigo-500/30 text-[9px] font-bold text-indigo-200" x-text="dm.participant_count"></span>
+                                            <span class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-[9px] font-bold text-indigo-700" x-text="dm.participant_count"></span>
                                         </template>
                                         <template x-if="!dm.is_group">
                                             <span
                                                 :style="`background-color: ${avatarColor(dm.other_user?.id || dm.id)}`"
-                                                class="flex h-4 w-4 shrink-0 items-center justify-center rounded text-[9px] font-bold text-white"
+                                                class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[9px] font-bold text-white"
                                                 x-text="dm.other_user?.initials || '?'"
                                             ></span>
                                         </template>
                                         <span class="truncate font-medium" x-text="dmTitle(dm)"></span>
                                     </span>
-                                    <span class="shrink-0 text-[10px] text-zinc-500" x-text="dm.is_group ? (dm.participant_count + ' members') : 'Direct Message'"></span>
+                                    <span class="shrink-0 text-[10px] text-slate-400" x-text="dm.is_group ? (dm.participant_count + ' members') : 'Direct Message'"></span>
                                 </button>
                             </template>
                         </div>
@@ -218,51 +212,51 @@
                     <!-- Message / Thread / Pin Search Hits -->
                     <template x-if="searchResults.length > 0">
                         <div class="pt-1">
-                            <p class="px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-wide text-zinc-500" x-text="`Messages (${searchTotal})`"></p>
+                            <p class="px-3 pb-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400" x-text="`Messages (${searchTotal})`"></p>
                             <template x-for="(res, rIdx) in searchResults" :key="'gs-msg-' + res.id">
                                 <button
                                     type="button"
                                     @click="openSearchResult(res)"
-                                    :class="searchActiveIndex === (globalQuickJumpCount() + rIdx) ? 'bg-indigo-500/20 border-indigo-400/40' : 'border-transparent hover:bg-white/[0.06]'"
-                                    class="flex w-full items-start gap-2.5 rounded-lg border px-2.5 py-2 text-left transition"
+                                    :class="searchActiveIndex === (globalQuickJumpCount() + rIdx) ? 'bg-slate-100 border-slate-200' : 'border-transparent hover:bg-slate-50'"
+                                    class="flex w-full items-start gap-2.5 rounded-xl border px-3 py-2 text-left transition"
                                 >
                                     <span
                                         :style="`background-color: ${avatarColor(res.sender_id)}`"
-                                        class="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[10px] font-semibold text-white"
+                                        class="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold text-white"
                                         x-text="res.sender?.initials || '?'"
                                     ></span>
                                     <div class="min-w-0 flex-1">
                                         <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
-                                            <span class="font-semibold text-white" x-text="res.sender?.name || 'User'"></span>
-                                            <span class="rounded bg-white/[0.08] px-1.5 py-0.5 text-[10px] text-zinc-300" x-text="res.context_label || 'Chat'"></span>
-                                            <span x-show="res.parent_id" class="rounded bg-indigo-500/20 px-1.5 py-0.5 text-[10px] text-indigo-300">Thread reply</span>
-                                            <span x-show="res.is_pinned" class="rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] text-amber-300">Pinned</span>
-                                            <span class="ml-auto shrink-0 text-[10px] text-zinc-500" x-text="formatLocalDateLabel(res.created_at) + ' · ' + formatLocalTime(res.created_at)"></span>
+                                            <span class="font-semibold text-slate-900" x-text="res.sender?.name || 'User'"></span>
+                                            <span class="rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-600" x-text="res.context_label || 'Chat'"></span>
+                                            <span x-show="res.parent_id" class="rounded-md bg-indigo-50 px-1.5 py-0.5 text-[10px] text-indigo-600">Thread reply</span>
+                                            <span x-show="res.is_pinned" class="rounded-md bg-amber-50 px-1.5 py-0.5 text-[10px] text-amber-700">Pinned</span>
+                                            <span class="ml-auto shrink-0 text-[10px] text-slate-400" x-text="formatLocalDateLabel(res.created_at) + ' · ' + formatLocalTime(res.created_at)"></span>
                                         </div>
-                                        <p x-show="res.parent_preview" class="mt-0.5 truncate text-[10px] text-zinc-500" x-text="'In thread: ' + res.parent_preview"></p>
-                                        <p class="mt-0.5 line-clamp-2 break-words text-xs text-zinc-200" x-text="formatSearchExcerpt(res)"></p>
+                                        <p x-show="res.parent_preview" class="mt-0.5 truncate text-[10px] text-slate-400" x-text="'In thread: ' + res.parent_preview"></p>
+                                        <p class="mt-0.5 line-clamp-2 break-words text-xs text-slate-600" x-text="formatSearchExcerpt(res)"></p>
                                     </div>
                                 </button>
                             </template>
                         </div>
                     </template>
 
-                    <div x-show="loadingSearch" class="px-3 py-4 text-center text-xs text-zinc-400">
+                    <div x-show="loadingSearch" class="px-3 py-4 text-center text-xs text-slate-400">
                         Searching messages...
                     </div>
-                    <p x-show="searchError" class="px-3 py-2 text-center text-xs text-red-400" x-text="searchError"></p>
+                    <p x-show="searchError" class="px-3 py-2 text-center text-xs text-red-600" x-text="searchError"></p>
                     <div
                         x-show="!loadingSearch && !searchError && searchResults.length === 0 && globalQuickJumpCount() === 0"
-                        class="px-3 py-5 text-center text-xs text-zinc-500"
+                        class="px-3 py-6 text-center text-xs text-slate-400"
                     >
-                        No matching messages, threads, pinned items, or channels
+                        Type to search messages, channels, threads, or use filters above
                     </div>
 
-                    <div x-show="searchHasMore && !loadingSearch" class="flex justify-center pt-1 pb-0.5">
+                    <div x-show="searchHasMore && !loadingSearch" class="flex justify-center pt-1 pb-1">
                         <button
                             type="button"
                             @click="loadMoreSearchResults()"
-                            class="rounded-lg border border-white/10 px-3 py-1 text-[11px] font-medium text-indigo-300 transition hover:bg-white/10 hover:text-white"
+                            class="rounded-xl border border-slate-200 px-3 py-1 text-[11px] font-medium text-slate-600 transition hover:bg-slate-50 hover:text-slate-900"
                         >
                             Load more results
                         </button>
@@ -270,15 +264,17 @@
                 </div>
             </div>
         </div>
-
-        <div class="hidden items-center justify-end lg:flex lg:w-64"></div>
-    </header>
+    </div>
 
     <!-- Workspace Body -->
-    <div class="flex flex-1 overflow-hidden px-1.5 pb-1.5 gap-1.5">
+    <div class="flex flex-1 overflow-hidden p-2.5 gap-2.5">
         <!-- Far-Left Icon Rail -->
-        <nav class="hidden w-14 shrink-0 flex-col items-center justify-between py-2 sm:flex" aria-label="Workspace navigation">
-            <div class="flex flex-col items-center gap-3.5">
+        <nav
+            style="color: var(--relay-sidebar-text);"
+            class="hidden w-14 shrink-0 flex-col items-center justify-between py-2 sm:flex"
+            aria-label="Workspace navigation"
+        >
+            <div class="flex flex-col items-center gap-3">
                 <!-- Top-Left Workspace Icon Menu -->
                 <div class="relative" @click.away="showWorkspaceMenu = false">
                     <button
@@ -288,7 +284,7 @@
                         :aria-expanded="showWorkspaceMenu"
                         aria-label="Workspace menu"
                         style="background-color: var(--relay-primary);"
-                        class="relative flex h-9 w-9 items-center justify-center rounded-xl text-sm font-bold text-white shadow-md ring-1 ring-white/15 transition-transform duration-150 hover:scale-105 focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                        class="relative flex h-10 w-10 items-center justify-center rounded-2xl text-sm font-bold text-white shadow-md shadow-slate-900/10 ring-2 ring-white transition-transform duration-150 hover:scale-105 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-900"
                         :title="workspace.name || '{{ $theme['app_name'] ?? 'Relay' }}'"
                     >
                         <span x-text="workspace.initials || '{{ mb_strtoupper(mb_substr($theme['app_name'] ?? 'Relay', 0, 1)) }}'"></span>
@@ -306,24 +302,24 @@
                         x-transition:leave-end="opacity-0"
                         role="menu"
                         aria-label="Workspace switcher and details"
-                        class="absolute left-12 top-0 z-50 w-72 overflow-hidden rounded-xl border border-white/10 bg-[#1e2025] shadow-2xl"
+                        class="absolute left-12 top-0 z-50 w-72 overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-xl shadow-slate-900/10"
                     >
-                        <div class="border-b border-white/[0.08] p-3.5">
+                        <div class="border-b border-slate-100 p-3.5">
                             <div class="flex items-center gap-3">
                                 <div
                                     style="background-color: var(--relay-primary);"
-                                    class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-sm font-bold text-white ring-1 ring-white/15"
+                                    class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-sm font-bold text-white shadow-xs"
                                     x-text="workspace.initials || 'R'"
                                 ></div>
                                 <div class="min-w-0 flex-1">
                                     <div class="flex items-center gap-1.5">
-                                        <p class="truncate text-sm font-bold text-white" x-text="workspace.name"></p>
-                                        <span class="shrink-0 rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-medium text-zinc-300" x-text="workspace.role_label || 'Member'"></span>
+                                        <p class="truncate text-sm font-bold text-slate-900" x-text="workspace.name"></p>
+                                        <span class="shrink-0 rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600" x-text="workspace.role_label || 'Member'"></span>
                                     </div>
-                                    <p x-show="workspace.domain" class="truncate text-[11px] text-zinc-400" x-text="workspace.domain"></p>
-                                    <p class="mt-0.5 text-[11px] text-zinc-400">
+                                    <p x-show="workspace.domain" class="truncate text-[11px] text-slate-400" x-text="workspace.domain"></p>
+                                    <p class="mt-0.5 text-[11px] text-slate-500">
                                         <span x-text="workspace.member_count || 0"></span> members &middot;
-                                        <span class="text-emerald-400" x-text="(workspace.online_count || 0) + ' online'"></span>
+                                        <span class="font-medium text-emerald-600" x-text="(workspace.online_count || 0) + ' online'"></span>
                                     </p>
                                 </div>
                             </div>
@@ -331,28 +327,28 @@
 
                         <!-- Multi-Tenant Workspace Switcher -->
                         <template x-if="workspaces.length > 1">
-                            <div class="border-b border-white/[0.08] p-1.5">
-                                <p class="px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">Switch workspace</p>
+                            <div class="border-b border-slate-100 p-1.5">
+                                <p class="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">Switch workspace</p>
                                 <template x-for="ws in workspaces" :key="'ws-' + ws.id">
                                     <button
                                         type="button"
                                         role="menuitem"
                                         @click="switchWorkspace(ws)"
-                                        :class="ws.is_current ? 'bg-white/10 text-white' : 'text-zinc-300 hover:bg-white/[0.06] hover:text-white'"
-                                        class="flex w-full items-center justify-between gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs transition"
+                                        :class="ws.is_current ? 'bg-slate-100 text-slate-900' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'"
+                                        class="flex w-full items-center justify-between gap-2.5 rounded-xl px-2.5 py-2 text-left text-xs transition"
                                     >
                                         <span class="flex items-center gap-2.5 min-w-0">
                                             <span
                                                 :style="`background-color: ${avatarColor(ws.id)}`"
-                                                class="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[10px] font-bold text-white"
+                                                class="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-[10px] font-bold text-white"
                                                 x-text="ws.initials"
                                             ></span>
                                             <span class="min-w-0">
                                                 <span class="block truncate font-medium" x-text="ws.name"></span>
-                                                <span x-show="ws.domain" class="block truncate text-[10px] text-zinc-400" x-text="ws.domain"></span>
+                                                <span x-show="ws.domain" class="block truncate text-[10px] text-slate-400" x-text="ws.domain"></span>
                                             </span>
                                         </span>
-                                        <svg x-show="ws.is_current" class="h-4 w-4 shrink-0 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <svg x-show="ws.is_current" class="h-4 w-4 shrink-0 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
                                         </svg>
                                     </button>
@@ -362,10 +358,10 @@
 
                         <!-- Single-Org State -->
                         <template x-if="workspaces.length <= 1">
-                            <div class="border-b border-white/[0.08] px-3.5 py-2.5">
+                            <div class="border-b border-slate-100 px-3.5 py-2.5">
                                 <div class="flex items-center justify-between text-[11px]">
-                                    <span class="text-zinc-400">Organization</span>
-                                    <span class="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-medium text-emerald-300">Single workspace</span>
+                                    <span class="text-slate-500">Organization</span>
+                                    <span class="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700">Single workspace</span>
                                 </div>
                             </div>
                         </template>
@@ -375,9 +371,9 @@
                                 type="button"
                                 role="menuitem"
                                 @click="showWorkspaceMenu = false; openBrowseChannelsModal()"
-                                class="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs text-zinc-200 transition hover:bg-white/10 hover:text-white"
+                                class="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-xs text-slate-700 transition hover:bg-slate-100 hover:text-slate-900"
                             >
-                                <svg class="h-4 w-4 text-zinc-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <svg class="h-4 w-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
                                 </svg>
                                 <span>Browse channels</span>
@@ -387,9 +383,9 @@
                                 type="button"
                                 role="menuitem"
                                 @click="showWorkspaceMenu = false; openInviteModal()"
-                                class="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs text-zinc-200 transition hover:bg-white/10 hover:text-white"
+                                class="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-xs text-slate-700 transition hover:bg-slate-100 hover:text-slate-900"
                             >
-                                <svg class="h-4 w-4 text-zinc-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <svg class="h-4 w-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"/>
                                 </svg>
                                 <span x-text="'Invite people to ' + (workspace.name || 'Relay')"></span>
@@ -399,21 +395,21 @@
                                 type="button"
                                 role="menuitem"
                                 @click="showWorkspaceMenu = false; openCreateChannelModal()"
-                                class="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs text-zinc-200 transition hover:bg-white/10 hover:text-white"
+                                class="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-xs text-slate-700 transition hover:bg-slate-100 hover:text-slate-900"
                             >
-                                <svg class="h-4 w-4 text-zinc-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <svg class="h-4 w-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M7 20l4-16m2 16l4-16M6 9h14M4 15h14"/>
                                 </svg>
                                 <span>Create a channel</span>
                             </button>
-                            <hr class="my-1 border-white/[0.08]" />
+                            <hr class="my-1 border-slate-100" />
                             <button
                                 type="button"
                                 role="menuitem"
                                 @click="showWorkspaceMenu = false; openSettingsPage('general')"
-                                class="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs text-zinc-200 transition hover:bg-white/10 hover:text-white"
+                                class="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-xs text-slate-700 transition hover:bg-slate-100 hover:text-slate-900"
                             >
-                                <svg class="h-4 w-4 text-zinc-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <svg class="h-4 w-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/>
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
                                 </svg>
@@ -427,63 +423,48 @@
                 <button
                     type="button"
                     @click="railTab = 'home'"
-                    class="group flex flex-col items-center gap-1"
+                    class="group flex flex-col items-center gap-0.5"
+                    title="Workspace Home"
                 >
                     <div
-                        :class="railTab === 'home' ? 'bg-white/15 text-white shadow-xs' : 'text-white/55 group-hover:bg-white/10 group-hover:text-white'"
+                        :class="railTab === 'home' ? 'bg-white/90 text-slate-900 shadow-sm ring-1 ring-black/[0.06]' : 'opacity-75 group-hover:bg-white/25 group-hover:opacity-100'"
                         class="flex h-9 w-9 items-center justify-center rounded-xl transition-all duration-150 active:scale-95"
                     >
-                        <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <svg class="h-[18px] w-[18px]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M3 10.5L12 3l9 7.5V20a1 1 0 01-1 1h-5v-6h-6v6H4a1 1 0 01-1-1v-9.5z"/>
                         </svg>
                     </div>
-                    <span :class="railTab === 'home' ? 'text-white' : 'text-white/50'" class="text-[10px] font-medium">Home</span>
+                    <span :class="railTab === 'home' ? 'font-semibold opacity-100' : 'opacity-70 group-hover:opacity-100'" class="text-[10px]">Home</span>
                 </button>
 
                 <!-- DMs Tab -->
                 <button
                     type="button"
                     @click="railTab = 'dms'"
-                    class="group flex flex-col items-center gap-1"
+                    class="group flex flex-col items-center gap-0.5"
+                    title="Direct Messages"
                 >
                     <div
-                        :class="railTab === 'dms' ? 'bg-white/15 text-white shadow-xs' : 'text-white/55 group-hover:bg-white/10 group-hover:text-white'"
+                        :class="railTab === 'dms' ? 'bg-white/90 text-slate-900 shadow-sm ring-1 ring-black/[0.06]' : 'opacity-75 group-hover:bg-white/25 group-hover:opacity-100'"
                         class="flex h-9 w-9 items-center justify-center rounded-xl transition-all duration-150 active:scale-95"
                     >
-                        <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <svg class="h-[18px] w-[18px]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M7 8h10M7 12h6m-8 8l3.5-3H19a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v9a2 2 0 002 2h0v3z"/>
                         </svg>
                     </div>
-                    <span :class="railTab === 'dms' ? 'text-white' : 'text-white/50'" class="text-[10px] font-medium">DMs</span>
-                </button>
-            </div>
-
-            <div class="flex flex-col items-center gap-3">
-                <!-- Rail Settings Trigger -->
-                <button
-                    type="button"
-                    @click="openSettingsPage('general')"
-                    aria-label="Open settings"
-                    title="Settings &amp; themes"
-                    :class="showSettingsModal ? 'bg-white/20 text-white' : 'text-white/60 hover:bg-white/10 hover:text-white'"
-                    class="flex h-9 w-9 items-center justify-center rounded-xl transition-all duration-150 active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
-                >
-                    <svg class="h-4.5 w-4.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/>
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
-                    </svg>
+                    <span :class="railTab === 'dms' ? 'font-semibold opacity-100' : 'opacity-70 group-hover:opacity-100'" class="text-[10px]">DMs</span>
                 </button>
 
-                <!-- Bottom-Left "+" Quick-Create Menu -->
-                <div class="relative" @click.away="showQuickCreateMenu = false">
+                <!-- Quick-Create "+" Menu -->
+                <div class="relative pt-1" @click.away="showQuickCreateMenu = false">
                     <button
                         type="button"
                         @click="toggleQuickCreateMenu()"
                         aria-haspopup="menu"
                         :aria-expanded="showQuickCreateMenu"
                         aria-label="Quick create menu"
-                        :class="showQuickCreateMenu ? 'bg-white/25 text-white' : 'bg-white/10 text-white/75 hover:bg-white/20 hover:text-white'"
-                        class="flex h-9 w-9 items-center justify-center rounded-full transition-all duration-150 active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                        :class="showQuickCreateMenu ? 'bg-slate-900 text-white shadow-sm' : 'bg-white/30 ring-1 ring-black/[0.06] opacity-85 hover:bg-white/90 hover:text-slate-900 hover:opacity-100'"
+                        class="flex h-9 w-9 items-center justify-center rounded-xl transition-all duration-150 active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-900"
                         title="Create"
                     >
                         <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -495,16 +476,16 @@
                         x-show="showQuickCreateMenu"
                         x-cloak
                         x-transition:enter="transition ease-out duration-150"
-                        x-transition:enter-start="opacity-0 scale-95 translate-y-1"
-                        x-transition:enter-end="opacity-100 scale-100 translate-y-0"
+                        x-transition:enter-start="opacity-0 scale-95 -translate-x-1"
+                        x-transition:enter-end="opacity-100 scale-100 translate-x-0"
                         x-transition:leave="transition ease-in duration-100"
                         x-transition:leave-start="opacity-100"
                         x-transition:leave-end="opacity-0"
                         role="menu"
                         aria-label="Quick create actions"
-                        class="absolute bottom-0 left-12 z-50 w-64 overflow-hidden rounded-xl border border-white/10 bg-[#1e2025] p-1.5 shadow-2xl"
+                        class="absolute left-12 top-0 z-50 w-64 overflow-hidden rounded-2xl border border-slate-200/90 bg-white p-1.5 shadow-xl shadow-slate-900/10"
                     >
-                        <p class="px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">Create</p>
+                        <p class="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">Create</p>
 
                         <!-- Create channel -->
                         <button
@@ -512,16 +493,16 @@
                             role="menuitem"
                             :disabled="!currentUser.is_admin"
                             @click="quickCreateChannel()"
-                            :class="currentUser.is_admin ? 'text-zinc-200 hover:bg-white/10 hover:text-white' : 'cursor-not-allowed text-zinc-500 opacity-60'"
-                            class="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left transition"
+                            :class="currentUser.is_admin ? 'text-slate-700 hover:bg-slate-100 hover:text-slate-900' : 'cursor-not-allowed text-slate-400 opacity-60'"
+                            class="flex w-full items-start gap-2.5 rounded-xl px-2.5 py-2 text-left transition"
                         >
-                            <span class="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-white/[0.08] font-mono text-xs text-zinc-300">#</span>
+                            <span class="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-slate-100 font-mono text-xs text-slate-600">#</span>
                             <span class="min-w-0 flex-1">
                                 <span class="flex items-center justify-between gap-2 text-xs font-medium">
                                     <span>Create channel</span>
-                                    <span x-show="!currentUser.is_admin" class="rounded bg-white/10 px-1.5 py-0.2 text-[9px] text-zinc-400">Admin</span>
+                                    <span x-show="!currentUser.is_admin" class="rounded bg-slate-100 px-1.5 py-0.2 text-[9px] text-slate-500">Admin</span>
                                 </span>
-                                <span class="block text-[11px] text-zinc-400">Public or private conversation</span>
+                                <span class="block text-[11px] text-slate-400">Public or private conversation</span>
                             </span>
                         </button>
 
@@ -530,16 +511,16 @@
                             type="button"
                             role="menuitem"
                             @click="quickStartDmOrGroup()"
-                            class="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left text-zinc-200 transition hover:bg-white/10 hover:text-white"
+                            class="flex w-full items-start gap-2.5 rounded-xl px-2.5 py-2 text-left text-slate-700 transition hover:bg-slate-100 hover:text-slate-900"
                         >
-                            <span class="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-white/[0.08] text-zinc-300">
+                            <span class="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-600">
                                 <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/>
                                 </svg>
                             </span>
                             <span class="min-w-0 flex-1">
                                 <span class="block text-xs font-medium">Start DM / Group chat</span>
-                                <span class="block text-[11px] text-zinc-400">Message one person, group, or dept</span>
+                                <span class="block text-[11px] text-slate-400">Message one person, group, or dept</span>
                             </span>
                         </button>
 
@@ -548,16 +529,16 @@
                             type="button"
                             role="menuitem"
                             @click="showQuickCreateMenu = false; openBrowseChannelsModal()"
-                            class="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left text-zinc-200 transition hover:bg-white/10 hover:text-white"
+                            class="flex w-full items-start gap-2.5 rounded-xl px-2.5 py-2 text-left text-slate-700 transition hover:bg-slate-100 hover:text-slate-900"
                         >
-                            <span class="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-white/[0.08] text-zinc-300">
+                            <span class="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-600">
                                 <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
                                 </svg>
                             </span>
                             <span class="min-w-0 flex-1">
                                 <span class="block text-xs font-medium">Browse channels</span>
-                                <span class="block text-[11px] text-zinc-400">Join public or private channels</span>
+                                <span class="block text-[11px] text-slate-400">Join public or private channels</span>
                             </span>
                         </button>
 
@@ -567,10 +548,10 @@
                             role="menuitem"
                             :disabled="!currentUser.can_invite"
                             @click="quickInviteMember()"
-                            :class="currentUser.can_invite ? 'text-zinc-200 hover:bg-white/10 hover:text-white' : 'cursor-not-allowed text-zinc-500 opacity-60'"
-                            class="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left transition"
+                            :class="currentUser.can_invite ? 'text-slate-700 hover:bg-slate-100 hover:text-slate-900' : 'cursor-not-allowed text-slate-400 opacity-60'"
+                            class="flex w-full items-start gap-2.5 rounded-xl px-2.5 py-2 text-left transition"
                         >
-                            <span class="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-white/[0.08] text-zinc-300">
+                            <span class="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-600">
                                 <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"/>
                                 </svg>
@@ -578,13 +559,30 @@
                             <span class="min-w-0 flex-1">
                                 <span class="flex items-center justify-between gap-2 text-xs font-medium">
                                     <span>Invite member</span>
-                                    <span x-show="!currentUser.can_invite" class="rounded bg-white/10 px-1.5 py-0.2 text-[9px] text-zinc-400">Admin</span>
+                                    <span x-show="!currentUser.can_invite" class="rounded bg-slate-100 px-1.5 py-0.2 text-[9px] text-slate-500">Admin</span>
                                 </span>
-                                <span class="block text-[11px] text-zinc-400" x-text="'Add to ' + (workspace.name || 'Relay')"></span>
+                                <span class="block text-[11px] text-slate-400" x-text="'Add to ' + (workspace.name || 'Relay')"></span>
                             </span>
                         </button>
                     </div>
                 </div>
+            </div>
+
+            <div class="flex flex-col items-center gap-3">
+                <!-- Rail Settings Trigger -->
+                <button
+                    type="button"
+                    @click="openSettingsPage('general')"
+                    aria-label="Open settings"
+                    title="Settings &amp; themes"
+                    :class="showSettingsModal ? 'bg-white/90 text-slate-900 shadow-sm ring-1 ring-black/[0.06]' : 'opacity-75 hover:bg-white/25 hover:opacity-100'"
+                    class="flex h-9 w-9 items-center justify-center rounded-xl transition-all duration-150 active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-900"
+                >
+                    <svg class="h-[18px] w-[18px]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/>
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
+                    </svg>
+                </button>
 
                 <!-- Bottom-Left Current User Profile Avatar Popover -->
                 <div class="relative" @click.away="showProfileMenu = false">
@@ -594,26 +592,26 @@
                         aria-haspopup="menu"
                         :aria-expanded="showProfileMenu"
                         aria-label="Open profile menu"
-                        class="relative block rounded-xl transition hover:opacity-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                        class="relative block rounded-full transition hover:opacity-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-900"
                         :title="currentUser.name + ' (' + presenceLabel(currentUser.id) + ')'"
                     >
                         <template x-if="currentUser.avatar">
-                            <img :src="currentUser.avatar" :alt="currentUser.name" class="h-9 w-9 rounded-xl object-cover ring-1 ring-white/15" />
+                            <img :src="currentUser.avatar" :alt="currentUser.name" class="h-9 w-9 rounded-full object-cover ring-2 ring-white shadow-sm" />
                         </template>
                         <template x-if="!currentUser.avatar">
                             <div
                                 :style="`background-color: ${avatarColor(currentUser.id)}`"
-                                class="flex h-9 w-9 items-center justify-center rounded-xl text-xs font-semibold text-white ring-1 ring-white/15"
+                                class="flex h-9 w-9 items-center justify-center rounded-full text-xs font-semibold text-white ring-2 ring-white shadow-sm"
                                 x-text="currentUser.initials"
                             ></div>
                         </template>
                         <span
                             x-show="userStatusEmoji(currentUser.id)"
-                            class="absolute -top-1.5 -right-1.5 flex h-4 w-4 items-center justify-center rounded-full border border-[#121316] bg-[#1e2025] text-[10px]"
+                            class="absolute -top-1.5 -right-1.5 flex h-4 w-4 items-center justify-center rounded-full border border-slate-200 bg-white text-[10px] shadow-xs"
                             x-text="userStatusEmoji(currentUser.id)"
                         ></span>
                         <span
-                            :class="presenceDotClass(currentUser.id, 'border-[#121316]')"
+                            :class="presenceDotClass(currentUser.id, 'border-white')"
                             class="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2"
                         ></span>
                     </button>
@@ -630,33 +628,33 @@
                         x-transition:leave-end="opacity-0"
                         role="menu"
                         aria-label="Profile and status"
-                        class="absolute bottom-0 left-12 z-50 w-76 min-w-[18rem] overflow-hidden rounded-xl border border-white/10 bg-[#1e2025] shadow-2xl"
+                        class="absolute bottom-0 left-12 z-50 w-76 min-w-[18rem] overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-xl shadow-slate-900/10"
                     >
                         <!-- User Identity -->
-                        <div class="border-b border-white/[0.08] p-3.5">
+                        <div class="border-b border-slate-100 p-3.5">
                             <div class="flex items-center gap-3">
                                 <div class="relative shrink-0">
                                     <template x-if="currentUser.avatar">
-                                        <img :src="currentUser.avatar" :alt="currentUser.name" class="h-11 w-11 rounded-xl object-cover ring-1 ring-white/15" />
+                                        <img :src="currentUser.avatar" :alt="currentUser.name" class="h-11 w-11 rounded-full object-cover ring-1 ring-slate-200" />
                                     </template>
                                     <template x-if="!currentUser.avatar">
                                         <div
                                             :style="`background-color: ${avatarColor(currentUser.id)}`"
-                                            class="flex h-11 w-11 items-center justify-center rounded-xl text-sm font-bold text-white ring-1 ring-white/15"
+                                            class="flex h-11 w-11 items-center justify-center rounded-full text-sm font-bold text-white"
                                             x-text="currentUser.initials"
                                         ></div>
                                     </template>
                                     <span
-                                        :class="presenceDotClass(currentUser.id, 'border-[#1e2025]')"
+                                        :class="presenceDotClass(currentUser.id, 'border-white')"
                                         class="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2"
                                     ></span>
                                 </div>
                                 <div class="min-w-0 flex-1">
-                                    <p class="truncate text-sm font-bold text-white" x-text="currentUser.name"></p>
-                                    <p class="truncate text-[11px] text-zinc-400" x-text="currentUser.email || ''"></p>
-                                    <div class="mt-0.5 flex items-center gap-1.5 text-[11px] text-zinc-300">
+                                    <p class="truncate text-sm font-bold text-slate-900" x-text="currentUser.name"></p>
+                                    <p class="truncate text-[11px] text-slate-400" x-text="currentUser.email || ''"></p>
+                                    <div class="mt-0.5 flex items-center gap-1.5 text-[11px] text-slate-500">
                                         <span class="capitalize" x-text="presenceLabel(currentUser.id)"></span>
-                                        <span x-show="isNotificationsPaused(currentUser.id)" class="rounded bg-amber-500/15 px-1.5 py-0.2 text-[10px] text-amber-300">Paused</span>
+                                        <span x-show="isNotificationsPaused(currentUser.id)" class="rounded bg-amber-50 px-1.5 py-0.2 text-[10px] font-medium text-amber-700">Paused</span>
                                     </div>
                                 </div>
                             </div>
@@ -667,7 +665,7 @@
                                     type="button"
                                     role="menuitem"
                                     @click="openStatusModal()"
-                                    class="flex flex-1 items-center gap-2 rounded-lg border border-white/10 bg-[#15171b] px-2.5 py-1.5 text-left text-xs text-zinc-300 transition hover:border-white/25 hover:text-white"
+                                    class="flex flex-1 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-left text-xs text-slate-600 transition hover:border-slate-300 hover:text-slate-900"
                                 >
                                     <span x-text="userStatusEmoji(currentUser.id) || '🙂'"></span>
                                     <span class="truncate" x-text="userStatusText(currentUser.id) || 'Update your status'"></span>
@@ -676,7 +674,7 @@
                                     x-show="userStatusText(currentUser.id) || userStatusEmoji(currentUser.id)"
                                     type="button"
                                     @click="clearCustomStatus()"
-                                    class="rounded-lg border border-white/10 bg-[#15171b] px-2 py-1.5 text-xs text-zinc-400 transition hover:bg-white/10 hover:text-white"
+                                    class="rounded-xl border border-slate-200 bg-slate-50 px-2 py-1.5 text-xs text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
                                     title="Clear status"
                                     aria-label="Clear custom status"
                                 >
@@ -686,16 +684,16 @@
                         </div>
 
                         <!-- Availability & Notifications -->
-                        <div class="border-b border-white/[0.08] p-1.5 space-y-0.5">
+                        <div class="border-b border-slate-100 p-1.5 space-y-0.5">
                             <button
                                 type="button"
                                 role="menuitem"
                                 @click="toggleAvailability()"
-                                class="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs text-zinc-200 transition hover:bg-white/10 hover:text-white"
+                                class="flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-left text-xs text-slate-700 transition hover:bg-slate-100 hover:text-slate-900"
                             >
                                 <span x-text="userPresence(currentUser.id) === 'away' ? 'Set yourself as active' : 'Set yourself as away'"></span>
                                 <span
-                                    :class="userPresence(currentUser.id) === 'away' ? 'bg-emerald-400' : 'border-2 border-zinc-400 bg-transparent'"
+                                    :class="userPresence(currentUser.id) === 'away' ? 'bg-emerald-400' : 'border-2 border-slate-400 bg-transparent'"
                                     class="h-2.5 w-2.5 rounded-full"
                                 ></span>
                             </button>
@@ -704,7 +702,7 @@
                                 type="button"
                                 role="menuitem"
                                 @click="setAvailability(userPresence(currentUser.id) === 'dnd' ? 'active' : 'dnd')"
-                                class="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs text-zinc-200 transition hover:bg-white/10 hover:text-white"
+                                class="flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-left text-xs text-slate-700 transition hover:bg-slate-100 hover:text-slate-900"
                             >
                                 <span x-text="userPresence(currentUser.id) === 'dnd' ? 'Turn off Do Not Disturb' : 'Set Do Not Disturb'"></span>
                                 <span class="h-2.5 w-2.5 rounded-full bg-rose-500"></span>
@@ -716,28 +714,28 @@
                                     type="button"
                                     role="menuitem"
                                     @click="showNotificationPauseOptions = !showNotificationPauseOptions"
-                                    class="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs text-zinc-200 transition hover:bg-white/10 hover:text-white"
+                                    class="flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-left text-xs text-slate-700 transition hover:bg-slate-100 hover:text-slate-900"
                                 >
                                     <span x-text="isNotificationsPaused(currentUser.id) ? 'Notifications paused' : 'Pause notifications'"></span>
-                                    <svg :class="showNotificationPauseOptions ? 'rotate-180' : ''" class="h-3.5 w-3.5 text-zinc-400 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <svg :class="showNotificationPauseOptions ? 'rotate-180' : ''" class="h-3.5 w-3.5 text-slate-400 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
                                     </svg>
                                 </button>
 
-                                <div x-show="showNotificationPauseOptions" x-cloak class="mt-0.5 space-y-0.5 rounded-lg bg-[#15171b] p-1">
+                                <div x-show="showNotificationPauseOptions" x-cloak class="mt-0.5 space-y-0.5 rounded-xl bg-slate-50 p-1">
                                     <button
                                         x-show="isNotificationsPaused(currentUser.id)"
                                         type="button"
                                         role="menuitem"
                                         @click="pauseNotifications('resume')"
-                                        class="w-full rounded-md px-2.5 py-1.5 text-left text-[11px] font-medium text-emerald-400 transition hover:bg-white/10"
+                                        class="w-full rounded-lg px-2.5 py-1.5 text-left text-[11px] font-medium text-emerald-600 transition hover:bg-slate-100"
                                     >
                                         Resume notifications
                                     </button>
-                                    <button type="button" role="menuitem" @click="pauseNotifications('30m')" class="w-full rounded-md px-2.5 py-1.5 text-left text-[11px] text-zinc-300 transition hover:bg-white/10">For 30 minutes</button>
-                                    <button type="button" role="menuitem" @click="pauseNotifications('1h')" class="w-full rounded-md px-2.5 py-1.5 text-left text-[11px] text-zinc-300 transition hover:bg-white/10">For 1 hour</button>
-                                    <button type="button" role="menuitem" @click="pauseNotifications('2h')" class="w-full rounded-md px-2.5 py-1.5 text-left text-[11px] text-zinc-300 transition hover:bg-white/10">For 2 hours</button>
-                                    <button type="button" role="menuitem" @click="pauseNotifications('tomorrow')" class="w-full rounded-md px-2.5 py-1.5 text-left text-[11px] text-zinc-300 transition hover:bg-white/10">Until tomorrow (9:00 AM)</button>
+                                    <button type="button" role="menuitem" @click="pauseNotifications('30m')" class="w-full rounded-lg px-2.5 py-1.5 text-left text-[11px] text-slate-600 transition hover:bg-slate-100">For 30 minutes</button>
+                                    <button type="button" role="menuitem" @click="pauseNotifications('1h')" class="w-full rounded-lg px-2.5 py-1.5 text-left text-[11px] text-slate-600 transition hover:bg-slate-100">For 1 hour</button>
+                                    <button type="button" role="menuitem" @click="pauseNotifications('2h')" class="w-full rounded-lg px-2.5 py-1.5 text-left text-[11px] text-slate-600 transition hover:bg-slate-100">For 2 hours</button>
+                                    <button type="button" role="menuitem" @click="pauseNotifications('tomorrow')" class="w-full rounded-lg px-2.5 py-1.5 text-left text-[11px] text-slate-600 transition hover:bg-slate-100">Until tomorrow (9:00 AM)</button>
                                 </div>
                             </div>
                         </div>
@@ -748,9 +746,9 @@
                                 type="button"
                                 role="menuitem"
                                 @click="openProfileModal()"
-                                class="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs text-zinc-200 transition hover:bg-white/10 hover:text-white"
+                                class="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs text-slate-700 transition hover:bg-slate-100 hover:text-slate-900"
                             >
-                                <svg class="h-3.5 w-3.5 text-zinc-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <svg class="h-3.5 w-3.5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/>
                                 </svg>
                                 <span>View &amp; edit profile</span>
@@ -759,9 +757,9 @@
                                 type="button"
                                 role="menuitem"
                                 @click="showProfileMenu = false; openSettingsPage('theme')"
-                                class="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs text-zinc-200 transition hover:bg-white/10 hover:text-white"
+                                class="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs text-slate-700 transition hover:bg-slate-100 hover:text-slate-900"
                             >
-                                <svg class="h-3.5 w-3.5 text-zinc-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <svg class="h-3.5 w-3.5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M7 21a4 4 0 01-4-4V5a2 2 0 012-2h4a2 2 0 012 2v12a4 4 0 01-4 4zm0 0h12a2 2 0 002-2v-4a2 2 0 00-2-2h-2.343M11 7.343l1.657-1.657a2 2 0 012.828 0l2.829 2.829a2 2 0 010 2.828l-8.486 8.485M7 17h.01"/>
                                 </svg>
                                 <span>Preferences &amp; themes</span>
@@ -770,7 +768,7 @@
                                 type="button"
                                 role="menuitem"
                                 @click="signOut()"
-                                class="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs text-red-400 transition hover:bg-red-500/10 hover:text-red-300"
+                                class="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs text-red-600 transition hover:bg-red-50 hover:text-red-700"
                             >
                                 <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/>
@@ -789,28 +787,47 @@
             x-cloak
             x-transition.opacity.duration.200ms
             @click="sidebarOpen = false"
-            class="fixed inset-0 z-20 bg-black/60 backdrop-blur-[2px] lg:hidden"
+            class="fixed inset-0 z-20 bg-slate-900/30 backdrop-blur-[2px] lg:hidden"
         ></div>
 
-        <!-- Inner Rounded Workspace Shell -->
-        <div class="flex flex-1 overflow-hidden rounded-xl border border-white/[0.08] bg-[#1a1d21] shadow-2xl">
+        <!-- Floating Panels Container -->
+        <div class="flex flex-1 overflow-hidden gap-2.5">
             <!-- Channel & DM Sidebar -->
             <aside
                 :class="[sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0', railTab === 'dms' ? 'w-80' : 'w-64']"
-                class="fixed inset-y-0 left-0 z-30 flex flex-col border-r border-white/[0.07] bg-[#15171b] transition-all duration-200 ease-out lg:static lg:shrink-0"
+                class="fixed inset-y-2 left-2 z-30 flex flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white/95 backdrop-blur-md shadow-[0_2px_12px_-4px_rgba(15,23,42,0.06)] transition-all duration-200 ease-out lg:static lg:shrink-0"
             >
                 <!-- Home Sidebar View -->
                 <div x-show="railTab === 'home'" class="flex flex-1 flex-col overflow-hidden">
                 <!-- Sidebar Header -->
-                <div class="flex h-12 shrink-0 items-center justify-between border-b border-white/[0.06] px-4">
-                    <span class="truncate text-[15px] font-bold tracking-tight text-white">
-                        {{ $theme['app_name'] ?? 'Relay' }}
-                    </span>
-                    <div class="flex items-center gap-1">
+                <div class="flex h-13 shrink-0 items-center justify-between border-b border-slate-100 px-4">
+                    <button
+                        type="button"
+                        @click.stop="toggleWorkspaceMenu()"
+                        class="hidden sm:flex items-center gap-1.5 min-w-0 rounded-lg px-1.5 py-1 -ml-1.5 text-left transition hover:bg-slate-100/80"
+                    >
+                        <span class="truncate text-[15px] font-bold tracking-tight text-slate-900" x-text="workspace.name || '{{ $theme['app_name'] ?? 'Relay' }}'"></span>
+                        <svg class="h-3.5 w-3.5 shrink-0 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
+                        </svg>
+                    </button>
+                    <span class="truncate text-[15px] font-bold tracking-tight text-slate-900 sm:hidden" x-text="workspace.name || '{{ $theme['app_name'] ?? 'Relay' }}'"></span>
+                    <div class="flex items-center gap-0.5">
+                        <button
+                            type="button"
+                            @click.stop="openGlobalSearch(); $nextTick(() => $refs.globalSearchInput?.focus?.())"
+                            class="rounded-lg p-1.5 text-slate-400 transition duration-150 hover:bg-slate-100 hover:text-slate-700 active:scale-95"
+                            title="Search (Ctrl+K)"
+                            aria-label="Open global search"
+                        >
+                            <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.85" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+                            </svg>
+                        </button>
                         <template x-if="currentUser.is_admin">
                             <button
                                 @click="openCreateChannelModal()"
-                                class="rounded-md p-1.5 text-zinc-400 transition duration-150 hover:bg-white/10 hover:text-white active:scale-95"
+                                class="rounded-lg p-1.5 text-slate-400 transition duration-150 hover:bg-slate-100 hover:text-slate-700 active:scale-95"
                                 title="Create Channel"
                             >
                                 <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -820,8 +837,8 @@
                         </template>
                         <button
                             @click="openNewMessageView()"
-                            :class="composingNew ? 'bg-white/15 text-white' : 'text-zinc-400 hover:bg-white/10 hover:text-white'"
-                            class="rounded-md p-1.5 transition duration-150 active:scale-95"
+                            :class="composingNew ? 'bg-slate-900 text-white' : 'text-slate-400 hover:bg-slate-100 hover:text-slate-700'"
+                            class="rounded-lg p-1.5 transition duration-150 active:scale-95"
                             title="New message"
                         >
                             <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -836,65 +853,60 @@
                     <input
                         type="text"
                         x-model="sidebarFilter"
-                        placeholder="Find a conversation..."
-                        class="w-full rounded-lg border border-white/[0.08] bg-white/[0.04] px-3 py-1.5 text-xs text-zinc-100 placeholder-zinc-500 transition duration-150 focus:border-white/20 focus:bg-white/[0.08] focus:outline-none"
+                        placeholder="Filter channels & people..."
+                        class="w-full rounded-xl border border-slate-200/80 bg-slate-50/80 px-3 py-1.5 text-xs text-slate-800 placeholder-slate-400 transition duration-150 focus:border-slate-300 focus:bg-white focus:outline-none"
                     />
                 </div>
 
                 <!-- Scrollable Lists -->
-                <div class="relay-scroll flex-1 overflow-y-auto px-2 py-2 space-y-4">
+                <div class="relay-scroll flex-1 overflow-y-auto px-2.5 py-2 space-y-4">
                     <!-- Drafts & sent (separated with hr) -->
                     <div>
                         <button
                             @click="openDraftsView()"
-                            :style="viewingDrafts ? 'background-color: var(--relay-primary);' : ''"
-                            :class="viewingDrafts ? 'text-white font-medium shadow-xs' : 'text-zinc-300 hover:bg-white/[0.06] hover:text-white'"
-                            class="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-[13.5px] transition-all duration-150 active:scale-[0.99]"
+                            :class="viewingDrafts ? 'bg-slate-900/[0.06] text-slate-900 font-semibold' : 'text-slate-600 hover:bg-slate-100/70 hover:text-slate-900'"
+                            class="flex w-full items-center justify-between rounded-xl px-2.5 py-1.5 text-left text-[13px] transition-all duration-150 active:scale-[0.99]"
                         >
-                            <span class="flex items-center gap-2">
-                                <svg class="h-4 w-4 shrink-0 opacity-80" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <span class="flex items-center gap-2.5">
+                                <svg class="h-4 w-4 shrink-0 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"/>
                                 </svg>
                                 <span>Drafts &amp; sent</span>
                             </span>
                             <span
                                 x-show="(drafts.length + scheduled.length) > 0"
-                                class="flex items-center gap-1 text-[11px] font-medium text-zinc-400"
+                                class="flex items-center gap-1 rounded-full bg-slate-100 px-1.5 py-0.5 text-[10.5px] font-semibold text-slate-600"
                             >
-                                <svg class="h-3 w-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/>
-                                </svg>
                                 <span x-text="drafts.length + scheduled.length"></span>
                             </span>
                         </button>
                         <button
                             type="button"
                             @click="openSavedView()"
-                            :style="viewingSaved ? 'background-color: var(--relay-primary);' : ''"
-                            :class="viewingSaved ? 'text-white font-medium shadow-xs' : 'text-zinc-300 hover:bg-white/[0.06] hover:text-white'"
-                            class="mt-0.5 flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-[13.5px] transition-all duration-150 active:scale-[0.99]"
+                            :class="viewingSaved ? 'bg-slate-900/[0.06] text-slate-900 font-semibold' : 'text-slate-600 hover:bg-slate-100/70 hover:text-slate-900'"
+                            class="mt-0.5 flex w-full items-center justify-between rounded-xl px-2.5 py-1.5 text-left text-[13px] transition-all duration-150 active:scale-[0.99]"
                         >
-                            <span class="flex items-center gap-2">
-                                <svg class="h-4 w-4 shrink-0 opacity-80" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <span class="flex items-center gap-2.5">
+                                <svg class="h-4 w-4 shrink-0 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z"/>
                                 </svg>
                                 <span>Saved items</span>
                             </span>
                             <span
                                 x-show="savedMessageIds.length > 0"
-                                class="rounded-full bg-white/10 px-1.5 py-0.2 text-[11px] font-medium tabular-nums text-zinc-300"
+                                class="rounded-full bg-slate-100 px-1.5 py-0.5 text-[10.5px] font-semibold tabular-nums text-slate-600"
                                 x-text="savedMessageIds.length"
                             ></span>
                         </button>
-                        <hr class="mt-3 border-white/[0.07]" />
+                        <hr class="mt-3 border-slate-100" />
                     </div>
 
                     <!-- Channels -->
                     <div x-show="railTab === 'home'" x-transition.opacity.duration.150ms>
-                        <div class="group mb-1 flex items-center justify-between rounded-md px-2 py-1 transition hover:bg-white/[0.05]">
+                        <div class="group mb-1 flex items-center justify-between rounded-lg px-2 py-1 transition hover:bg-slate-50">
                             <button
                                 @click="channelsExpanded = !channelsExpanded"
-                                class="flex flex-1 items-center gap-1.5 text-left text-[12px] font-medium text-zinc-400 transition group-hover:text-zinc-200"
+                                class="flex flex-1 items-center gap-1.5 text-left text-[11px] font-semibold uppercase tracking-wider text-slate-400 transition group-hover:text-slate-600"
                             >
                                 <span class="relative flex h-3.5 w-3.5 items-center justify-center">
                                     <span class="font-mono text-[11px] transition-opacity duration-150 group-hover:opacity-0">#</span>
@@ -912,7 +924,7 @@
                                 <button
                                     type="button"
                                     @click.stop="openBrowseChannelsModal()"
-                                    class="rounded p-0.5 text-zinc-400 opacity-0 transition duration-150 hover:bg-white/10 hover:text-white group-hover:opacity-100"
+                                    class="rounded-md p-0.5 text-slate-400 opacity-0 transition duration-150 hover:bg-slate-200/70 hover:text-slate-700 group-hover:opacity-100"
                                     title="Browse channels"
                                     aria-label="Browse channels"
                                 >
@@ -923,7 +935,7 @@
                                 <template x-if="currentUser.is_admin">
                                     <button
                                         @click.stop="openCreateChannelModal()"
-                                        class="rounded p-0.5 text-zinc-400 opacity-0 transition duration-150 hover:bg-white/10 hover:text-white group-hover:opacity-100"
+                                        class="rounded-md p-0.5 text-slate-400 opacity-0 transition duration-150 hover:bg-slate-200/70 hover:text-slate-700 group-hover:opacity-100"
                                         title="Create channel"
                                     >
                                         <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -932,51 +944,32 @@
                                     </button>
                                 </template>
                             </div>
-
-                            <div x-show="!loadingMessages && hasMoreNewer" class="mt-3 flex items-center justify-center gap-2 px-5 pb-1">
-                                <button
-                                    type="button"
-                                    :disabled="loadingNewerMessages"
-                                    @click="loadNewerMessages()"
-                                    class="rounded-full border border-white/10 bg-white/[0.04] px-3.5 py-1 text-xs font-medium text-zinc-300 transition hover:bg-white/10 hover:text-white disabled:opacity-50"
-                                    x-text="loadingNewerMessages ? 'Loading newer...' : 'Load newer messages'"
-                                ></button>
-                                <button
-                                    type="button"
-                                    @click="jumpToLatestMessages()"
-                                    style="background-color: var(--relay-primary);"
-                                    class="rounded-full px-3.5 py-1 text-xs font-medium text-white transition hover:opacity-90"
-                                >
-                                    Jump to latest
-                                </button>
-                            </div>
                         </div>
 
                         <div x-show="channelsExpanded" x-transition.opacity.duration.150ms class="space-y-0.5">
                             <template x-for="channel in filteredChannels()" :key="'ch-' + channel.id">
                                 <button
                                     @click="selectChannel(channel)"
-                                    :style="!composingNew && activeType === 'channel' && activeId === channel.id ? 'background-color: var(--relay-primary);' : ''"
                                     :class="!composingNew && activeType === 'channel' && activeId === channel.id
-                                        ? 'text-white font-medium shadow-xs'
-                                        : (channel.unread_count > 0 ? 'text-white font-semibold hover:bg-white/[0.06]' : 'text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-100')"
-                                    class="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-[13.5px] transition-all duration-150 active:scale-[0.99]"
+                                        ? 'bg-slate-900/[0.06] text-slate-900 font-semibold'
+                                        : (channel.unread_count > 0 ? 'text-slate-900 font-semibold hover:bg-slate-100/70' : 'text-slate-600 hover:bg-slate-100/70 hover:text-slate-900')"
+                                    class="flex w-full items-center justify-between rounded-xl px-2.5 py-1.5 text-left text-[13px] transition-all duration-150 active:scale-[0.99]"
                                 >
                                     <span class="flex items-center gap-2 min-w-0">
                                         <template x-if="channel.visibility === 'private'">
-                                            <svg class="h-3.5 w-3.5 shrink-0 opacity-75" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <svg class="h-3.5 w-3.5 shrink-0 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
                                             </svg>
                                         </template>
                                         <template x-if="channel.visibility !== 'private'">
-                                            <span class="w-3.5 shrink-0 text-center font-mono text-[13px] opacity-75">#</span>
+                                            <span class="w-3.5 shrink-0 text-center font-mono text-[13px] text-slate-400">#</span>
                                         </template>
                                         <span class="truncate" x-text="channel.name"></span>
                                     </span>
                                     <span class="ml-2 flex shrink-0 items-center gap-1.5">
                                         <svg
                                             x-show="channel.notification_level === 'muted'"
-                                            class="h-3 w-3 shrink-0 text-zinc-500"
+                                            class="h-3 w-3 shrink-0 text-slate-400"
                                             fill="none" stroke="currentColor" viewBox="0 0 24 24"
                                             title="Muted"
                                         >
@@ -985,7 +978,7 @@
                                         </svg>
                                         <svg
                                             x-show="hasDraftFor('channel', channel.id)"
-                                            class="h-3 w-3 text-zinc-400"
+                                            class="h-3 w-3 text-slate-400"
                                             fill="none" stroke="currentColor" viewBox="0 0 24 24"
                                             title="Has draft"
                                         >
@@ -994,7 +987,7 @@
                                         <template x-if="channel.unread_count > 0">
                                             <span
                                                 :style="channel.notification_level === 'muted' ? {} : { backgroundColor: 'var(--relay-accent)' }"
-                                                :class="channel.notification_level === 'muted' ? 'bg-white/10 text-zinc-400' : 'text-white'"
+                                                :class="channel.notification_level === 'muted' ? 'bg-slate-200 text-slate-500' : 'text-white'"
                                                 class="rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums leading-none"
                                                 x-text="channel.unread_count"
                                             ></span>
@@ -1006,9 +999,9 @@
                             <button
                                 type="button"
                                 @click="openBrowseChannelsModal()"
-                                class="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[13px] text-zinc-500 transition duration-150 hover:bg-white/[0.05] hover:text-zinc-200"
+                                class="flex w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left text-[12.5px] text-slate-400 transition duration-150 hover:bg-slate-100/70 hover:text-slate-700"
                             >
-                                <span class="flex h-4 w-4 items-center justify-center rounded bg-white/[0.08] text-[10px]">
+                                <span class="flex h-4 w-4 items-center justify-center rounded-md bg-slate-100 text-[10px] text-slate-500">
                                     <svg class="h-3 w-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
                                     </svg>
@@ -1019,9 +1012,9 @@
                             <template x-if="currentUser.is_admin">
                                 <button
                                     @click="openCreateChannelModal()"
-                                    class="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[13px] text-zinc-500 transition duration-150 hover:bg-white/[0.05] hover:text-zinc-200"
+                                    class="flex w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left text-[12.5px] text-slate-400 transition duration-150 hover:bg-slate-100/70 hover:text-slate-700"
                                 >
-                                    <span class="flex h-4 w-4 items-center justify-center rounded bg-white/[0.08] text-xs">+</span>
+                                    <span class="flex h-4 w-4 items-center justify-center rounded-md bg-slate-100 text-xs text-slate-500">+</span>
                                     <span>Add channel</span>
                                 </button>
                             </template>
@@ -1030,10 +1023,10 @@
 
                     <!-- Direct Messages -->
                     <div>
-                        <div class="group mb-1 flex items-center justify-between rounded-md px-2 py-1 transition hover:bg-white/[0.05]">
+                        <div class="group mb-1 flex items-center justify-between rounded-lg px-2 py-1 transition hover:bg-slate-50">
                             <button
                                 @click="dmsExpanded = !dmsExpanded"
-                                class="flex flex-1 items-center gap-1.5 text-left text-[12px] font-medium text-zinc-400 transition group-hover:text-zinc-200"
+                                class="flex flex-1 items-center gap-1.5 text-left text-[11px] font-semibold uppercase tracking-wider text-slate-400 transition group-hover:text-slate-600"
                             >
                                 <span class="relative flex h-3.5 w-3.5 items-center justify-center">
                                     <svg class="h-3.5 w-3.5 transition-opacity duration-150 group-hover:opacity-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1051,7 +1044,7 @@
                             </button>
                             <button
                                 @click.stop="openNewMessageView()"
-                                class="rounded p-0.5 text-zinc-400 opacity-0 transition duration-150 hover:bg-white/10 hover:text-white group-hover:opacity-100"
+                                class="rounded-md p-0.5 text-slate-400 opacity-0 transition duration-150 hover:bg-slate-200/70 hover:text-slate-700 group-hover:opacity-100"
                                 title="New direct message"
                             >
                                 <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1064,11 +1057,10 @@
                             <template x-for="dm in filteredConversations()" :key="'dm-' + dm.id">
                                 <button
                                     @click="selectDm(dm)"
-                                    :style="!composingNew && activeType === 'dm' && activeId === dm.id ? 'background-color: var(--relay-primary);' : ''"
                                     :class="!composingNew && activeType === 'dm' && activeId === dm.id
-                                        ? 'text-white font-medium shadow-xs'
-                                        : (dm.unread_count > 0 ? 'text-white font-semibold hover:bg-white/[0.06]' : 'text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-100')"
-                                    class="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-[13.5px] transition-all duration-150 active:scale-[0.99]"
+                                        ? 'bg-slate-900/[0.06] text-slate-900 font-semibold'
+                                        : (dm.unread_count > 0 ? 'text-slate-900 font-semibold hover:bg-slate-100/70' : 'text-slate-600 hover:bg-slate-100/70 hover:text-slate-900')"
+                                    class="flex w-full items-center justify-between rounded-xl px-2.5 py-1.5 text-left text-[13px] transition-all duration-150 active:scale-[0.99]"
                                 >
                                     <span class="flex items-center gap-2.5 min-w-0">
                                         <span class="relative shrink-0">
@@ -1076,7 +1068,7 @@
                                                 <span class="relative block h-5 w-5">
                                                     <span
                                                         :style="`background-color: ${avatarColor(groupAvatarMembers(dm)[0]?.id || dm.id)}`"
-                                                        class="absolute left-0 top-0 flex h-3.5 w-3.5 items-center justify-center overflow-hidden rounded text-[8px] font-bold text-white ring-1 ring-[#15171b]"
+                                                        class="absolute left-0 top-0 flex h-3.5 w-3.5 items-center justify-center overflow-hidden rounded-full text-[8px] font-bold text-white ring-1 ring-white"
                                                     >
                                                         <template x-if="groupAvatarMembers(dm)[0]?.avatar">
                                                             <img :src="groupAvatarMembers(dm)[0].avatar" :alt="groupAvatarMembers(dm)[0].name" class="h-full w-full object-cover" />
@@ -1087,7 +1079,7 @@
                                                     </span>
                                                     <span
                                                         :style="`background-color: ${avatarColor(groupAvatarMembers(dm)[1]?.id || (dm.id + 3))}`"
-                                                        class="absolute bottom-0 right-0 flex h-3.5 w-3.5 items-center justify-center overflow-hidden rounded text-[8px] font-bold text-white ring-1 ring-[#15171b]"
+                                                        class="absolute bottom-0 right-0 flex h-3.5 w-3.5 items-center justify-center overflow-hidden rounded-full text-[8px] font-bold text-white ring-1 ring-white"
                                                     >
                                                         <template x-if="groupAvatarMembers(dm)[1]?.avatar">
                                                             <img :src="groupAvatarMembers(dm)[1].avatar" :alt="groupAvatarMembers(dm)[1].name" class="h-full w-full object-cover" />
@@ -1101,30 +1093,30 @@
                                             <template x-if="!dm.is_group">
                                                 <span class="block">
                                                     <template x-if="dm.other_user.avatar">
-                                                        <img :src="dm.other_user.avatar" :alt="dm.other_user.name" class="h-5 w-5 rounded-md object-cover" />
+                                                        <img :src="dm.other_user.avatar" :alt="dm.other_user.name" class="h-5 w-5 rounded-full object-cover" />
                                                     </template>
                                                     <template x-if="!dm.other_user.avatar">
                                                         <span
                                                             :style="`background-color: ${avatarColor(dm.other_user.id)}`"
-                                                            class="flex h-5 w-5 items-center justify-center rounded-md text-[10px] font-semibold text-white"
+                                                            class="flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-semibold text-white"
                                                             x-text="dm.other_user.initials"
                                                         ></span>
                                                     </template>
                                                     <span
-                                                        :class="presenceDotClass(dm.other_user.id, 'border-[#15171b]')"
+                                                        :class="presenceDotClass(dm.other_user.id, 'border-white')"
                                                         class="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2"
                                                     ></span>
                                                 </span>
                                             </template>
                                         </span>
                                         <span class="truncate" x-text="dmTitle(dm)"></span>
-                                        <span x-show="dm.is_group" class="shrink-0 rounded bg-white/10 px-1 py-0.2 text-[9px] font-medium tabular-nums text-zinc-300" x-text="dm.participant_count"></span>
+                                        <span x-show="dm.is_group" class="shrink-0 rounded-full bg-slate-100 px-1.5 py-0.2 text-[9px] font-medium tabular-nums text-slate-600" x-text="dm.participant_count"></span>
                                         <span x-show="!dm.is_group && userStatusEmoji(dm.other_user.id)" class="shrink-0 text-xs" x-text="userStatusEmoji(dm.other_user.id)" :title="userStatusText(dm.other_user.id)"></span>
                                     </span>
                                     <span class="ml-2 flex shrink-0 items-center gap-1.5">
                                         <svg
                                             x-show="dm.notification_level === 'muted'"
-                                            class="h-3 w-3 shrink-0 text-zinc-500"
+                                            class="h-3 w-3 shrink-0 text-slate-400"
                                             fill="none" stroke="currentColor" viewBox="0 0 24 24"
                                             title="Muted"
                                         >
@@ -1133,7 +1125,7 @@
                                         </svg>
                                         <svg
                                             x-show="hasDraftFor('dm', dm.id)"
-                                            class="h-3 w-3 text-zinc-400"
+                                            class="h-3 w-3 text-slate-400"
                                             fill="none" stroke="currentColor" viewBox="0 0 24 24"
                                             title="Has draft"
                                         >
@@ -1142,7 +1134,7 @@
                                         <template x-if="dm.unread_count > 0">
                                             <span
                                                 :style="dm.notification_level === 'muted' ? {} : { backgroundColor: 'var(--relay-accent)' }"
-                                                :class="dm.notification_level === 'muted' ? 'bg-white/10 text-zinc-400' : 'text-white'"
+                                                :class="dm.notification_level === 'muted' ? 'bg-slate-200 text-slate-500' : 'text-white'"
                                                 class="rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums leading-none"
                                                 x-text="dm.unread_count"
                                             ></span>
@@ -1153,9 +1145,9 @@
 
                             <button
                                 @click="openNewMessageView()"
-                                class="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[13px] text-zinc-500 transition duration-150 hover:bg-white/[0.05] hover:text-zinc-200"
+                                class="flex w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left text-[12.5px] text-slate-400 transition duration-150 hover:bg-slate-100/70 hover:text-slate-700"
                             >
-                                <span class="flex h-4 w-4 items-center justify-center rounded bg-white/[0.08] text-xs">+</span>
+                                <span class="flex h-4 w-4 items-center justify-center rounded-md bg-slate-100 text-xs text-slate-500">+</span>
                                 <span>New message</span>
                             </button>
                         </div>
@@ -1165,26 +1157,26 @@
 
                 <!-- Dedicated DMs Inbox View (railTab === 'dms') -->
                 <div x-show="railTab === 'dms'" x-cloak class="flex flex-1 flex-col overflow-hidden">
-                    <div class="flex h-12 shrink-0 items-center justify-between border-b border-white/[0.06] px-4">
-                        <span class="text-[15px] font-bold tracking-tight text-white">Direct messages</span>
+                    <div class="flex h-13 shrink-0 items-center justify-between border-b border-slate-100 px-4">
+                        <span class="text-[15px] font-bold tracking-tight text-slate-900">Direct messages</span>
                         <div class="flex items-center gap-2.5">
-                            <label class="flex cursor-pointer items-center gap-1.5 text-xs text-zinc-400">
+                            <label class="flex cursor-pointer items-center gap-1.5 text-xs text-slate-500">
                                 <span>Unreads</span>
                                 <button
                                     type="button"
                                     @click="dmUnreadsOnly = !dmUnreadsOnly"
-                                    :class="dmUnreadsOnly ? 'bg-[#007a5a]' : 'bg-white/15'"
+                                    :class="dmUnreadsOnly ? 'bg-emerald-600' : 'bg-slate-200'"
                                     class="relative inline-flex h-4 w-7 items-center rounded-full transition-colors duration-150"
                                 >
                                     <span
                                         :class="dmUnreadsOnly ? 'translate-x-3.5' : 'translate-x-0.5'"
-                                        class="inline-block h-3 w-3 transform rounded-full bg-white transition-transform duration-150"
+                                        class="inline-block h-3 w-3 transform rounded-full bg-white shadow-xs transition-transform duration-150"
                                     ></span>
                                 </button>
                             </label>
                             <button
                                 @click="openNewMessageView()"
-                                class="rounded-md p-1.5 text-zinc-400 transition hover:bg-white/10 hover:text-white"
+                                class="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
                                 title="New direct message"
                             >
                                 <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1199,15 +1191,15 @@
                             type="text"
                             x-model="dmFilter"
                             placeholder="Find a DM..."
-                            class="w-full rounded-lg border border-white/[0.08] bg-white/[0.04] px-3 py-1.5 text-xs text-zinc-100 placeholder-zinc-500 transition focus:border-white/20 focus:bg-white/[0.08] focus:outline-none"
+                            class="w-full rounded-xl border border-slate-200/80 bg-slate-50/80 px-3 py-1.5 text-xs text-slate-800 placeholder-slate-400 transition focus:border-slate-300 focus:bg-white focus:outline-none"
                         />
                     </div>
 
-                    <div class="relay-scroll flex-1 divide-y divide-white/[0.06] overflow-y-auto">
+                    <div class="relay-scroll flex-1 divide-y divide-slate-100 overflow-y-auto">
                         <template x-for="dm in dmsInboxList()" :key="'inbox-dm-' + dm.id">
                             <button
                                 @click="selectDm(dm)"
-                                :class="!composingNew && !viewingDrafts && activeType === 'dm' && activeId === dm.id ? 'bg-white/[0.08]' : 'hover:bg-white/[0.04]'"
+                                :class="!composingNew && !viewingDrafts && activeType === 'dm' && activeId === dm.id ? 'bg-slate-100/80' : 'hover:bg-slate-50'"
                                 class="flex w-full items-start gap-3 px-4 py-3 text-left transition-colors duration-150"
                             >
                                 <div class="relative mt-0.5 shrink-0">
@@ -1215,7 +1207,7 @@
                                         <div class="relative h-9 w-9">
                                             <div
                                                 :style="`background-color: ${avatarColor(groupAvatarMembers(dm)[0]?.id || dm.id)}`"
-                                                class="absolute left-0 top-0 flex h-6 w-6 items-center justify-center overflow-hidden rounded-md text-[10px] font-bold text-white ring-2 ring-[#15171b]"
+                                                class="absolute left-0 top-0 flex h-6 w-6 items-center justify-center overflow-hidden rounded-full text-[10px] font-bold text-white ring-2 ring-white"
                                             >
                                                 <template x-if="groupAvatarMembers(dm)[0]?.avatar">
                                                     <img :src="groupAvatarMembers(dm)[0].avatar" :alt="groupAvatarMembers(dm)[0].name" class="h-full w-full object-cover" />
@@ -1226,7 +1218,7 @@
                                             </div>
                                             <div
                                                 :style="`background-color: ${avatarColor(groupAvatarMembers(dm)[1]?.id || (dm.id + 3))}`"
-                                                class="absolute bottom-0 right-0 flex h-6 w-6 items-center justify-center overflow-hidden rounded-md text-[10px] font-bold text-white ring-2 ring-[#15171b]"
+                                                class="absolute bottom-0 right-0 flex h-6 w-6 items-center justify-center overflow-hidden rounded-full text-[10px] font-bold text-white ring-2 ring-white"
                                             >
                                                 <template x-if="groupAvatarMembers(dm)[1]?.avatar">
                                                     <img :src="groupAvatarMembers(dm)[1].avatar" :alt="groupAvatarMembers(dm)[1].name" class="h-full w-full object-cover" />
@@ -1235,23 +1227,23 @@
                                                     <span x-text="groupAvatarMembers(dm)[1]?.initials || dm.participant_count"></span>
                                                 </template>
                                             </div>
-                                            <span class="absolute -top-1 -right-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-zinc-800 px-1 text-[9px] font-bold text-zinc-200 ring-1 ring-white/15" x-text="dm.participant_count"></span>
+                                            <span class="absolute -top-1 -right-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-slate-800 px-1 text-[9px] font-bold text-white ring-1 ring-white" x-text="dm.participant_count"></span>
                                         </div>
                                     </template>
                                     <template x-if="!dm.is_group">
                                         <div>
                                             <template x-if="dm.other_user.avatar">
-                                                <img :src="dm.other_user.avatar" :alt="dm.other_user.name" class="h-9 w-9 rounded-lg object-cover" />
+                                                <img :src="dm.other_user.avatar" :alt="dm.other_user.name" class="h-9 w-9 rounded-full object-cover" />
                                             </template>
                                             <template x-if="!dm.other_user.avatar">
                                                 <div
                                                     :style="`background-color: ${avatarColor(dm.other_user.id)}`"
-                                                    class="flex h-9 w-9 items-center justify-center rounded-lg text-xs font-semibold text-white"
+                                                    class="flex h-9 w-9 items-center justify-center rounded-full text-xs font-semibold text-white"
                                                     x-text="dm.other_user.initials"
                                                 ></div>
                                             </template>
                                             <span
-                                                :class="presenceDotClass(dm.other_user.id, 'border-[#15171b]')"
+                                                :class="presenceDotClass(dm.other_user.id, 'border-white')"
                                                 class="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2"
                                             ></span>
                                         </div>
@@ -1261,21 +1253,21 @@
                                 <div class="min-w-0 flex-1">
                                     <div class="flex items-baseline justify-between gap-2">
                                         <span class="flex items-center gap-1.5 min-w-0">
-                                            <span class="truncate text-[13.5px] font-semibold text-white" x-text="dmTitle(dm)"></span>
+                                            <span class="truncate text-[13.5px] font-semibold text-slate-900" x-text="dmTitle(dm)"></span>
                                             <span x-show="!dm.is_group && userStatusEmoji(dm.other_user.id)" class="shrink-0 text-xs" x-text="userStatusEmoji(dm.other_user.id)"></span>
                                         </span>
-                                        <span class="shrink-0 text-[11px] text-zinc-500" x-text="formatLocalShortDateOrTime(dm.last_message?.created_at)"></span>
+                                        <span class="shrink-0 text-[11px] text-slate-400" x-text="formatLocalShortDateOrTime(dm.last_message?.created_at)"></span>
                                     </div>
                                     <div class="mt-0.5 flex items-center justify-between gap-2">
-                                        <p class="truncate text-xs text-zinc-400">
+                                        <p class="truncate text-xs text-slate-500">
                                             <template x-if="dm.last_message">
                                                 <span>
-                                                    <span x-show="dm.last_message.sender_id === currentUser.id" class="text-zinc-500">You: </span>
+                                                    <span x-show="dm.last_message.sender_id === currentUser.id" class="text-slate-400">You: </span>
                                                     <span x-text="dm.last_message.body"></span>
                                                 </span>
                                             </template>
                                             <template x-if="!dm.last_message">
-                                                <span class="italic text-zinc-500">No messages yet</span>
+                                                <span class="italic text-slate-400">No messages yet</span>
                                             </template>
                                         </p>
                                         <span
@@ -1290,7 +1282,7 @@
                             </button>
                         </template>
 
-                        <div x-show="dmsInboxList().length === 0" class="px-4 py-12 text-center text-xs text-zinc-500">
+                        <div x-show="dmsInboxList().length === 0" class="px-4 py-12 text-center text-xs text-slate-400">
                             No direct messages found.
                         </div>
                     </div>
@@ -1298,32 +1290,32 @@
             </aside>
 
             <!-- Main Chat Canvas -->
-            <main class="flex flex-1 flex-col bg-[#1a1d21] min-w-0">
+            <main class="flex flex-1 flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_2px_12px_-4px_rgba(15,23,42,0.06)] min-w-0">
                 <!-- Due Reminders Banner -->
                 <div
                     x-show="dueReminders.length > 0"
                     x-cloak
                     role="region"
                     aria-label="Due message reminders"
-                    class="shrink-0 border-b border-amber-500/30 bg-amber-950/30 px-4 py-2 space-y-1.5"
+                    class="shrink-0 border-b border-amber-200 bg-amber-50/80 px-5 py-2 space-y-1.5"
                 >
                     <template x-for="rem in dueReminders" :key="'due-rem-' + rem.id">
                         <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
                             <div class="flex items-center gap-2 min-w-0 flex-1">
-                                <span class="rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300">Reminder</span>
-                                <span class="font-semibold text-white" x-text="rem.sender_name"></span>
-                                <span class="truncate text-zinc-300" x-text="rem.message_body"></span>
+                                <span class="rounded-md bg-amber-200/70 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900">Reminder</span>
+                                <span class="font-semibold text-slate-900" x-text="rem.sender_name"></span>
+                                <span class="truncate text-slate-600" x-text="rem.message_body"></span>
                             </div>
                             <div class="flex shrink-0 items-center gap-1.5">
                                 <button
                                     type="button"
                                     @click="jumpToReminderMessage(rem)"
-                                    class="rounded-md border border-white/10 bg-white/[0.05] px-2 py-0.5 text-[11px] font-medium text-white transition hover:bg-white/15"
+                                    class="rounded-lg border border-amber-300 bg-white px-2.5 py-0.5 text-[11px] font-medium text-slate-800 transition hover:bg-amber-100/50"
                                 >View</button>
                                 <button
                                     type="button"
                                     @click="dismissReminder(rem)"
-                                    class="rounded-md px-2 py-0.5 text-[11px] text-zinc-400 transition hover:bg-white/10 hover:text-white"
+                                    class="rounded-lg px-2 py-0.5 text-[11px] text-slate-500 transition hover:bg-amber-200/40 hover:text-slate-800"
                                 >Dismiss</button>
                             </div>
                         </div>
@@ -1333,19 +1325,24 @@
                 <!-- Saved Items Full-Pane View (Pure Bookmarking) -->
                 <template x-if="viewingSaved">
                     <div class="flex flex-1 flex-col overflow-hidden" x-transition.opacity.duration.150ms>
-                        <header class="flex h-12 shrink-0 items-center justify-between border-b border-white/[0.07] px-5">
-                            <h1 class="text-[15px] font-bold text-white">Saved items</h1>
-                            <span class="text-xs text-zinc-400" x-text="savedItems.length + ' bookmarked'"></span>
+                        <header class="flex h-13 shrink-0 items-center justify-between border-b border-slate-100 px-4 lg:px-6">
+                            <div class="flex items-center gap-2">
+                                <button type="button" @click="sidebarOpen = !sidebarOpen" class="rounded-lg p-1.5 text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 lg:hidden" aria-label="Toggle sidebar">
+                                    <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
+                                </button>
+                                <h1 class="text-[15px] font-bold text-slate-900">Saved items</h1>
+                            </div>
+                            <span class="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-600" x-text="savedItems.length + ' bookmarked'"></span>
                         </header>
-                        <div class="relay-scroll flex-1 overflow-y-auto p-5 space-y-2.5">
-                            <div x-show="loadingSaved" class="py-12 text-center text-xs text-zinc-400">
+                        <div class="relay-scroll flex-1 overflow-y-auto p-6 space-y-3">
+                            <div x-show="loadingSaved" class="py-12 text-center text-xs text-slate-400">
                                 Loading saved messages...
                             </div>
-                            <div x-show="!loadingSaved && savedItems.length === 0" class="py-16 text-center text-xs text-zinc-500">
+                            <div x-show="!loadingSaved && savedItems.length === 0" class="py-16 text-center text-xs text-slate-400">
                                 No saved messages yet. Bookmark a message from the &#8942; menu or press Ctrl+Shift+S.
                             </div>
                             <template x-for="bm in savedItems" :key="'saved-' + bm.id">
-                                <div class="group rounded-xl border border-white/10 bg-[#15171b] p-4 transition hover:border-white/20">
+                                <div class="group rounded-2xl border border-slate-200/80 bg-slate-50/50 p-4 transition hover:border-slate-300 hover:bg-white hover:shadow-xs">
                                     <div class="flex items-start justify-between gap-3">
                                         <button
                                             type="button"
@@ -1353,17 +1350,17 @@
                                             class="min-w-0 flex-1 text-left focus:outline-none"
                                         >
                                             <div class="flex flex-wrap items-center gap-2">
-                                                <span class="text-xs font-semibold text-white" x-text="bm.sender?.name || 'User'"></span>
-                                                <span class="text-[11px] text-zinc-400" x-text="draftTargetLabel(bm)"></span>
-                                                <span class="text-[11px] text-zinc-500" x-text="formatLocalDateLabel(bm.created_at) + ' · ' + formatLocalTime(bm.created_at)"></span>
-                                                <span class="ml-auto text-[11px] font-medium text-amber-300/80 opacity-0 transition group-hover:opacity-100">Jump to message →</span>
+                                                <span class="text-xs font-semibold text-slate-900" x-text="bm.sender?.name || 'User'"></span>
+                                                <span class="text-[11px] text-slate-500" x-text="draftTargetLabel(bm)"></span>
+                                                <span class="text-[11px] text-slate-400" x-text="formatLocalDateLabel(bm.created_at) + ' · ' + formatLocalTime(bm.created_at)"></span>
+                                                <span class="ml-auto text-[11px] font-medium text-indigo-600 opacity-0 transition group-hover:opacity-100">Jump to message →</span>
                                             </div>
-                                            <p class="mt-1.5 line-clamp-3 whitespace-pre-wrap break-words text-sm text-zinc-200" x-text="bm.body || (bm.forward_metadata?.body || '')"></p>
+                                            <p class="mt-1.5 line-clamp-3 whitespace-pre-wrap break-words text-sm text-slate-700" x-text="bm.body || (bm.forward_metadata?.body || '')"></p>
                                         </button>
                                         <button
                                             type="button"
                                             @click.stop="toggleSaveMessage(bm)"
-                                            class="shrink-0 rounded-lg border border-white/10 px-2.5 py-1 text-xs text-zinc-400 transition hover:bg-red-500/15 hover:text-red-400"
+                                            class="shrink-0 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-500 transition hover:border-red-200 hover:bg-red-50 hover:text-red-600"
                                             aria-label="Remove bookmark"
                                         >Remove</button>
                                     </div>
@@ -1376,61 +1373,66 @@
                 <!-- Drafts & Sent Full-Pane View -->
                 <template x-if="!viewingSaved && viewingDrafts">
                     <div class="flex flex-1 flex-col overflow-hidden" x-transition.opacity.duration.150ms>
-                        <header class="flex h-12 shrink-0 items-center justify-between border-b border-white/[0.07] px-5">
-                            <h1 class="text-[15px] font-bold text-white">Drafts &amp; sent</h1>
+                        <header class="flex h-13 shrink-0 items-center justify-between border-b border-slate-100 px-4 lg:px-6">
+                            <div class="flex items-center gap-2">
+                                <button type="button" @click="sidebarOpen = !sidebarOpen" class="rounded-lg p-1.5 text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 lg:hidden" aria-label="Toggle sidebar">
+                                    <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
+                                </button>
+                                <h1 class="text-[15px] font-bold text-slate-900">Drafts &amp; sent</h1>
+                            </div>
                             <button
                                 @click="openNewMessageView()"
-                                class="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1 text-xs font-medium text-zinc-300 transition hover:bg-white/10 hover:text-white"
+                                class="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 shadow-2xs transition hover:bg-slate-50 hover:text-slate-900"
                             >
                                 New message
                             </button>
                         </header>
 
                         <!-- Tabs: Drafts | Scheduled | Sent -->
-                        <div class="flex shrink-0 items-center gap-4 border-b border-white/[0.07] px-5">
+                        <div class="flex shrink-0 items-center gap-6 border-b border-slate-100 px-6">
                             <button
                                 @click="draftsTab = 'drafts'"
-                                :class="draftsTab === 'drafts' ? 'border-white text-white' : 'border-transparent text-zinc-400 hover:text-zinc-200'"
+                                :class="draftsTab === 'drafts' ? 'border-slate-900 text-slate-900 font-semibold' : 'border-transparent text-slate-500 hover:text-slate-800'"
                                 class="border-b-2 py-2.5 text-xs font-medium transition"
                             >
-                                Drafts <span class="ml-1 text-zinc-500" x-text="drafts.length"></span>
+                                Drafts <span class="ml-1 rounded-full bg-slate-100 px-1.5 py-0.2 text-[10px] text-slate-500" x-text="drafts.length"></span>
                             </button>
                             <button
                                 @click="draftsTab = 'scheduled'"
-                                :class="draftsTab === 'scheduled' ? 'border-white text-white' : 'border-transparent text-zinc-400 hover:text-zinc-200'"
+                                :class="draftsTab === 'scheduled' ? 'border-slate-900 text-slate-900 font-semibold' : 'border-transparent text-slate-500 hover:text-slate-800'"
                                 class="border-b-2 py-2.5 text-xs font-medium transition"
                             >
-                                Scheduled <span class="ml-1 text-zinc-500" x-text="scheduled.length"></span>
+                                Scheduled <span class="ml-1 rounded-full bg-slate-100 px-1.5 py-0.2 text-[10px] text-slate-500" x-text="scheduled.length"></span>
                             </button>
                             <button
                                 @click="draftsTab = 'sent'"
-                                :class="draftsTab === 'sent' ? 'border-white text-white' : 'border-transparent text-zinc-400 hover:text-zinc-200'"
+                                :class="draftsTab === 'sent' ? 'border-slate-900 text-slate-900 font-semibold' : 'border-transparent text-slate-500 hover:text-slate-800'"
                                 class="border-b-2 py-2.5 text-xs font-medium transition"
                             >
                                 Sent
                             </button>
                         </div>
 
-                        <div class="relay-scroll flex-1 overflow-y-auto p-5 space-y-3">
+                        <div class="relay-scroll flex-1 overflow-y-auto p-6 space-y-3">
                             <!-- Drafts List -->
                             <template x-if="draftsTab === 'drafts'">
                                 <div class="space-y-2.5">
-                                    <div x-show="drafts.length === 0" class="py-16 text-center text-xs text-zinc-500">
+                                    <div x-show="drafts.length === 0" class="py-16 text-center text-xs text-slate-400">
                                         No saved drafts yet.
                                     </div>
                                     <template x-for="d in drafts" :key="'dr-' + d.id">
-                                        <div class="flex items-center justify-between gap-4 rounded-xl border border-white/10 bg-[#15171b] p-4 transition hover:border-white/20">
+                                        <div class="flex items-center justify-between gap-4 rounded-2xl border border-slate-200/80 bg-slate-50/50 p-4 transition hover:border-slate-300 hover:bg-white">
                                             <div class="min-w-0 flex-1 cursor-pointer" @click="openDraftInThread(d)">
                                                 <div class="flex items-center gap-2">
-                                                    <span class="text-xs font-semibold text-white" x-text="draftTargetLabel(d)"></span>
-                                                    <span class="text-[11px] text-zinc-500" x-text="formatLocalTime(d.updated_at)"></span>
+                                                    <span class="text-xs font-semibold text-slate-900" x-text="draftTargetLabel(d)"></span>
+                                                    <span class="text-[11px] text-slate-400" x-text="formatLocalTime(d.updated_at)"></span>
                                                 </div>
-                                                <p class="mt-1 truncate text-sm text-zinc-300" x-text="d.body"></p>
+                                                <p class="mt-1 truncate text-sm text-slate-600" x-text="d.body"></p>
                                             </div>
                                             <div class="flex shrink-0 items-center gap-1.5">
-                                                <button @click="openDraftInThread(d)" class="rounded-lg border border-white/10 px-2.5 py-1 text-xs text-zinc-300 hover:bg-white/10">Edit</button>
-                                                <button @click="sendDraftItemNow(d)" style="background-color: #007a5a;" class="rounded-lg px-2.5 py-1 text-xs font-medium text-white hover:opacity-90">Send</button>
-                                                <button @click="deleteDraftItem(d)" class="rounded-lg px-2 py-1 text-xs text-zinc-400 hover:bg-red-500/15 hover:text-red-400">Delete</button>
+                                                <button @click="openDraftInThread(d)" class="rounded-xl border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50">Edit</button>
+                                                <button @click="sendDraftItemNow(d)" style="background-color: var(--relay-primary);" class="rounded-xl px-2.5 py-1 text-xs font-medium text-white hover:opacity-90">Send</button>
+                                                <button @click="deleteDraftItem(d)" class="rounded-xl px-2 py-1 text-xs text-slate-400 hover:bg-red-50 hover:text-red-600">Delete</button>
                                             </div>
                                         </div>
                                     </template>
@@ -1440,13 +1442,13 @@
                             <!-- Scheduled List -->
                             <template x-if="draftsTab === 'scheduled'">
                                 <div class="space-y-2.5">
-                                    <div x-show="scheduled.length === 0" class="py-16 text-center text-xs text-zinc-500">
+                                    <div x-show="scheduled.length === 0" class="py-16 text-center text-xs text-slate-400">
                                         No scheduled messages. Use the dropdown next to Send to schedule one.
                                     </div>
                                     <template x-for="s in scheduled" :key="'sc-' + s.id">
                                         <div
-                                            :class="isScheduledFailed(s) ? 'border-red-500/40 bg-red-950/20' : 'border-white/10 bg-[#15171b] hover:border-white/20'"
-                                            class="rounded-xl border p-4 transition"
+                                            :class="isScheduledFailed(s) ? 'border-red-200 bg-red-50/50' : 'border-slate-200/80 bg-slate-50/50 hover:border-slate-300 hover:bg-white'"
+                                            class="rounded-2xl border p-4 transition"
                                         >
                                             <div class="flex flex-wrap items-start justify-between gap-3">
                                                 <div class="min-w-0 flex-1">
@@ -1454,48 +1456,48 @@
                                                         <button
                                                             type="button"
                                                             @click="openScheduledThread(s)"
-                                                            class="text-xs font-semibold text-white hover:underline focus:outline-none"
+                                                            class="text-xs font-semibold text-slate-900 hover:underline focus:outline-none"
                                                             x-text="draftTargetLabel(s)"
                                                         ></button>
                                                         <template x-if="isScheduledFailed(s)">
-                                                            <span class="rounded bg-red-500/20 px-1.5 py-0.5 text-[10px] font-medium text-red-300">Failed to send</span>
+                                                            <span class="rounded-md bg-red-100 px-1.5 py-0.5 text-[10px] font-medium text-red-700">Failed to send</span>
                                                         </template>
                                                         <span
-                                                            class="rounded px-1.5 py-0.5 text-[10px] font-medium"
-                                                            :class="isScheduledFailed(s) ? 'bg-white/[0.06] text-zinc-400' : 'bg-indigo-500/15 text-indigo-300'"
+                                                            class="rounded-md px-1.5 py-0.5 text-[10px] font-medium"
+                                                            :class="isScheduledFailed(s) ? 'bg-slate-100 text-slate-500' : 'bg-indigo-50 text-indigo-700'"
                                                             x-text="'Scheduled: ' + formatScheduledDateTime(s.scheduled_at)"
                                                         ></span>
                                                     </div>
 
-                                                    <p x-show="isScheduledFailed(s) && s.failure_reason" class="mt-1.5 text-xs text-red-300" x-text="s.failure_reason"></p>
+                                                    <p x-show="isScheduledFailed(s) && s.failure_reason" class="mt-1.5 text-xs text-red-600" x-text="s.failure_reason"></p>
 
                                                     <template x-if="editingScheduledId !== s.id">
-                                                        <p class="mt-1.5 whitespace-pre-wrap break-words text-sm text-zinc-300" x-text="s.body"></p>
+                                                        <p class="mt-1.5 whitespace-pre-wrap break-words text-sm text-slate-700" x-text="s.body"></p>
                                                     </template>
 
                                                     <template x-if="editingScheduledId === s.id">
-                                                        <div class="mt-2 rounded-lg border border-white/15 bg-[#1e2025] p-2.5">
+                                                        <div class="mt-2 rounded-xl border border-slate-200 bg-white p-2.5 shadow-xs">
                                                             <textarea
                                                                 x-model="editingScheduledBody"
                                                                 @keydown.enter="if (!$event.shiftKey) { $event.preventDefault(); saveEditScheduledItem(s); }"
                                                                 @keydown.escape="cancelEditScheduledItem()"
                                                                 rows="2"
                                                                 aria-label="Edit scheduled message"
-                                                                class="w-full resize-none bg-transparent text-sm text-white focus:outline-none"
+                                                                class="w-full resize-none bg-transparent text-sm text-slate-900 focus:outline-none"
                                                             ></textarea>
-                                                            <p x-show="editingScheduledError" class="mt-1 text-xs text-red-400" x-text="editingScheduledError"></p>
+                                                            <p x-show="editingScheduledError" class="mt-1 text-xs text-red-600" x-text="editingScheduledError"></p>
                                                             <div class="mt-2 flex items-center justify-end gap-2">
                                                                 <button
                                                                     type="button"
                                                                     @click="cancelEditScheduledItem()"
-                                                                    class="rounded-lg border border-white/10 px-2.5 py-1 text-xs text-zinc-300 hover:bg-white/10"
+                                                                    class="rounded-xl border border-slate-200 px-2.5 py-1 text-xs text-slate-600 hover:bg-slate-50"
                                                                 >Cancel</button>
                                                                 <button
                                                                     type="button"
                                                                     :disabled="isScheduledBusy(s.id)"
                                                                     @click="saveEditScheduledItem(s)"
                                                                     style="background-color: var(--relay-primary);"
-                                                                    class="rounded-lg px-2.5 py-1 text-xs font-medium text-white hover:opacity-90 disabled:opacity-50"
+                                                                    class="rounded-xl px-2.5 py-1 text-xs font-medium text-white hover:opacity-90 disabled:opacity-50"
                                                                     x-text="savingScheduledIds[s.id] ? 'Saving...' : 'Save'"
                                                                 ></button>
                                                             </div>
@@ -1508,7 +1510,7 @@
                                                         type="button"
                                                         :disabled="isScheduledBusy(s.id)"
                                                         @click="startEditScheduledItem(s)"
-                                                        class="rounded-lg border border-white/10 px-2.5 py-1 text-xs text-zinc-300 transition hover:bg-white/10 disabled:opacity-50"
+                                                        class="rounded-xl border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
                                                     >Edit</button>
 
                                                     <div
@@ -1519,30 +1521,30 @@
                                                             type="button"
                                                             :disabled="isScheduledBusy(s.id)"
                                                             @click="activeRescheduleMenuId = (activeRescheduleMenuId === 'tab-' + s.id ? null : 'tab-' + s.id)"
-                                                            class="rounded-lg border border-white/10 px-2.5 py-1 text-xs text-zinc-300 transition hover:bg-white/10 disabled:opacity-50"
+                                                            class="rounded-xl border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
                                                         >Reschedule</button>
 
                                                         <div
                                                             x-show="activeRescheduleMenuId === 'tab-' + s.id"
                                                             x-cloak
-                                                            class="absolute right-0 top-8 z-40 w-56 overflow-hidden rounded-xl border border-white/10 bg-[#1e2025] shadow-2xl"
+                                                            class="absolute right-0 top-8 z-40 w-56 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl"
                                                         >
                                                             <div class="p-1.5 space-y-0.5">
-                                                                <p class="px-2.5 py-1 text-[11px] font-medium text-zinc-400">Reschedule for</p>
+                                                                <p class="px-2.5 py-1 text-[11px] font-medium text-slate-400">Reschedule for</p>
                                                                 <template x-for="opt in schedulePresets()" :key="'tab-rs-' + s.id + '-' + opt.label">
                                                                     <button
                                                                         type="button"
                                                                         @click="rescheduleScheduledItem(s, opt.iso); activeRescheduleMenuId = null"
-                                                                        class="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-zinc-200 transition hover:bg-white/10"
+                                                                        class="flex w-full items-center justify-between rounded-xl px-2.5 py-1.5 text-left text-xs font-medium text-slate-700 transition hover:bg-slate-100"
                                                                         x-text="opt.label"
                                                                     ></button>
                                                                 </template>
                                                             </div>
-                                                            <div class="border-t border-white/[0.08] p-1.5">
+                                                            <div class="border-t border-slate-100 p-1.5">
                                                                 <button
                                                                     type="button"
                                                                     @click="openRescheduleModal(s); activeRescheduleMenuId = null"
-                                                                    class="w-full rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-zinc-200 transition hover:bg-white/10"
+                                                                    class="w-full rounded-xl px-2.5 py-1.5 text-left text-xs font-medium text-slate-700 transition hover:bg-slate-100"
                                                                 >Custom date &amp; time...</button>
                                                             </div>
                                                         </div>
@@ -1552,15 +1554,15 @@
                                                         type="button"
                                                         :disabled="isScheduledBusy(s.id)"
                                                         @click="sendDraftItemNow(s)"
-                                                        style="background-color: #007a5a;"
-                                                        class="rounded-lg px-2.5 py-1 text-xs font-medium text-white hover:opacity-90 disabled:opacity-50"
+                                                        style="background-color: var(--relay-primary);"
+                                                        class="rounded-xl px-2.5 py-1 text-xs font-medium text-white hover:opacity-90 disabled:opacity-50"
                                                         x-text="sendingDraftIds[s.id] ? 'Sending...' : (isScheduledFailed(s) ? 'Retry' : 'Send now')"
                                                     ></button>
                                                     <button
                                                         type="button"
                                                         :disabled="isScheduledBusy(s.id)"
                                                         @click="deleteDraftItem(s)"
-                                                        class="rounded-lg px-2 py-1 text-xs text-zinc-400 hover:bg-red-500/15 hover:text-red-400 disabled:opacity-50"
+                                                        class="rounded-xl px-2 py-1 text-xs text-slate-400 hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
                                                     >Cancel</button>
                                                 </div>
                                             </div>
@@ -1572,7 +1574,7 @@
                             <!-- Sent List -->
                             <template x-if="draftsTab === 'sent'">
                                 <div class="space-y-2.5">
-                                    <div x-show="sentMessages.length === 0" class="py-16 text-center text-xs text-zinc-500">
+                                    <div x-show="sentMessages.length === 0" class="py-16 text-center text-xs text-slate-400">
                                         No sent messages yet.
                                     </div>
                                     <template x-for="sm in sentMessages" :key="'sm-' + sm.id">
@@ -1580,19 +1582,19 @@
                                             type="button"
                                             @click="jumpToSentMessage(sm)"
                                             :disabled="jumpingToMessageId === sm.id"
-                                            class="group block w-full rounded-xl border border-white/10 bg-[#15171b] p-4 text-left transition hover:border-white/25 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/70 disabled:opacity-60"
+                                            class="group block w-full rounded-2xl border border-slate-200/80 bg-slate-50/50 p-4 text-left transition hover:border-slate-300 hover:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/40 disabled:opacity-60"
                                         >
                                             <div class="flex items-center justify-between gap-2">
                                                 <div class="flex items-center gap-2 min-w-0">
-                                                    <span class="truncate text-xs font-semibold text-white" x-text="draftTargetLabel(sm)"></span>
-                                                    <span x-show="sm.edited_at" class="text-[10px] text-zinc-500">(edited)</span>
+                                                    <span class="truncate text-xs font-semibold text-slate-900" x-text="draftTargetLabel(sm)"></span>
+                                                    <span x-show="sm.edited_at" class="text-[10px] text-slate-400">(edited)</span>
                                                 </div>
                                                 <div class="flex shrink-0 items-center gap-2">
-                                                    <span class="text-[11px] font-medium text-amber-300/80 opacity-0 transition group-hover:opacity-100 group-focus-visible:opacity-100" x-text="jumpingToMessageId === sm.id ? 'Jumping...' : 'Jump to message →'"></span>
-                                                    <span class="text-[11px] text-zinc-500" x-text="formatLocalDateLabel(sm.created_at) + ' · ' + formatLocalTime(sm.created_at)"></span>
+                                                    <span class="text-[11px] font-medium text-indigo-600 opacity-0 transition group-hover:opacity-100 group-focus-visible:opacity-100" x-text="jumpingToMessageId === sm.id ? 'Jumping...' : 'Jump to message →'"></span>
+                                                    <span class="text-[11px] text-slate-400" x-text="formatLocalDateLabel(sm.created_at) + ' · ' + formatLocalTime(sm.created_at)"></span>
                                                 </div>
                                             </div>
-                                            <p class="mt-1 line-clamp-2 whitespace-pre-wrap break-words text-sm text-zinc-300" x-text="sm.body"></p>
+                                            <p class="mt-1 line-clamp-2 whitespace-pre-wrap break-words text-sm text-slate-600" x-text="sm.body"></p>
                                         </button>
                                     </template>
                                 </div>
@@ -1601,14 +1603,19 @@
                     </div>
                 </template>
 
-                <!-- Inline "New message / Start DM or Group chat" View (Slack-style) -->
+                <!-- Inline "New message / Start DM or Group chat" View -->
                 <template x-if="!viewingSaved && !viewingDrafts && composingNew">
                     <div class="flex flex-1 flex-col overflow-hidden" x-transition.opacity.duration.150ms>
-                        <header class="flex h-12 shrink-0 items-center justify-between border-b border-white/[0.07] px-5">
-                            <h1 class="text-[15px] font-bold text-white" x-text="selectedGroupUsers.length > 1 ? 'New group chat' : 'New message'"></h1>
+                        <header class="flex h-13 shrink-0 items-center justify-between border-b border-slate-100 px-4 lg:px-6">
+                            <div class="flex items-center gap-2">
+                                <button type="button" @click="sidebarOpen = !sidebarOpen" class="rounded-lg p-1.5 text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 lg:hidden" aria-label="Toggle sidebar">
+                                    <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
+                                </button>
+                                <h1 class="text-[15px] font-bold text-slate-900" x-text="selectedGroupUsers.length > 1 ? 'New group chat' : 'New message'"></h1>
+                            </div>
                             <button
                                 @click="composingNew = false; selectedGroupUsers = []; groupChatName = ''"
-                                class="rounded-lg p-1 text-zinc-400 transition hover:bg-white/10 hover:text-white"
+                                class="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
                                 title="Close"
                             >
                                 <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1618,13 +1625,13 @@
                         </header>
 
                         <!-- To: Input Bar with multi-user chips & scope filter -->
-                        <div class="relative border-b border-white/[0.07] px-5 py-2.5 space-y-2">
+                        <div class="relative border-b border-slate-100 px-6 py-3 space-y-2">
                             <div class="flex flex-wrap items-center gap-2">
-                                <span class="text-xs font-medium text-zinc-400">To:</span>
+                                <span class="text-xs font-medium text-slate-400">To:</span>
                                 <template x-for="su in selectedGroupUsers" :key="'sel-u-' + su.id">
-                                    <span class="inline-flex items-center gap-1.5 rounded-md bg-white/10 px-2 py-0.5 text-xs font-medium text-white">
+                                    <span class="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-800">
                                         <span x-text="su.name"></span>
-                                        <button type="button" @click="toggleGroupUserSelection(su)" class="text-zinc-400 hover:text-white" aria-label="Remove user">&times;</button>
+                                        <button type="button" @click="toggleGroupUserSelection(su)" class="text-slate-400 hover:text-slate-700" aria-label="Remove user">&times;</button>
                                     </span>
                                 </template>
                                 <input
@@ -1634,7 +1641,7 @@
                                     @input.debounce.200ms="searchUsers()"
                                     @keydown.escape="composingNew = false"
                                     placeholder="#channel, department, @person, or select multiple for group DM"
-                                    class="min-w-[180px] flex-1 bg-transparent text-sm text-white placeholder-zinc-500 focus:outline-none"
+                                    class="min-w-[180px] flex-1 bg-transparent text-sm text-slate-900 placeholder-slate-400 focus:outline-none"
                                 />
                             </div>
 
@@ -1642,27 +1649,27 @@
                                 <button
                                     type="button"
                                     @click="newMessageCategory = 'all'"
-                                    :class="newMessageCategory === 'all' ? 'bg-white/15 text-white' : 'text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-200'"
-                                    class="rounded-md px-2.5 py-1 text-[11px] font-medium transition"
+                                    :class="newMessageCategory === 'all' ? 'bg-slate-900 text-white' : 'text-slate-500 hover:bg-slate-100 hover:text-slate-900'"
+                                    class="rounded-lg px-2.5 py-1 text-[11px] font-medium transition"
                                 >All</button>
                                 <button
                                     type="button"
                                     @click="newMessageCategory = 'people'"
-                                    :class="newMessageCategory === 'people' ? 'bg-white/15 text-white' : 'text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-200'"
-                                    class="rounded-md px-2.5 py-1 text-[11px] font-medium transition"
+                                    :class="newMessageCategory === 'people' ? 'bg-slate-900 text-white' : 'text-slate-500 hover:bg-slate-100 hover:text-slate-900'"
+                                    class="rounded-lg px-2.5 py-1 text-[11px] font-medium transition"
                                 >People</button>
                                 <button
                                     type="button"
                                     @click="newMessageCategory = 'channels'"
-                                    :class="newMessageCategory === 'channels' ? 'bg-white/15 text-white' : 'text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-200'"
-                                    class="rounded-md px-2.5 py-1 text-[11px] font-medium transition"
+                                    :class="newMessageCategory === 'channels' ? 'bg-slate-900 text-white' : 'text-slate-500 hover:bg-slate-100 hover:text-slate-900'"
+                                    class="rounded-lg px-2.5 py-1 text-[11px] font-medium transition"
                                 >Channels</button>
                                 <button
                                     x-show="departments.length > 0"
                                     type="button"
                                     @click="newMessageCategory = 'departments'"
-                                    :class="newMessageCategory === 'departments' ? 'bg-white/15 text-white' : 'text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-200'"
-                                    class="rounded-md px-2.5 py-1 text-[11px] font-medium transition"
+                                    :class="newMessageCategory === 'departments' ? 'bg-slate-900 text-white' : 'text-slate-500 hover:bg-slate-100 hover:text-slate-900'"
+                                    class="rounded-lg px-2.5 py-1 text-[11px] font-medium transition"
                                 >Departments</button>
                             </div>
 
@@ -1672,40 +1679,40 @@
                                     type="text"
                                     x-model="groupChatName"
                                     placeholder="Group name (optional)"
-                                    class="flex-1 rounded-lg border border-white/10 bg-[#15171b] px-3 py-1.5 text-xs text-white placeholder-zinc-500 focus:border-white/25 focus:outline-none"
+                                    class="flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-slate-900 placeholder-slate-400 focus:border-slate-400 focus:bg-white focus:outline-none"
                                 />
                                 <button
                                     type="button"
                                     :disabled="startingConversation"
                                     @click="startSelectedConversation()"
-                                    style="background-color: #007a5a;"
-                                    class="rounded-lg px-3 py-1.5 text-xs font-medium text-white transition hover:opacity-90 disabled:opacity-50"
+                                    style="background-color: var(--relay-primary);"
+                                    class="rounded-xl px-3.5 py-1.5 text-xs font-medium text-white transition hover:opacity-90 disabled:opacity-50"
                                     x-text="startingConversation ? 'Starting...' : (selectedGroupUsers.length > 1 ? 'Start group chat (' + selectedGroupUsers.length + ')' : 'Start DM')"
                                 ></button>
                             </div>
                         </div>
 
                         <!-- Matching Channels, Departments & People List -->
-                        <div class="relay-scroll flex-1 overflow-y-auto p-4">
-                            <div class="mx-auto max-w-3xl rounded-xl border border-white/10 bg-[#15171b] p-1.5 shadow-xl">
+                        <div class="relay-scroll flex-1 overflow-y-auto p-5">
+                            <div class="mx-auto max-w-3xl rounded-2xl border border-slate-200/80 bg-slate-50/40 p-2">
                                 <template x-if="selectedGroupUsers.length === 0 && (newMessageCategory === 'all' || newMessageCategory === 'channels') && newMessageChannels().length > 0">
                                     <div class="mb-1">
-                                        <p class="px-3.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">Channels</p>
+                                        <p class="px-3.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">Channels</p>
                                         <template x-for="ch in newMessageChannels()" :key="'nm-ch-' + ch.id">
                                             <button
                                                 type="button"
                                                 :disabled="startingConversation"
                                                 @click="openOrJoinChannelFromComposer(ch)"
-                                                class="flex w-full items-center justify-between rounded-lg px-3.5 py-2.5 text-left transition duration-100 hover:bg-white/[0.07] disabled:opacity-50"
+                                                class="flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-left transition duration-100 hover:bg-white hover:shadow-2xs disabled:opacity-50"
                                             >
                                                 <span class="flex items-center gap-2.5 min-w-0">
-                                                    <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-white/[0.08] font-mono text-xs text-zinc-300" x-text="ch.visibility === 'private' ? '🔒' : '#'"></span>
-                                                    <span class="truncate text-sm font-medium text-white" x-text="ch.name"></span>
-                                                    <span x-show="ch.description" class="hidden truncate text-xs text-zinc-500 sm:inline" x-text="ch.description"></span>
+                                                    <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-slate-200/70 font-mono text-xs text-slate-600" x-text="ch.visibility === 'private' ? '🔒' : '#'"></span>
+                                                    <span class="truncate text-sm font-medium text-slate-900" x-text="ch.name"></span>
+                                                    <span x-show="ch.description" class="hidden truncate text-xs text-slate-400 sm:inline" x-text="ch.description"></span>
                                                 </span>
                                                 <span
-                                                    :class="ch.is_member ? 'border-white/10 text-zinc-400' : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'"
-                                                    class="ml-2 shrink-0 rounded border px-1.5 py-0.5 text-[10px]"
+                                                    :class="ch.is_member ? 'border-slate-200 text-slate-500' : 'border-emerald-200 bg-emerald-50 text-emerald-700'"
+                                                    class="ml-2 shrink-0 rounded-md border px-2 py-0.5 text-[10px] font-medium"
                                                     x-text="ch.is_member ? 'Channel' : 'Join & open'"
                                                 ></span>
                                             </button>
@@ -1715,24 +1722,24 @@
 
                                 <template x-if="selectedGroupUsers.length === 0 && (newMessageCategory === 'all' || newMessageCategory === 'departments') && newMessageDepartments().length > 0">
                                     <div class="mb-1">
-                                        <p class="px-3.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">Departments</p>
+                                        <p class="px-3.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">Departments</p>
                                         <template x-for="dept in newMessageDepartments()" :key="'nm-dept-' + dept.id">
                                             <button
                                                 type="button"
                                                 :disabled="startingConversation || (dept.other_member_count !== undefined && dept.other_member_count === 0)"
                                                 @click="startDepartmentConversation(dept)"
-                                                class="flex w-full items-center justify-between rounded-lg px-3.5 py-2.5 text-left transition duration-100 hover:bg-white/[0.07] disabled:cursor-not-allowed disabled:opacity-50"
+                                                class="flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-left transition duration-100 hover:bg-white hover:shadow-2xs disabled:cursor-not-allowed disabled:opacity-50"
                                             >
                                                 <span class="flex items-center gap-2.5 min-w-0">
-                                                    <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-indigo-500/20 text-xs font-bold text-indigo-300">
+                                                    <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-xs font-bold text-indigo-600">
                                                         <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/>
                                                         </svg>
                                                     </span>
-                                                    <span class="truncate text-sm font-medium text-white" x-text="dept.name"></span>
-                                                    <span class="text-xs text-zinc-400" x-text="(dept.member_count ?? 0) + ' members'"></span>
+                                                    <span class="truncate text-sm font-medium text-slate-900" x-text="dept.name"></span>
+                                                    <span class="text-xs text-slate-400" x-text="(dept.member_count ?? 0) + ' members'"></span>
                                                 </span>
-                                                <span class="ml-2 shrink-0 rounded border border-indigo-400/30 bg-indigo-500/10 px-1.5 py-0.5 text-[10px] text-indigo-300">
+                                                <span class="ml-2 shrink-0 rounded-md border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-medium text-indigo-700">
                                                     Department
                                                 </span>
                                             </button>
@@ -1742,9 +1749,9 @@
 
                                 <template x-if="(selectedGroupUsers.length > 0 || newMessageCategory === 'all' || newMessageCategory === 'people') && userResults.length > 0">
                                     <div>
-                                        <p x-show="selectedGroupUsers.length === 0" class="px-3.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">People</p>
+                                        <p x-show="selectedGroupUsers.length === 0" class="px-3.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">People</p>
                                         <template x-for="u in userResults" :key="'nm-u-' + u.id">
-                                            <div class="flex items-center justify-between rounded-lg px-3.5 py-2.5 transition duration-100 hover:bg-white/[0.07]">
+                                            <div class="flex items-center justify-between rounded-xl px-3.5 py-2.5 transition duration-100 hover:bg-white hover:shadow-2xs">
                                                 <button
                                                     type="button"
                                                     :disabled="startingConversation"
@@ -1753,29 +1760,29 @@
                                                 >
                                                     <span class="relative shrink-0">
                                                         <template x-if="u.avatar">
-                                                            <img :src="u.avatar" :alt="u.name" class="h-6 w-6 rounded-md object-cover" />
+                                                            <img :src="u.avatar" :alt="u.name" class="h-6 w-6 rounded-full object-cover" />
                                                         </template>
                                                         <template x-if="!u.avatar">
                                                             <span
                                                                 :style="`background-color: ${avatarColor(u.id)}`"
-                                                                class="flex h-6 w-6 items-center justify-center rounded-md text-[10px] font-semibold text-white"
+                                                                class="flex h-6 w-6 items-center justify-center rounded-full text-[10px] font-semibold text-white"
                                                                 x-text="u.initials"
                                                             ></span>
                                                         </template>
                                                         <span
-                                                            :class="presenceDotClass(u.id, 'border-[#15171b]')"
+                                                            :class="presenceDotClass(u.id, 'border-white')"
                                                             class="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2"
                                                         ></span>
                                                     </span>
-                                                    <span class="truncate text-sm font-medium text-white" x-text="u.name"></span>
-                                                    <span x-show="userStatusEmoji(u.id) || userStatusText(u.id)" class="truncate text-xs text-zinc-400" x-text="(userStatusEmoji(u.id) || '') + ' ' + (userStatusText(u.id) || '')"></span>
-                                                    <span class="truncate text-xs text-zinc-500" x-text="u.email || ''"></span>
+                                                    <span class="truncate text-sm font-medium text-slate-900" x-text="u.name"></span>
+                                                    <span x-show="userStatusEmoji(u.id) || userStatusText(u.id)" class="truncate text-xs text-slate-500" x-text="(userStatusEmoji(u.id) || '') + ' ' + (userStatusText(u.id) || '')"></span>
+                                                    <span class="truncate text-xs text-slate-400" x-text="u.email || ''"></span>
                                                 </button>
                                                 <button
                                                     type="button"
                                                     @click.stop="toggleGroupUserSelection(u)"
-                                                    :class="isGroupUserSelected(u.id) ? 'border-indigo-400 bg-indigo-500/20 text-indigo-200' : 'border-white/10 text-zinc-400 hover:bg-white/10 hover:text-white'"
-                                                    class="ml-2 shrink-0 rounded border px-2 py-0.5 text-[10px] font-medium transition"
+                                                    :class="isGroupUserSelected(u.id) ? 'border-indigo-300 bg-indigo-50 text-indigo-700' : 'border-slate-200 text-slate-500 hover:bg-slate-100 hover:text-slate-900'"
+                                                    class="ml-2 shrink-0 rounded-lg border px-2.5 py-0.5 text-[10px] font-medium transition"
                                                     x-text="isGroupUserSelected(u.id) ? 'Selected' : '+ Group'"
                                                 ></button>
                                             </div>
@@ -1785,14 +1792,14 @@
 
                                 <div
                                     x-show="searchingUsers"
-                                    class="py-6 text-center text-xs text-zinc-400"
+                                    class="py-6 text-center text-xs text-slate-400"
                                 >
                                     Searching people...
                                 </div>
 
                                 <div
                                     x-show="!searchingUsers && newMessageEmptyState()"
-                                    class="py-10 text-center text-xs text-zinc-500"
+                                    class="py-10 text-center text-xs text-slate-400"
                                 >
                                     No matching channels, departments, or people found.
                                 </div>
@@ -1806,7 +1813,18 @@
                     <div class="flex flex-1 overflow-hidden min-w-0">
                     <div class="flex flex-1 flex-col overflow-hidden min-w-0">
                         <!-- Channel / DM Header -->
-                        <header class="flex h-12 shrink-0 items-center justify-between border-b border-white/[0.07] px-3 lg:px-4">
+                        <header class="flex h-13 shrink-0 items-center justify-between gap-2 border-b border-slate-100 px-4 lg:px-5">
+                            <div class="flex items-center gap-2 min-w-0">
+                                <button
+                                    type="button"
+                                    @click="sidebarOpen = !sidebarOpen"
+                                    class="rounded-lg p-1.5 text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 lg:hidden"
+                                    aria-label="Toggle sidebar"
+                                >
+                                    <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/>
+                                    </svg>
+                                </button>
                             <template x-if="activeItem">
                                 <button
                                     type="button"
@@ -1814,10 +1832,10 @@
                                     aria-haspopup="dialog"
                                     :aria-expanded="showDetailsDrawer"
                                     aria-label="Open conversation details"
-                                    class="group flex items-center gap-2.5 min-w-0 rounded-lg px-2 py-1 text-left transition hover:bg-white/[0.06] focus:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
+                                    class="group flex items-center gap-2.5 min-w-0 rounded-xl px-2 py-1 text-left transition hover:bg-slate-100/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
                                 >
                                     <template x-if="activeType === 'channel'">
-                                        <span class="text-base font-semibold text-zinc-400" x-text="activeItem.visibility === 'private' ? '🔒' : '#'"></span>
+                                        <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-xs font-semibold text-slate-500" x-text="activeItem.visibility === 'private' ? '🔒' : '#'"></span>
                                     </template>
                                     <template x-if="activeType === 'dm'">
                                         <div class="relative shrink-0">
@@ -1825,7 +1843,7 @@
                                                 <div class="relative h-6 w-6">
                                                     <div
                                                         :style="`background-color: ${avatarColor(groupAvatarMembers(activeItem)[0]?.id || activeItem.id)}`"
-                                                        class="absolute left-0 top-0 flex h-4 w-4 items-center justify-center overflow-hidden rounded text-[8px] font-bold text-white ring-1 ring-[#1a1d21]"
+                                                        class="absolute left-0 top-0 flex h-4 w-4 items-center justify-center overflow-hidden rounded-full text-[8px] font-bold text-white ring-1 ring-white"
                                                     >
                                                         <template x-if="groupAvatarMembers(activeItem)[0]?.avatar">
                                                             <img :src="groupAvatarMembers(activeItem)[0].avatar" :alt="groupAvatarMembers(activeItem)[0].name" class="h-full w-full object-cover" />
@@ -1836,7 +1854,7 @@
                                                     </div>
                                                     <div
                                                         :style="`background-color: ${avatarColor(groupAvatarMembers(activeItem)[1]?.id || (activeItem.id + 3))}`"
-                                                        class="absolute bottom-0 right-0 flex h-4 w-4 items-center justify-center overflow-hidden rounded text-[8px] font-bold text-white ring-1 ring-[#1a1d21]"
+                                                        class="absolute bottom-0 right-0 flex h-4 w-4 items-center justify-center overflow-hidden rounded-full text-[8px] font-bold text-white ring-1 ring-white"
                                                     >
                                                         <template x-if="groupAvatarMembers(activeItem)[1]?.avatar">
                                                             <img :src="groupAvatarMembers(activeItem)[1].avatar" :alt="groupAvatarMembers(activeItem)[1].name" class="h-full w-full object-cover" />
@@ -1850,17 +1868,17 @@
                                             <template x-if="!activeItem.is_group">
                                                 <div>
                                                     <template x-if="activeItem.other_user?.avatar">
-                                                        <img :src="activeItem.other_user.avatar" :alt="activeItem.other_user.name" class="h-6 w-6 rounded-md object-cover" />
+                                                        <img :src="activeItem.other_user.avatar" :alt="activeItem.other_user.name" class="h-6 w-6 rounded-full object-cover" />
                                                     </template>
                                                     <template x-if="!activeItem.other_user?.avatar">
                                                         <div
                                                             :style="`background-color: ${avatarColor(activeItem.other_user?.id || 1)}`"
-                                                            class="flex h-6 w-6 items-center justify-center rounded-md text-[10px] font-semibold text-white"
+                                                            class="flex h-6 w-6 items-center justify-center rounded-full text-[10px] font-semibold text-white"
                                                             x-text="activeItem.other_user?.initials || '?'"
                                                         ></div>
                                                     </template>
                                                     <span
-                                                        :class="presenceDotClass(activeItem.other_user?.id, 'border-[#1a1d21]')"
+                                                        :class="presenceDotClass(activeItem.other_user?.id, 'border-white')"
                                                         class="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2"
                                                     ></span>
                                                 </div>
@@ -1868,11 +1886,11 @@
                                         </div>
                                     </template>
 
-                                    <h1 class="truncate text-[15px] font-bold tracking-tight text-white" x-text="activeTitle()"></h1>
+                                    <h1 class="truncate text-[15px] font-bold tracking-tight text-slate-900" x-text="activeTitle()"></h1>
 
                                     <span
                                         x-show="currentNotificationLevel() === 'muted'"
-                                        class="inline-flex shrink-0 items-center gap-1 rounded-full bg-white/[0.07] px-2 py-0.5 text-[10px] font-medium text-zinc-400"
+                                        class="inline-flex shrink-0 items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-500"
                                         title="Notifications muted"
                                     >
                                         <svg class="h-3 w-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1884,15 +1902,15 @@
 
                                     <span
                                         x-show="currentNotificationLevel() === 'mentions'"
-                                        class="hidden shrink-0 rounded-full bg-indigo-500/15 px-2 py-0.5 text-[10px] font-medium text-indigo-300 sm:inline-block"
+                                        class="hidden shrink-0 rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-medium text-indigo-600 sm:inline-block"
                                     >@ Mentions</span>
 
                                     <template x-if="activeType === 'dm' && !activeItem.is_group && activeItem.other_user">
                                         <div class="hidden items-center gap-2 sm:flex">
-                                            <span class="rounded-full bg-white/[0.06] px-2 py-0.5 text-[11px] capitalize text-zinc-300" x-text="presenceLabel(activeItem.other_user.id)"></span>
+                                            <span class="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] capitalize text-slate-600" x-text="presenceLabel(activeItem.other_user.id)"></span>
                                             <span
                                                 x-show="userStatusEmoji(activeItem.other_user.id) || userStatusText(activeItem.other_user.id)"
-                                                class="truncate text-xs text-zinc-400"
+                                                class="truncate text-xs text-slate-400"
                                                 x-text="((userStatusEmoji(activeItem.other_user.id) || '') + ' ' + (userStatusText(activeItem.other_user.id) || '')).trim()"
                                             ></span>
                                         </div>
@@ -1900,39 +1918,52 @@
 
                                     <template x-if="activeType === 'dm' && activeItem.is_group">
                                         <span
-                                            class="hidden rounded-full bg-white/[0.06] px-2.5 py-0.5 text-[11px] text-zinc-300 sm:inline-block"
+                                            class="hidden rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] text-slate-600 sm:inline-block"
                                             x-text="activeItem.participant_count + ' members'"
                                         ></span>
                                     </template>
 
                                     <template x-if="activeType === 'channel' && activeItem.post_policy === 'admins_only'">
-                                        <span class="shrink-0 rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-medium text-amber-300 ring-1 ring-amber-500/30">
+                                        <span class="shrink-0 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-700 ring-1 ring-amber-200">
                                             Announcements
                                         </span>
                                     </template>
 
                                     <p
                                         x-show="activeType === 'channel' && activeItem.description"
-                                        class="hidden truncate pl-1 text-xs text-zinc-400 md:block"
+                                        class="hidden truncate pl-1 text-xs text-slate-400 md:block"
                                         x-text="activeItem.description"
                                     ></p>
 
-                                    <svg class="h-3.5 w-3.5 shrink-0 text-zinc-500 transition group-hover:text-zinc-200" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <svg class="h-3.5 w-3.5 shrink-0 text-slate-400 transition group-hover:text-slate-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
                                     </svg>
                                 </button>
                             </template>
 
                             <template x-if="!activeItem">
-                                <h1 class="text-[15px] font-bold text-white">{{ $theme['app_name'] ?? 'Relay' }}</h1>
+                                <h1 class="text-[15px] font-bold text-slate-900">{{ $theme['app_name'] ?? 'Relay' }}</h1>
                             </template>
+                            </div>
 
                             <div class="flex items-center gap-1.5">
+                                <button
+                                    type="button"
+                                    @click.stop="openGlobalSearch(); $nextTick(() => $refs.globalSearchInput?.focus?.())"
+                                    class="hidden items-center gap-2 rounded-xl border border-slate-200/80 bg-slate-50/80 px-2.5 py-1 text-xs text-slate-400 transition hover:border-slate-300 hover:bg-white hover:text-slate-700 sm:inline-flex"
+                                    title="Search (Ctrl+K)"
+                                >
+                                    <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+                                    </svg>
+                                    <span>Search</span>
+                                    <kbd class="rounded bg-slate-200/70 px-1 py-0.2 font-mono text-[9px] text-slate-500">⌘K</kbd>
+                                </button>
                                 <template x-if="activeItem">
                                     <button
                                         type="button"
                                         @click="openDetailsDrawer()"
-                                        class="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1 text-xs font-medium text-zinc-300 transition duration-150 hover:bg-white/10 hover:text-white active:scale-95"
+                                        class="inline-flex items-center gap-1.5 rounded-xl border border-slate-200/80 bg-white px-2.5 py-1 text-xs font-medium text-slate-600 transition duration-150 hover:bg-slate-50 hover:text-slate-900 active:scale-95"
                                         title="Conversation details"
                                         aria-label="Conversation details"
                                     >
@@ -1947,7 +1978,7 @@
                                         <button
                                             type="button"
                                             @click="openChannelMembersModal(activeItem)"
-                                            class="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1 text-xs font-medium text-zinc-300 transition duration-150 hover:bg-white/10 hover:text-white active:scale-95"
+                                            class="inline-flex items-center gap-1.5 rounded-xl border border-slate-200/80 bg-white px-2.5 py-1 text-xs font-medium text-slate-600 transition duration-150 hover:bg-slate-50 hover:text-slate-900 active:scale-95"
                                             title="Channel members"
                                         >
                                             <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1958,7 +1989,7 @@
                                         <button
                                             type="button"
                                             @click="openLeaveChannelModal(activeItem)"
-                                            class="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1 text-xs font-medium text-zinc-300 transition duration-150 hover:border-red-500/30 hover:bg-red-500/10 hover:text-red-300 active:scale-95"
+                                            class="inline-flex items-center gap-1 rounded-xl border border-slate-200/80 bg-white px-2.5 py-1 text-xs font-medium text-slate-600 transition duration-150 hover:border-red-200 hover:bg-red-50 hover:text-red-600 active:scale-95"
                                             title="Leave channel"
                                         >
                                             <span>Leave</span>
@@ -1968,7 +1999,7 @@
                                 <template x-if="currentUser.is_admin && activeType === 'channel' && activeItem">
                                     <button
                                         @click="openEditChannelModal(activeItem)"
-                                        class="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1 text-xs font-medium text-zinc-300 transition duration-150 hover:bg-white/10 hover:text-white active:scale-95"
+                                        class="inline-flex items-center gap-1.5 rounded-xl border border-slate-200/80 bg-white px-2.5 py-1 text-xs font-medium text-slate-600 transition duration-150 hover:bg-slate-50 hover:text-slate-900 active:scale-95"
                                     >
                                         <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/>
@@ -1981,12 +2012,12 @@
                         </header>
 
                         <!-- Messages / Pins Tab Bar -->
-                        <div x-show="activeItem" class="flex shrink-0 items-center gap-1 border-b border-white/[0.07] px-4 lg:px-5">
+                        <div x-show="activeItem" class="flex shrink-0 items-center gap-2 border-b border-slate-100 bg-slate-50/40 px-4 py-1.5 lg:px-5">
                             <button
                                 type="button"
                                 @click="activeTab = 'messages'"
-                                :class="activeTab === 'messages' ? 'border-white text-white' : 'border-transparent text-zinc-400 hover:text-zinc-200'"
-                                class="flex items-center gap-1.5 border-b-2 px-2.5 py-2 text-xs font-medium transition"
+                                :class="activeTab === 'messages' ? 'bg-white text-slate-900 shadow-2xs ring-1 ring-slate-200/80 font-semibold' : 'text-slate-500 hover:text-slate-800'"
+                                class="flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs transition"
                             >
                                 <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/>
@@ -1996,8 +2027,8 @@
                             <button
                                 type="button"
                                 @click="openPinsTab()"
-                                :class="activeTab === 'pins' ? 'border-white text-white' : 'border-transparent text-zinc-400 hover:text-zinc-200'"
-                                class="flex items-center gap-1.5 border-b-2 px-2.5 py-2 text-xs font-medium transition"
+                                :class="activeTab === 'pins' ? 'bg-white text-slate-900 shadow-2xs ring-1 ring-slate-200/80 font-semibold' : 'text-slate-500 hover:text-slate-800'"
+                                class="flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs transition"
                             >
                                 <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M16 3l5 5-4 4v5l-3-3-6 6-2-2 6-6-3-3h5l4-4z"/>
@@ -2005,7 +2036,7 @@
                                 <span>Pins</span>
                                 <span
                                     x-show="pinnedMessages().length > 0"
-                                    class="rounded-full bg-white/10 px-1.5 py-0.2 text-[10px] tabular-nums text-zinc-300"
+                                    class="rounded-full bg-slate-200/70 px-1.5 py-0.2 text-[10px] font-semibold tabular-nums text-slate-700"
                                     x-text="pinnedMessages().length"
                                 ></span>
                             </button>
@@ -2015,12 +2046,12 @@
                         <div x-show="!activeItem" class="flex flex-1 flex-col items-center justify-center p-8 text-center">
                             <div
                                 style="background-color: var(--relay-primary);"
-                                class="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl text-xl font-bold text-white shadow-lg"
+                                class="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl text-xl font-bold text-white shadow-lg shadow-slate-900/10"
                             >
                                 {{ mb_strtoupper(mb_substr($theme['app_name'] ?? 'Relay', 0, 1)) }}
                             </div>
-                            <h2 class="text-base font-semibold text-white">Welcome to {{ $theme['app_name'] ?? 'Relay' }}</h2>
-                            <p class="mt-1 max-w-xs text-xs text-zinc-400">
+                            <h2 class="text-base font-semibold text-slate-900">Welcome to {{ $theme['app_name'] ?? 'Relay' }}</h2>
+                            <p class="mt-1 max-w-xs text-xs text-slate-500">
                                 Select a channel or start a direct message from the sidebar.
                             </p>
                         </div>
@@ -2028,44 +2059,44 @@
                         <!-- Pins Tab View -->
                         <div
                             x-show="activeItem && activeTab === 'pins'"
-                            class="relay-scroll flex-1 overflow-y-auto p-5"
+                            class="relay-scroll flex-1 overflow-y-auto p-6"
                         >
-                            <div x-show="loadingPins" class="flex items-center justify-center py-12 text-xs text-zinc-400">
+                            <div x-show="loadingPins" class="flex items-center justify-center py-12 text-xs text-slate-400">
                                 Loading pinned messages...
                             </div>
 
-                            <div x-show="!loadingPins && pinsError" class="mx-auto max-w-xl rounded-xl border border-red-500/30 bg-red-950/30 p-4 text-center">
-                                <p class="text-xs text-red-200" x-text="pinsError"></p>
-                                <button type="button" @click="loadPinsForActive()" class="mt-2 rounded-lg border border-white/10 px-3 py-1 text-xs text-white hover:bg-white/10">Retry</button>
+                            <div x-show="!loadingPins && pinsError" class="mx-auto max-w-xl rounded-2xl border border-red-200 bg-red-50 p-4 text-center">
+                                <p class="text-xs text-red-700" x-text="pinsError"></p>
+                                <button type="button" @click="loadPinsForActive()" class="mt-2 rounded-xl border border-red-200 bg-white px-3 py-1 text-xs text-red-700 hover:bg-red-50">Retry</button>
                             </div>
 
                             <div x-show="!loadingPins && !pinsError && pinnedMessages().length === 0" class="flex flex-col items-center justify-center py-16 text-center">
-                                <p class="text-sm font-medium text-zinc-300">No pinned messages yet</p>
-                                <p class="mt-1 text-xs text-zinc-500">Hover any message and click the pin icon to pin it here.</p>
+                                <p class="text-sm font-medium text-slate-700">No pinned messages yet</p>
+                                <p class="mt-1 text-xs text-slate-400">Hover any message and click the pin icon to pin it here.</p>
                             </div>
 
                             <div x-show="!loadingPins && !pinsError && pinnedMessages().length > 0" class="mx-auto max-w-3xl space-y-3">
                                 <template x-for="pmsg in pinnedMessages()" :key="'pin-' + pmsg.id">
-                                    <div class="group rounded-xl border border-white/10 bg-[#15171b] p-4 transition hover:border-white/25">
+                                    <div class="group rounded-2xl border border-slate-200/80 bg-slate-50/50 p-4 transition hover:border-slate-300 hover:bg-white">
                                         <div class="flex items-start justify-between gap-3">
                                             <button
                                                 type="button"
                                                 @click="jumpToPinnedMessage(pmsg)"
                                                 :disabled="jumpingToMessageId === pmsg.id"
-                                                class="flex flex-1 items-start gap-2.5 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/70 rounded-lg"
+                                                class="flex flex-1 items-start gap-2.5 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/40 rounded-xl"
                                             >
                                                 <div
                                                     :style="`background-color: ${avatarColor(pmsg.sender_id)}`"
-                                                    class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-[11px] font-semibold text-white"
+                                                    class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold text-white"
                                                     x-text="pmsg.sender?.initials || '?'"
                                                 ></div>
                                                 <div class="min-w-0 flex-1">
                                                     <div class="flex flex-wrap items-center gap-2">
-                                                        <span class="text-sm font-semibold text-white" x-text="pmsg.sender?.name || 'Unknown User'"></span>
-                                                        <span class="text-[11px] text-zinc-500" x-text="formatLocalDateLabel(pmsg.created_at) + ' · ' + formatLocalTime(pmsg.created_at)"></span>
-                                                        <span class="ml-auto text-[11px] font-medium text-amber-300/80 opacity-0 transition group-hover:opacity-100 group-focus-within:opacity-100" x-text="jumpingToMessageId === pmsg.id ? 'Jumping...' : 'Jump to message →'"></span>
+                                                        <span class="text-sm font-semibold text-slate-900" x-text="pmsg.sender?.name || 'Unknown User'"></span>
+                                                        <span class="text-[11px] text-slate-400" x-text="formatLocalDateLabel(pmsg.created_at) + ' · ' + formatLocalTime(pmsg.created_at)"></span>
+                                                        <span class="ml-auto text-[11px] font-medium text-indigo-600 opacity-0 transition group-hover:opacity-100 group-focus-within:opacity-100" x-text="jumpingToMessageId === pmsg.id ? 'Jumping...' : 'Jump to message →'"></span>
                                                     </div>
-                                                    <div class="mt-2 text-[14px] leading-relaxed text-zinc-200">
+                                                    <div class="relay-message-body mt-2 text-[14px] leading-relaxed text-slate-700">
                                                         <span class="whitespace-pre-wrap break-words" x-html="formatMessageBody(pmsg.body, pmsg.mentions)"></span>
                                                     </div>
                                                 </div>
@@ -2073,7 +2104,7 @@
                                             <button
                                                 type="button"
                                                 @click.stop="togglePinMessage(pmsg)"
-                                                class="shrink-0 rounded-md border border-white/10 px-2 py-1 text-[11px] text-zinc-400 transition hover:bg-white/10 hover:text-white"
+                                                class="shrink-0 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] text-slate-500 transition hover:bg-slate-100 hover:text-slate-900"
                                             >
                                                 Unpin
                                             </button>
@@ -2087,7 +2118,7 @@
                                     type="button"
                                     :disabled="loadingNewerMessages"
                                     @click="loadNewerMessages()"
-                                    class="rounded-full border border-white/10 bg-white/[0.04] px-3.5 py-1 text-xs font-medium text-zinc-300 transition hover:bg-white/10 hover:text-white disabled:opacity-50"
+                                    class="rounded-full border border-slate-200 bg-white px-3.5 py-1 text-xs font-medium text-slate-600 transition hover:bg-slate-50 hover:text-slate-900 disabled:opacity-50"
                                     x-text="loadingNewerMessages ? 'Loading newer...' : 'Load newer messages'"
                                 ></button>
                                 <button
@@ -2107,7 +2138,7 @@
                             x-ref="messageFeed"
                             class="relay-scroll flex-1 overflow-y-auto py-4"
                         >
-                            <div x-show="loadingMessages" class="flex items-center justify-center py-12 text-xs text-zinc-500">
+                            <div x-show="loadingMessages" class="flex items-center justify-center py-12 text-xs text-slate-400">
                                 Loading messages...
                             </div>
 
@@ -2116,31 +2147,31 @@
                                     type="button"
                                     :disabled="loadingOlderMessages"
                                     @click="loadOlderMessages()"
-                                    class="rounded-full border border-white/10 bg-white/[0.04] px-3.5 py-1 text-xs font-medium text-zinc-300 transition hover:bg-white/10 hover:text-white disabled:opacity-50"
+                                    class="rounded-full border border-slate-200 bg-white px-3.5 py-1 text-xs font-medium text-slate-600 transition hover:bg-slate-50 hover:text-slate-900 disabled:opacity-50"
                                     x-text="loadingOlderMessages ? 'Loading older...' : 'Load older messages'"
                                 ></button>
                             </div>
 
                             <div x-show="!loadingMessages && messages.length === 0" class="flex flex-col items-center justify-center py-16 text-center">
-                                <p class="text-sm font-medium text-zinc-300">No messages yet</p>
-                                <p class="mt-1 text-xs text-zinc-500">Start the conversation below.</p>
+                                <p class="text-sm font-medium text-slate-700">No messages yet</p>
+                                <p class="mt-1 text-xs text-slate-400">Start the conversation below.</p>
                             </div>
 
                             <div>
                                 <template x-for="(msg, index) in messages" :key="'msg-' + msg.id">
                                     <div class="relay-msg-enter" :class="{ 'relative z-30': activeReactionPickerId === msg.id || activeMoreMenuId === msg.id }">
                                         <!-- Date Divider Pill -->
-                                        <div x-show="shouldShowDateDivider(index)" class="my-4 flex items-center gap-3 px-5">
-                                            <div class="h-px flex-1 bg-white/[0.08]"></div>
-                                            <span class="rounded-full border border-white/10 bg-[#1a1d21] px-3 py-0.5 text-[11px] font-medium text-zinc-300" x-text="formatLocalDateLabel(msg.created_at)"></span>
-                                            <div class="h-px flex-1 bg-white/[0.08]"></div>
+                                        <div x-show="shouldShowDateDivider(index)" class="my-4 flex items-center gap-3 px-6">
+                                            <div class="h-px flex-1 bg-slate-100"></div>
+                                            <span class="rounded-full border border-slate-200/80 bg-slate-50 px-3 py-0.5 text-[11px] font-medium text-slate-500" x-text="formatLocalDateLabel(msg.created_at)"></span>
+                                            <div class="h-px flex-1 bg-slate-100"></div>
                                         </div>
 
                                         <!-- Manual Unread Marker Divider -->
-                                        <div x-show="unreadFromMessageId === msg.id" class="my-2 flex items-center gap-3 px-5" role="status" aria-label="Unread messages start here">
-                                            <div class="h-px flex-1 bg-rose-500/50"></div>
-                                            <span class="rounded-full bg-rose-500/20 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-rose-300">New / Unread</span>
-                                            <div class="h-px flex-1 bg-rose-500/50"></div>
+                                        <div x-show="unreadFromMessageId === msg.id" class="my-2 flex items-center gap-3 px-6" role="status" aria-label="Unread messages start here">
+                                            <div class="h-px flex-1 bg-rose-200"></div>
+                                            <span class="rounded-full bg-rose-50 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-rose-600 ring-1 ring-rose-200">New / Unread</span>
+                                            <div class="h-px flex-1 bg-rose-200"></div>
                                         </div>
 
                                         <!-- Message Row -->
@@ -2151,15 +2182,15 @@
                                             @mouseenter="hoveredMessageId = msg.id"
                                             @mouseleave="if (hoveredMessageId === msg.id) hoveredMessageId = null"
                                             @focusin="focusedMessageId = msg.id"
-                                            :class="[isGroupedWithPrevious(index) ? 'py-0.5' : 'mt-2.5 py-1.5', highlightedMessageId === msg.id ? 'relay-msg-highlight ring-2 ring-amber-400/70 bg-amber-400/15' : '']"
-                                            class="group relative flex items-start gap-3 px-5 transition-colors duration-150 hover:bg-white/[0.03] focus:outline-none focus-within:bg-white/[0.02]"
+                                            :class="[isGroupedWithPrevious(index) ? 'py-0.5' : 'mt-2.5 py-1.5', highlightedMessageId === msg.id ? 'relay-msg-highlight ring-2 ring-amber-400/70 bg-amber-50' : '']"
+                                            class="group relative flex items-start gap-3.5 px-6 transition-colors duration-150 hover:bg-slate-50/80 focus:outline-none focus-within:bg-slate-50/60"
                                         >
                                             <!-- Hover / Keyboard-Focusable Action Bar (Top-Right) -->
                                             <div
                                                 role="toolbar"
                                                 aria-label="Message actions"
                                                 :class="(activeReactionPickerId === msg.id || activeMoreMenuId === msg.id) ? 'pointer-events-auto opacity-100' : 'pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100'"
-                                                class="absolute right-5 -top-3 z-20 flex items-center gap-0.5 rounded-lg border border-white/10 bg-[#222529] p-0.5 shadow-lg transition-opacity duration-150"
+                                                class="absolute right-6 -top-3 z-20 flex items-center gap-0.5 rounded-xl border border-slate-200/90 bg-white p-0.5 shadow-md shadow-slate-900/5 transition-opacity duration-150"
                                             >
                                                 <!-- Add Reaction (Emoji) -->
                                                 <div class="relative" @click.away="if (activeReactionPickerId === msg.id) closeReactionPicker()">
@@ -2167,8 +2198,8 @@
                                                         type="button"
                                                         @click.stop="toggleMessageReactionPicker(msg)"
                                                         :aria-expanded="activeReactionPickerId === msg.id"
-                                                        :class="activeReactionPickerId === msg.id ? 'bg-white/15 text-white' : 'text-zinc-400 hover:bg-white/10 hover:text-white'"
-                                                        class="rounded-md p-1.5 transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
+                                                        :class="activeReactionPickerId === msg.id ? 'bg-slate-100 text-slate-900' : 'text-slate-400 hover:bg-slate-100 hover:text-slate-800'"
+                                                        class="rounded-lg p-1.5 transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
                                                         title="Add reaction"
                                                         aria-label="Add reaction"
                                                     >
@@ -2182,14 +2213,14 @@
                                                         x-cloak
                                                         role="dialog"
                                                         aria-label="Pick a reaction"
-                                                        class="absolute right-0 top-8 z-40 rounded-xl border border-white/10 bg-[#1e2025] p-1.5 shadow-2xl"
+                                                        class="absolute right-0 top-8 z-40 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl shadow-slate-900/10"
                                                     >
                                                         <div class="flex items-center gap-0.5">
                                                             <template x-for="emoji in quickReactionEmojis" :key="'qr-' + msg.id + '-' + emoji">
                                                                 <button
                                                                     type="button"
                                                                     @click="toggleReaction(msg, emoji); closeReactionPicker()"
-                                                                    class="flex h-7 w-7 items-center justify-center rounded-md text-sm transition hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
+                                                                    class="flex h-7 w-7 items-center justify-center rounded-lg text-sm transition hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
                                                                     :title="'React with ' + emoji"
                                                                     :aria-label="'React with ' + emoji"
                                                                     x-text="emoji"
@@ -2198,14 +2229,14 @@
                                                             <button
                                                                 type="button"
                                                                 @click.stop="showFullReactionPicker = !showFullReactionPicker"
-                                                                class="flex h-7 w-7 items-center justify-center rounded-md text-xs font-semibold text-zinc-400 transition hover:bg-white/10 hover:text-white"
+                                                                class="flex h-7 w-7 items-center justify-center rounded-lg text-xs font-semibold text-slate-400 transition hover:bg-slate-100 hover:text-slate-800"
                                                                 title="More emojis"
                                                                 aria-label="More emojis"
                                                             >+</button>
                                                         </div>
-                                                        <div x-show="showFullReactionPicker" class="mt-1.5 border-t border-white/10 pt-1.5">
+                                                        <div x-show="showFullReactionPicker" class="mt-1.5 border-t border-slate-100 pt-1.5">
                                                             <emoji-picker
-                                                                class="relay-emoji dark"
+                                                                class="relay-emoji light"
                                                                 @emoji-click="toggleReaction(msg, $event.detail.unicode); closeReactionPicker()"
                                                             ></emoji-picker>
                                                         </div>
@@ -2216,7 +2247,7 @@
                                                 <button
                                                     type="button"
                                                     @click="openThread(msg)"
-                                                    class="rounded-md p-1.5 text-zinc-400 transition hover:bg-white/10 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
+                                                    class="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
                                                     title="Reply in thread"
                                                     aria-label="Reply in thread"
                                                 >
@@ -2229,7 +2260,7 @@
                                                 <button
                                                     type="button"
                                                     @click="openForwardModal(msg)"
-                                                    class="rounded-md p-1.5 text-zinc-400 transition hover:bg-white/10 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
+                                                    class="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
                                                     title="Forward message"
                                                     aria-label="Forward message"
                                                 >
@@ -2245,8 +2276,8 @@
                                                         @click.stop="toggleMoreMenu(msg)"
                                                         aria-haspopup="menu"
                                                         :aria-expanded="activeMoreMenuId === msg.id"
-                                                        :class="activeMoreMenuId === msg.id ? 'bg-white/15 text-white' : 'text-zinc-400 hover:bg-white/10 hover:text-white'"
-                                                        class="rounded-md p-1.5 transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
+                                                        :class="activeMoreMenuId === msg.id ? 'bg-slate-100 text-slate-900' : 'text-slate-400 hover:bg-slate-100 hover:text-slate-800'"
+                                                        class="rounded-lg p-1.5 transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
                                                         title="More actions"
                                                         aria-label="More message actions"
                                                     >
@@ -2260,18 +2291,18 @@
                                                         x-cloak
                                                         role="menu"
                                                         aria-label="Message options"
-                                                        class="absolute right-0 top-8 z-40 w-64 rounded-xl border border-white/10 bg-[#1e2025] p-1.5 shadow-2xl"
+                                                        class="absolute right-0 top-8 z-40 w-64 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl shadow-slate-900/10"
                                                     >
                                                         <!-- Get notified about new replies -->
                                                         <button
                                                             type="button"
                                                             role="menuitem"
                                                             @click="toggleThreadSubscription(msg); activeMoreMenuId = null"
-                                                            class="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs text-zinc-200 transition hover:bg-white/10"
+                                                            class="flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-left text-xs text-slate-700 transition hover:bg-slate-100"
                                                         >
                                                             <span x-text="msg.thread_subscribed ? 'Turn off reply notifications' : 'Get notified about new replies'"></span>
                                                             <span
-                                                                :class="msg.thread_subscribed ? 'bg-indigo-500/25 text-indigo-200' : 'bg-white/[0.06] text-zinc-500'"
+                                                                :class="msg.thread_subscribed ? 'bg-indigo-50 text-indigo-600' : 'bg-slate-100 text-slate-500'"
                                                                 class="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium"
                                                                 x-text="msg.thread_subscribed ? 'On' : 'Off'"
                                                             ></span>
@@ -2282,10 +2313,10 @@
                                                             type="button"
                                                             role="menuitem"
                                                             @click="markMessageUnread(msg); activeMoreMenuId = null"
-                                                            class="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs text-zinc-200 transition hover:bg-white/10"
+                                                            class="flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-left text-xs text-slate-700 transition hover:bg-slate-100"
                                                         >
                                                             <span>Mark unread</span>
-                                                            <kbd class="rounded bg-white/[0.07] px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">U</kbd>
+                                                            <kbd class="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-500">U</kbd>
                                                         </button>
 
                                                         <!-- Add to saved (Ctrl+Shift+S) -->
@@ -2293,10 +2324,10 @@
                                                             type="button"
                                                             role="menuitem"
                                                             @click="toggleSaveMessage(msg); activeMoreMenuId = null"
-                                                            class="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs text-zinc-200 transition hover:bg-white/10"
+                                                            class="flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-left text-xs text-slate-700 transition hover:bg-slate-100"
                                                         >
                                                             <span x-text="isMessageSaved(msg) ? 'Remove from saved' : 'Add to saved'"></span>
-                                                            <kbd class="rounded bg-white/[0.07] px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">Ctrl+Shift+S</kbd>
+                                                            <kbd class="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-500">Ctrl+Shift+S</kbd>
                                                         </button>
 
                                                         <!-- Add a reminder (>) -->
@@ -2308,10 +2339,10 @@
                                                                 :aria-expanded="activeReminderMenuId === msg.id"
                                                                 @click.stop="activeReminderMenuId = (activeReminderMenuId === msg.id ? null : msg.id)"
                                                                 @mouseenter="activeReminderMenuId = msg.id"
-                                                                class="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs text-zinc-200 transition hover:bg-white/10"
+                                                                class="flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-left text-xs text-slate-700 transition hover:bg-slate-100"
                                                             >
                                                                 <span>Remind me about this</span>
-                                                                <span class="text-zinc-400">&rsaquo;</span>
+                                                                <span class="text-slate-400">&rsaquo;</span>
                                                             </button>
 
                                                             <div
@@ -2319,14 +2350,14 @@
                                                                 x-cloak
                                                                 role="menu"
                                                                 aria-label="Reminder presets"
-                                                                class="mt-1 space-y-0.5 rounded-lg border border-white/10 bg-[#15171b] p-1"
+                                                                class="mt-1 space-y-0.5 rounded-xl border border-slate-200 bg-slate-50 p-1"
                                                             >
                                                                 <template x-for="rp in reminderPresets()" :key="'rem-p-' + msg.id + '-' + rp.label">
                                                                     <button
                                                                         type="button"
                                                                         role="menuitem"
                                                                         @click="createReminder(msg, rp.iso); activeMoreMenuId = null; activeReminderMenuId = null"
-                                                                        class="flex w-full items-center justify-between rounded-md px-2 py-1 text-left text-[11px] text-zinc-200 transition hover:bg-white/10"
+                                                                        class="flex w-full items-center justify-between rounded-lg px-2 py-1 text-left text-[11px] text-slate-700 transition hover:bg-white"
                                                                         x-text="rp.label"
                                                                     ></button>
                                                                 </template>
@@ -2334,7 +2365,7 @@
                                                                     type="button"
                                                                     role="menuitem"
                                                                     @click="openCustomReminderModal(msg); activeMoreMenuId = null; activeReminderMenuId = null"
-                                                                    class="w-full rounded-md border-t border-white/[0.08] px-2 py-1 pt-1.5 text-left text-[11px] font-medium text-indigo-300 transition hover:bg-white/10"
+                                                                    class="w-full rounded-lg border-t border-slate-200/70 px-2 py-1 pt-1.5 text-left text-[11px] font-medium text-indigo-600 transition hover:bg-white"
                                                                 >Custom date &amp; time...</button>
                                                             </div>
                                                         </div>
@@ -2344,10 +2375,10 @@
                                                             type="button"
                                                             role="menuitem"
                                                             @click="copyMessageLink(msg); activeMoreMenuId = null"
-                                                            class="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs text-zinc-200 transition hover:bg-white/10"
+                                                            class="flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-left text-xs text-slate-700 transition hover:bg-slate-100"
                                                         >
                                                             <span>Copy link</span>
-                                                            <kbd class="rounded bg-white/[0.07] px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">L</kbd>
+                                                            <kbd class="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-500">L</kbd>
                                                         </button>
 
                                                         <!-- Create a code channel (</>) -->
@@ -2356,10 +2387,10 @@
                                                             type="button"
                                                             role="menuitem"
                                                             @click="openCodeChannelModal(msg); activeMoreMenuId = null"
-                                                            class="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs text-zinc-200 transition hover:bg-white/10"
+                                                            class="flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-left text-xs text-slate-700 transition hover:bg-slate-100"
                                                         >
                                                             <span>Create a code channel</span>
-                                                            <kbd class="rounded bg-white/[0.07] px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">&lt;/&gt;</kbd>
+                                                            <kbd class="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-500">&lt;/&gt;</kbd>
                                                         </button>
 
                                                         <!-- Connect to apps (>) -->
@@ -2371,10 +2402,10 @@
                                                                 :aria-expanded="activeAppsMenuId === msg.id"
                                                                 @click.stop="activeAppsMenuId = (activeAppsMenuId === msg.id ? null : msg.id); activeReminderMenuId = null"
                                                                 @mouseenter="activeAppsMenuId = msg.id; activeReminderMenuId = null"
-                                                                class="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs text-zinc-200 transition hover:bg-white/10"
+                                                                class="flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-left text-xs text-slate-700 transition hover:bg-slate-100"
                                                             >
                                                                 <span>Connect to apps</span>
-                                                                <span class="text-zinc-400">&rsaquo;</span>
+                                                                <span class="text-slate-400">&rsaquo;</span>
                                                             </button>
 
                                                             <div
@@ -2382,39 +2413,39 @@
                                                                 x-cloak
                                                                 role="menu"
                                                                 aria-label="Workspace app shortcuts"
-                                                                class="mt-1 space-y-0.5 rounded-lg border border-white/10 bg-[#15171b] p-1"
+                                                                class="mt-1 space-y-0.5 rounded-xl border border-slate-200 bg-slate-50 p-1"
                                                             >
                                                                 <template x-for="act in appActions" :key="'app-act-' + msg.id + '-' + act.id">
                                                                     <button
                                                                         type="button"
                                                                         role="menuitem"
                                                                         @click="triggerAppShortcutFromMenu(msg, act); activeMoreMenuId = null; activeAppsMenuId = null"
-                                                                        class="flex w-full items-center justify-between gap-2 rounded-md px-2 py-1 text-left text-[11px] text-zinc-200 transition hover:bg-white/10"
+                                                                        class="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1 text-left text-[11px] text-slate-700 transition hover:bg-white"
                                                                     >
                                                                         <span class="truncate" x-text="act.label"></span>
-                                                                        <span class="shrink-0 text-[10px] text-zinc-500" x-text="act.app_name"></span>
+                                                                        <span class="shrink-0 text-[10px] text-slate-400" x-text="act.app_name"></span>
                                                                     </button>
                                                                 </template>
-                                                                <p x-show="appActions.length === 0" class="px-2 py-1.5 text-[11px] text-zinc-500">
+                                                                <p x-show="appActions.length === 0" class="px-2 py-1.5 text-[11px] text-slate-400">
                                                                     No workspace apps connected yet.
                                                                 </p>
                                                                 <button
                                                                     type="button"
                                                                     role="menuitem"
                                                                     @click="openAppShortcutsModal(msg); activeMoreMenuId = null; activeAppsMenuId = null"
-                                                                    class="w-full rounded-md border-t border-white/[0.08] px-2 py-1 pt-1.5 text-left text-[11px] font-medium text-indigo-300 transition hover:bg-white/10"
+                                                                    class="w-full rounded-lg border-t border-slate-200/70 px-2 py-1 pt-1.5 text-left text-[11px] font-medium text-indigo-600 transition hover:bg-white"
                                                                     x-text="appActions.length === 0 ? 'Configure app shortcuts...' : 'All app shortcuts...'"
                                                                 ></button>
                                                             </div>
                                                         </div>
 
-                                                        <hr class="my-1 border-white/[0.08]" />
+                                                        <hr class="my-1 border-slate-100" />
 
                                                         <button
                                                             type="button"
                                                             role="menuitem"
                                                             @click="togglePinMessage(msg); activeMoreMenuId = null"
-                                                            class="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs text-zinc-200 transition hover:bg-white/10"
+                                                            class="flex w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left text-xs text-slate-700 transition hover:bg-slate-100"
                                                         >
                                                             <span x-text="msg.is_pinned ? 'Unpin message' : 'Pin message'"></span>
                                                         </button>
@@ -2422,7 +2453,7 @@
                                                             type="button"
                                                             role="menuitem"
                                                             @click="copyMessage(msg); activeMoreMenuId = null"
-                                                            class="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs text-zinc-200 transition hover:bg-white/10"
+                                                            class="flex w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left text-xs text-slate-700 transition hover:bg-slate-100"
                                                         >
                                                             <span x-text="copiedId === msg.id ? 'Copied!' : 'Copy text'"></span>
                                                         </button>
@@ -2431,7 +2462,7 @@
                                                                 type="button"
                                                                 role="menuitem"
                                                                 @click="startEditMessage(msg); activeMoreMenuId = null"
-                                                                class="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs text-zinc-200 transition hover:bg-white/10"
+                                                                class="flex w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left text-xs text-slate-700 transition hover:bg-slate-100"
                                                             >
                                                                 <span>Edit message</span>
                                                             </button>
@@ -2441,7 +2472,7 @@
                                                                 type="button"
                                                                 role="menuitem"
                                                                 @click="openDeleteMessageModal(msg); activeMoreMenuId = null"
-                                                                class="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs text-red-400 transition hover:bg-red-500/15"
+                                                                class="flex w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left text-xs text-red-600 transition hover:bg-red-50"
                                                             >
                                                                 <span>Delete message</span>
                                                             </button>
@@ -2454,19 +2485,19 @@
                                             <template x-if="!isGroupedWithPrevious(index)">
                                                 <div class="relative mt-0.5 w-9 shrink-0">
                                                     <template x-if="msg.sender.avatar">
-                                                        <img :src="msg.sender.avatar" :alt="msg.sender.name" class="h-9 w-9 rounded-lg object-cover" />
+                                                        <img :src="msg.sender.avatar" :alt="msg.sender.name" class="h-9 w-9 rounded-full object-cover" />
                                                     </template>
                                                     <template x-if="!msg.sender.avatar">
                                                         <div
                                                             :style="`background-color: ${avatarColor(msg.sender_id)}`"
-                                                            class="flex h-9 w-9 items-center justify-center rounded-lg text-white shadow-xs"
+                                                            class="flex h-9 w-9 items-center justify-center rounded-full text-white shadow-xs"
                                                             :title="msg.sender.name"
                                                         >
                                                             <span class="text-xs font-semibold" x-text="msg.sender.initials"></span>
                                                         </div>
                                                     </template>
                                                     <span
-                                                        :class="presenceDotClass(msg.sender_id, 'border-[#1a1d21]')"
+                                                        :class="presenceDotClass(msg.sender_id, 'border-white')"
                                                         class="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2"
                                                         :title="presenceLabel(msg.sender_id)"
                                                     ></span>
@@ -2474,38 +2505,38 @@
                                             </template>
                                             <template x-if="isGroupedWithPrevious(index)">
                                                 <div class="flex w-9 shrink-0 items-center justify-end pt-1">
-                                                    <span class="opacity-0 whitespace-nowrap text-[10px] tabular-nums text-zinc-500 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100" x-text="formatLocalTime(msg.created_at)"></span>
+                                                    <span class="opacity-0 whitespace-nowrap text-[10px] tabular-nums text-slate-400 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100" x-text="formatLocalTime(msg.created_at)"></span>
                                                 </div>
                                             </template>
 
                                             <!-- Message Content or Inline Edit Box -->
                                             <div class="min-w-0 flex-1">
                                                 <div x-show="!isGroupedWithPrevious(index)" class="flex items-baseline gap-2">
-                                                    <span class="text-[14px] font-semibold text-white" x-text="msg.sender.name"></span>
+                                                    <span class="text-[14px] font-semibold text-slate-900" x-text="msg.sender.name"></span>
                                                     <span
                                                         x-show="userStatusEmoji(msg.sender_id)"
                                                         class="text-xs"
                                                         x-text="userStatusEmoji(msg.sender_id)"
                                                         :title="userStatusText(msg.sender_id)"
                                                     ></span>
-                                                    <span class="text-[11px] tabular-nums text-zinc-500" x-text="formatLocalTime(msg.created_at)"></span>
-                                                    <span x-show="msg.is_pinned" class="rounded bg-amber-500/15 px-1.5 py-0.2 text-[10px] font-medium text-amber-300">Pinned</span>
-                                                    <span x-show="isMessageSaved(msg)" class="rounded bg-sky-500/15 px-1.5 py-0.2 text-[10px] font-medium text-sky-300">Saved</span>
-                                                    <span x-show="msg.thread_subscribed" class="rounded bg-indigo-500/15 px-1.5 py-0.2 text-[10px] font-medium text-indigo-300">Following</span>
+                                                    <span class="text-[11px] tabular-nums text-slate-400" x-text="formatLocalTime(msg.created_at)"></span>
+                                                    <span x-show="msg.is_pinned" class="rounded-md bg-amber-50 px-1.5 py-0.2 text-[10px] font-medium text-amber-700 ring-1 ring-amber-200/70">Pinned</span>
+                                                    <span x-show="isMessageSaved(msg)" class="rounded-md bg-sky-50 px-1.5 py-0.2 text-[10px] font-medium text-sky-700 ring-1 ring-sky-200/70">Saved</span>
+                                                    <span x-show="msg.thread_subscribed" class="rounded-md bg-indigo-50 px-1.5 py-0.2 text-[10px] font-medium text-indigo-700 ring-1 ring-indigo-200/70">Following</span>
                                                 </div>
 
                                                 <!-- Normal Rendered Message -->
                                                 <template x-if="editingMessageId !== msg.id">
                                                     <div>
-                                                        <div x-show="msg.body || !msg.forward_metadata" class="mt-0.5 break-words text-[14px] leading-relaxed text-zinc-200 select-text"><span class="whitespace-pre-wrap" x-html="formatMessageBody(msg.body, msg.mentions)"></span><span x-show="msg.edited_at" class="ml-1 text-[11px] text-zinc-500">(edited)</span></div>
+                                                        <div x-show="msg.body || !msg.forward_metadata" class="relay-message-body mt-0.5 break-words text-[14px] leading-relaxed text-slate-700 select-text"><span class="whitespace-pre-wrap" x-html="formatMessageBody(msg.body, msg.mentions)"></span><span x-show="msg.edited_at" class="ml-1 text-[11px] text-slate-400">(edited)</span></div>
                                                         <template x-if="msg.forward_metadata">
-                                                            <div class="mt-1.5 rounded-xl border border-white/10 border-l-2 border-l-indigo-400/70 bg-white/[0.03] p-3">
-                                                                <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-zinc-400">
+                                                            <div class="mt-2 rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5">
+                                                                <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
                                                                     <div class="flex flex-wrap items-center gap-1.5">
-                                                                        <svg class="h-3 w-3 text-indigo-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                                        <svg class="h-3 w-3 text-indigo-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 5l7 7-7 7M5 5l7 7-7 7"/>
                                                                         </svg>
-                                                                        <span class="font-medium text-indigo-300" x-text="msg.forward_metadata.kind === 'code_channel' ? 'Code Channel Origin' : 'Forwarded'"></span>
+                                                                        <span class="font-medium text-indigo-600" x-text="msg.forward_metadata.kind === 'code_channel' ? 'Code Channel Origin' : 'Forwarded'"></span>
                                                                         <span x-show="msg.forward_metadata.source_label" x-text="'from ' + msg.forward_metadata.source_label"></span>
                                                                         <span x-show="msg.forward_metadata.original_created_at" x-text="'· ' + formatLocalDateLabel(msg.forward_metadata.original_created_at) + ' at ' + formatLocalTime(msg.forward_metadata.original_created_at)"></span>
                                                                     </div>
@@ -2513,21 +2544,21 @@
                                                                         x-show="msg.forward_metadata.original_message_id"
                                                                         type="button"
                                                                         @click="jumpToOriginMessage(msg.forward_metadata)"
-                                                                        class="rounded border border-white/10 px-1.5 py-0.5 text-[10px] font-medium text-indigo-300 transition hover:bg-white/10 hover:text-white"
+                                                                        class="rounded-lg border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-medium text-slate-700 transition hover:bg-slate-100 hover:text-slate-900"
                                                                     >Jump to origin</button>
                                                                 </div>
-                                                                <div class="mt-1.5 flex items-center gap-2">
+                                                                <div class="mt-2 flex items-center gap-2">
                                                                     <span
                                                                         :style="`background-color: ${avatarColor(msg.forward_metadata.sender_id || 1)}`"
-                                                                        class="flex h-5 w-5 shrink-0 items-center justify-center rounded text-[9px] font-semibold text-white"
+                                                                        class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[9px] font-semibold text-white"
                                                                         x-text="msg.forward_metadata.sender_initials || '?'"
                                                                     ></span>
-                                                                    <span class="text-xs font-semibold text-white" x-text="msg.forward_metadata.sender_name || 'Unknown User'"></span>
+                                                                    <span class="text-xs font-semibold text-slate-900" x-text="msg.forward_metadata.sender_name || 'Unknown User'"></span>
                                                                 </div>
-                                                                <div x-show="msg.forward_metadata.body" class="mt-1 break-words text-[13px] leading-relaxed text-zinc-300"><span class="whitespace-pre-wrap" x-html="formatMessageBody(msg.forward_metadata.body, msg.forward_metadata.mentions)"></span></div>
+                                                                <div x-show="msg.forward_metadata.body" class="relay-message-body mt-1 break-words text-[13px] leading-relaxed text-slate-600"><span class="whitespace-pre-wrap" x-html="formatMessageBody(msg.forward_metadata.body, msg.forward_metadata.mentions)"></span></div>
                                                                 <div x-show="Array.isArray(msg.forward_metadata.attachments) && msg.forward_metadata.attachments.length > 0" class="mt-2 flex flex-wrap gap-1.5">
                                                                     <template x-for="(att, aIdx) in (msg.forward_metadata.attachments || [])" :key="'fatt-' + msg.id + '-' + aIdx">
-                                                                        <span class="inline-flex items-center gap-1 rounded-md border border-white/10 bg-[#15171b] px-2 py-0.5 text-[11px] text-zinc-300" x-text="att.name || att.filename || 'Attachment'"></span>
+                                                                        <span class="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-0.5 text-[11px] text-slate-600" x-text="att.name || att.filename || 'Attachment'"></span>
                                                                     </template>
                                                                 </div>
                                                             </div>
@@ -2537,19 +2568,19 @@
 
                                                 <!-- Inline Edit Form -->
                                                 <template x-if="editingMessageId === msg.id">
-                                                    <div class="mt-1 rounded-xl border border-white/15 bg-[#222529] p-2.5">
+                                                    <div class="mt-1 rounded-2xl border border-slate-200 bg-white p-3 shadow-xs">
                                                         <textarea
                                                             x-model="editingBody"
                                                             @keydown.enter="if (!$event.shiftKey) { $event.preventDefault(); saveEditMessage(msg); }"
                                                             @keydown.escape="cancelEditMessage()"
                                                             rows="2"
-                                                            class="w-full resize-none bg-transparent text-sm text-white focus:outline-none"
+                                                            class="w-full resize-none bg-transparent text-sm text-slate-900 focus:outline-none"
                                                         ></textarea>
                                                         <div class="mt-2 flex items-center justify-end gap-2">
                                                             <button
                                                                 type="button"
                                                                 @click="cancelEditMessage()"
-                                                                class="rounded-lg border border-white/10 px-2.5 py-1 text-xs text-zinc-300 hover:bg-white/5"
+                                                                class="rounded-xl border border-slate-200 px-2.5 py-1 text-xs text-slate-600 hover:bg-slate-50"
                                                             >
                                                                 Cancel
                                                             </button>
@@ -2557,7 +2588,7 @@
                                                                 type="button"
                                                                 @click="saveEditMessage(msg)"
                                                                 style="background-color: var(--relay-primary);"
-                                                                class="rounded-lg px-2.5 py-1 text-xs font-medium text-white hover:opacity-90"
+                                                                class="rounded-xl px-3 py-1 text-xs font-medium text-white hover:opacity-90"
                                                             >
                                                                 Save Changes
                                                             </button>
@@ -2580,9 +2611,9 @@
                                                             :aria-pressed="r.reacted ? 'true' : 'false'"
                                                             :aria-label="reactionPillAriaLabel(r)"
                                                             :class="r.reacted
-                                                                ? 'border-indigo-400/60 bg-indigo-500/20 text-indigo-200 ring-1 ring-indigo-400/30 hover:bg-indigo-500/30'
-                                                                : 'border-white/10 bg-white/[0.05] text-zinc-300 hover:border-white/25 hover:bg-white/10'"
-                                                            class="inline-flex h-6 items-center gap-1 rounded-full border px-2 text-xs transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 disabled:opacity-60"
+                                                                ? 'border-indigo-300 bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200 hover:bg-indigo-100/70'
+                                                                : 'border-slate-200/80 bg-slate-50 text-slate-600 hover:border-slate-300 hover:bg-slate-100'"
+                                                            class="inline-flex h-6 items-center gap-1 rounded-full border px-2.5 text-xs transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 disabled:opacity-60"
                                                         >
                                                             <span class="leading-none" x-text="r.emoji"></span>
                                                             <span class="text-[11px] font-medium tabular-nums" x-text="r.count"></span>
@@ -2591,7 +2622,7 @@
                                                     <button
                                                         type="button"
                                                         @click.stop="openReactionPicker(msg)"
-                                                        class="inline-flex h-6 w-6 items-center justify-center rounded-full border border-dashed border-white/15 bg-white/[0.02] text-xs text-zinc-400 transition hover:border-white/30 hover:bg-white/10 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
+                                                        class="inline-flex h-6 w-6 items-center justify-center rounded-full border border-dashed border-slate-300 bg-white text-xs text-slate-400 transition hover:border-slate-400 hover:bg-slate-50 hover:text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
                                                         title="Add reaction"
                                                         aria-label="Add another reaction"
                                                     >+</button>
@@ -2602,25 +2633,25 @@
                                                     <button
                                                         type="button"
                                                         @click="openThread(msg)"
-                                                        class="group/thread inline-flex items-center gap-2 rounded-lg border border-transparent px-2 py-1 text-xs transition hover:border-white/10 hover:bg-white/[0.04] focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
+                                                        class="group/thread inline-flex items-center gap-2 rounded-xl border border-transparent px-2 py-1 text-xs transition hover:border-slate-200 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
                                                     >
                                                         <div class="flex -space-x-1.5">
                                                             <template x-for="rp in (msg.reply_participants || [])" :key="'rp-' + msg.id + '-' + rp.id">
                                                                 <span class="inline-flex">
-                                                                    <img x-show="rp.avatar" :src="rp.avatar" :alt="rp.name" class="h-5 w-5 rounded ring-1 ring-[#1a1d21] object-cover" />
+                                                                    <img x-show="rp.avatar" :src="rp.avatar" :alt="rp.name" class="h-5 w-5 rounded-full ring-1 ring-white object-cover" />
                                                                     <span
                                                                         x-show="!rp.avatar"
                                                                         :style="`background-color: ${avatarColor(rp.id)}`"
-                                                                        class="flex h-5 w-5 items-center justify-center rounded text-[9px] font-semibold text-white ring-1 ring-[#1a1d21]"
+                                                                        class="flex h-5 w-5 items-center justify-center rounded-full text-[9px] font-semibold text-white ring-1 ring-white"
                                                                         x-text="rp.initials || '?'"
                                                                         :title="rp.name"
                                                                     ></span>
                                                                 </span>
                                                             </template>
                                                         </div>
-                                                        <span class="font-semibold text-indigo-300 group-hover/thread:underline" x-text="msg.reply_count === 1 ? '1 reply' : msg.reply_count + ' replies'"></span>
-                                                        <span x-show="msg.last_reply_at" class="text-[11px] text-zinc-500" x-text="'Last reply ' + formatLocalShortDateOrTime(msg.last_reply_at)"></span>
-                                                        <span class="text-[11px] text-zinc-400 opacity-0 transition group-hover/thread:opacity-100">View thread →</span>
+                                                        <span class="font-semibold text-indigo-600 group-hover/thread:underline" x-text="msg.reply_count === 1 ? '1 reply' : msg.reply_count + ' replies'"></span>
+                                                        <span x-show="msg.last_reply_at" class="text-[11px] text-slate-400" x-text="'Last reply ' + formatLocalShortDateOrTime(msg.last_reply_at)"></span>
+                                                        <span class="text-[11px] text-slate-400 opacity-0 transition group-hover/thread:opacity-100">View thread →</span>
                                                     </button>
                                                 </div>
                                             </div>
@@ -2629,12 +2660,12 @@
                                 </template>
                             </div>
 
-                            <div x-show="!loadingMessages && hasMoreNewer" class="mt-3 flex items-center justify-center gap-2 px-5 pb-1">
+                            <div x-show="!loadingMessages && hasMoreNewer" class="mt-3 flex items-center justify-center gap-2 px-6 pb-1">
                                 <button
                                     type="button"
                                     :disabled="loadingNewerMessages"
                                     @click="loadNewerMessages()"
-                                    class="rounded-full border border-white/10 bg-white/[0.04] px-3.5 py-1 text-xs font-medium text-zinc-300 transition hover:bg-white/10 hover:text-white disabled:opacity-50"
+                                    class="rounded-full border border-slate-200 bg-white px-3.5 py-1 text-xs font-medium text-slate-600 transition hover:bg-slate-50 hover:text-slate-900 disabled:opacity-50"
                                     x-text="loadingNewerMessages ? 'Loading newer...' : 'Load newer messages'"
                                 ></button>
                                 <button
@@ -2653,11 +2684,11 @@
                             x-show="activeItem && activeTab === 'messages' && activeScheduledMessages().length > 0"
                             x-cloak
                             aria-label="Scheduled messages for this conversation"
-                            class="shrink-0 px-4 pt-1 lg:px-5"
+                            class="shrink-0 px-5 pt-1"
                         >
                             <div
-                                :class="activeFailedScheduledCount() > 0 ? 'border-red-500/35 bg-red-950/20' : 'border-indigo-400/25 bg-[#1e2128]'"
-                                class="rounded-xl border shadow-sm"
+                                :class="activeFailedScheduledCount() > 0 ? 'border-red-200 bg-red-50/70' : 'border-indigo-200/80 bg-indigo-50/50'"
+                                class="rounded-2xl border shadow-2xs"
                             >
                                 <!-- Banner Summary Header -->
                                 <div class="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2">
@@ -2668,7 +2699,7 @@
                                         class="flex min-w-0 flex-1 items-center gap-2 text-left focus:outline-none"
                                     >
                                         <svg
-                                            :class="activeFailedScheduledCount() > 0 ? 'text-red-400' : 'text-indigo-400'"
+                                            :class="activeFailedScheduledCount() > 0 ? 'text-red-500' : 'text-indigo-500'"
                                             class="h-4 w-4 shrink-0"
                                             fill="none"
                                             stroke="currentColor"
@@ -2676,15 +2707,15 @@
                                         >
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
                                         </svg>
-                                        <span class="text-xs font-semibold text-white" x-text="activeScheduledMessages().length === 1 ? '1 scheduled message' : activeScheduledMessages().length + ' scheduled messages'"></span>
+                                        <span class="text-xs font-semibold text-slate-900" x-text="activeScheduledMessages().length === 1 ? '1 scheduled message' : activeScheduledMessages().length + ' scheduled messages'"></span>
                                         <span
                                             x-show="activeFailedScheduledCount() > 0"
-                                            class="rounded bg-red-500/20 px-1.5 py-0.5 text-[10px] font-medium text-red-300"
+                                            class="rounded-md bg-red-100 px-1.5 py-0.5 text-[10px] font-medium text-red-700"
                                             x-text="activeFailedScheduledCount() + ' failed'"
                                         ></span>
                                         <span
                                             x-show="nextActiveScheduled()"
-                                            class="truncate text-[11px] text-zinc-400"
+                                            class="truncate text-[11px] text-slate-500"
                                             x-text="'Next: ' + formatScheduledDateTime(nextActiveScheduled()?.scheduled_at)"
                                         ></span>
                                     </button>
@@ -2693,7 +2724,7 @@
                                         <button
                                             type="button"
                                             @click="openDraftsView('scheduled')"
-                                            class="text-[11px] font-medium text-indigo-300 transition hover:text-indigo-200 hover:underline"
+                                            class="text-[11px] font-medium text-indigo-600 transition hover:text-indigo-700 hover:underline"
                                         >
                                             See all scheduled
                                         </button>
@@ -2701,7 +2732,7 @@
                                             type="button"
                                             @click="scheduledBannerExpanded = !scheduledBannerExpanded"
                                             :aria-label="scheduledBannerExpanded ? 'Collapse scheduled messages' : 'Expand scheduled messages'"
-                                            class="rounded p-0.5 text-zinc-400 transition hover:bg-white/10 hover:text-white"
+                                            class="rounded-md p-0.5 text-slate-400 transition hover:bg-slate-200/50 hover:text-slate-700"
                                         >
                                             <svg :class="scheduledBannerExpanded ? 'rotate-180' : ''" class="h-3.5 w-3.5 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
@@ -2711,51 +2742,51 @@
                                 </div>
 
                                 <!-- Queued Items List -->
-                                <div x-show="scheduledBannerExpanded" class="divide-y divide-white/[0.06] border-t border-white/[0.07]">
+                                <div x-show="scheduledBannerExpanded" class="divide-y divide-slate-200/60 border-t border-slate-200/60">
                                     <template x-for="s in activeScheduledMessages()" :key="'bn-sc-' + s.id">
                                         <div class="px-3.5 py-2.5">
                                             <div class="flex flex-wrap items-start justify-between gap-2.5">
                                                 <div class="min-w-0 flex-1">
                                                     <div class="flex flex-wrap items-center gap-1.5">
                                                         <template x-if="isScheduledFailed(s)">
-                                                            <span class="rounded bg-red-500/20 px-1.5 py-0.5 text-[10px] font-medium text-red-300">Failed to send</span>
+                                                            <span class="rounded-md bg-red-100 px-1.5 py-0.5 text-[10px] font-medium text-red-700">Failed to send</span>
                                                         </template>
                                                         <span
-                                                            class="rounded px-1.5 py-0.5 text-[10px] font-medium"
-                                                            :class="isScheduledFailed(s) ? 'bg-white/[0.06] text-zinc-400' : 'bg-indigo-500/15 text-indigo-300'"
+                                                            class="rounded-md px-1.5 py-0.5 text-[10px] font-medium"
+                                                            :class="isScheduledFailed(s) ? 'bg-slate-100 text-slate-500' : 'bg-indigo-100/70 text-indigo-700'"
                                                             x-text="formatScheduledDateTime(s.scheduled_at)"
                                                         ></span>
                                                     </div>
 
-                                                    <p x-show="isScheduledFailed(s) && s.failure_reason" class="mt-1 text-[11px] text-red-300" x-text="s.failure_reason"></p>
+                                                    <p x-show="isScheduledFailed(s) && s.failure_reason" class="mt-1 text-[11px] text-red-600" x-text="s.failure_reason"></p>
 
                                                     <template x-if="editingScheduledId !== s.id">
-                                                        <p class="mt-1 line-clamp-2 whitespace-pre-wrap break-words text-xs text-zinc-200" x-text="s.body"></p>
+                                                        <p class="mt-1 line-clamp-2 whitespace-pre-wrap break-words text-xs text-slate-700" x-text="s.body"></p>
                                                     </template>
 
                                                     <template x-if="editingScheduledId === s.id">
-                                                        <div class="mt-1.5 rounded-lg border border-white/15 bg-[#15171b] p-2">
+                                                        <div class="mt-1.5 rounded-xl border border-slate-200 bg-white p-2">
                                                             <textarea
                                                                 x-model="editingScheduledBody"
                                                                 @keydown.enter="if (!$event.shiftKey) { $event.preventDefault(); saveEditScheduledItem(s); }"
                                                                 @keydown.escape="cancelEditScheduledItem()"
                                                                 rows="2"
                                                                 aria-label="Edit scheduled message"
-                                                                class="w-full resize-none bg-transparent text-xs text-white focus:outline-none"
+                                                                class="w-full resize-none bg-transparent text-xs text-slate-900 focus:outline-none"
                                                             ></textarea>
-                                                            <p x-show="editingScheduledError" class="mt-1 text-[11px] text-red-400" x-text="editingScheduledError"></p>
+                                                            <p x-show="editingScheduledError" class="mt-1 text-[11px] text-red-600" x-text="editingScheduledError"></p>
                                                             <div class="mt-1.5 flex items-center justify-end gap-1.5">
                                                                 <button
                                                                     type="button"
                                                                     @click="cancelEditScheduledItem()"
-                                                                    class="rounded-md border border-white/10 px-2 py-0.5 text-[11px] text-zinc-300 hover:bg-white/10"
+                                                                    class="rounded-lg border border-slate-200 px-2 py-0.5 text-[11px] text-slate-600 hover:bg-slate-50"
                                                                 >Cancel</button>
                                                                 <button
                                                                     type="button"
                                                                     :disabled="isScheduledBusy(s.id)"
                                                                     @click="saveEditScheduledItem(s)"
                                                                     style="background-color: var(--relay-primary);"
-                                                                    class="rounded-md px-2 py-0.5 text-[11px] font-medium text-white hover:opacity-90 disabled:opacity-50"
+                                                                    class="rounded-lg px-2 py-0.5 text-[11px] font-medium text-white hover:opacity-90 disabled:opacity-50"
                                                                     x-text="savingScheduledIds[s.id] ? 'Saving...' : 'Save'"
                                                                 ></button>
                                                             </div>
@@ -2768,7 +2799,7 @@
                                                         type="button"
                                                         :disabled="isScheduledBusy(s.id)"
                                                         @click="startEditScheduledItem(s)"
-                                                        class="rounded-md border border-white/10 px-2 py-1 text-[11px] text-zinc-300 transition hover:bg-white/10 disabled:opacity-50"
+                                                        class="rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] text-slate-600 transition hover:bg-slate-50 disabled:opacity-50"
                                                     >Edit</button>
 
                                                     <div
@@ -2779,30 +2810,30 @@
                                                             type="button"
                                                             :disabled="isScheduledBusy(s.id)"
                                                             @click="activeRescheduleMenuId = (activeRescheduleMenuId === 'banner-' + s.id ? null : 'banner-' + s.id)"
-                                                            class="rounded-md border border-white/10 px-2 py-1 text-[11px] text-zinc-300 transition hover:bg-white/10 disabled:opacity-50"
+                                                            class="rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] text-slate-600 transition hover:bg-slate-50 disabled:opacity-50"
                                                         >Reschedule</button>
 
                                                         <div
                                                             x-show="activeRescheduleMenuId === 'banner-' + s.id"
                                                             x-cloak
-                                                            class="absolute bottom-8 right-0 z-40 w-56 overflow-hidden rounded-xl border border-white/10 bg-[#1e2025] shadow-2xl"
+                                                            class="absolute bottom-8 right-0 z-40 w-56 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl"
                                                         >
                                                             <div class="p-1.5 space-y-0.5">
-                                                                <p class="px-2.5 py-1 text-[11px] font-medium text-zinc-400">Reschedule for</p>
+                                                                <p class="px-2.5 py-1 text-[11px] font-medium text-slate-400">Reschedule for</p>
                                                                 <template x-for="opt in schedulePresets()" :key="'bn-rs-' + s.id + '-' + opt.label">
                                                                     <button
                                                                         type="button"
                                                                         @click="rescheduleScheduledItem(s, opt.iso); activeRescheduleMenuId = null"
-                                                                        class="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-zinc-200 transition hover:bg-white/10"
+                                                                        class="flex w-full items-center justify-between rounded-xl px-2.5 py-1.5 text-left text-xs font-medium text-slate-700 transition hover:bg-slate-100"
                                                                         x-text="opt.label"
                                                                     ></button>
                                                                 </template>
                                                             </div>
-                                                            <div class="border-t border-white/[0.08] p-1.5">
+                                                            <div class="border-t border-slate-100 p-1.5">
                                                                 <button
                                                                     type="button"
                                                                     @click="openRescheduleModal(s); activeRescheduleMenuId = null"
-                                                                    class="w-full rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-zinc-200 transition hover:bg-white/10"
+                                                                    class="w-full rounded-xl px-2.5 py-1.5 text-left text-xs font-medium text-slate-700 transition hover:bg-slate-100"
                                                                 >Custom date &amp; time...</button>
                                                             </div>
                                                         </div>
@@ -2812,15 +2843,15 @@
                                                         type="button"
                                                         :disabled="isScheduledBusy(s.id)"
                                                         @click="sendDraftItemNow(s)"
-                                                        style="background-color: #007a5a;"
-                                                        class="rounded-md px-2 py-1 text-[11px] font-medium text-white hover:opacity-90 disabled:opacity-50"
+                                                        style="background-color: var(--relay-primary);"
+                                                        class="rounded-lg px-2 py-1 text-[11px] font-medium text-white hover:opacity-90 disabled:opacity-50"
                                                         x-text="sendingDraftIds[s.id] ? 'Sending...' : (isScheduledFailed(s) ? 'Retry' : 'Send now')"
                                                     ></button>
                                                     <button
                                                         type="button"
                                                         :disabled="isScheduledBusy(s.id)"
                                                         @click="deleteDraftItem(s)"
-                                                        class="rounded-md px-2 py-1 text-[11px] text-zinc-400 hover:bg-red-500/15 hover:text-red-400 disabled:opacity-50"
+                                                        class="rounded-lg px-2 py-1 text-[11px] text-slate-400 hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
                                                         title="Delete scheduled message"
                                                     >Delete</button>
                                                 </div>
@@ -2831,10 +2862,10 @@
                             </div>
                         </div>
 
-                        <!-- Slack-Style Rich Composer -->
-                        <div x-show="activeItem && activeTab === 'messages'" class="shrink-0 px-4 pb-4 pt-1 lg:px-5">
+                        <!-- Elevated Floating Composer -->
+                        <div x-show="activeItem && activeTab === 'messages'" class="shrink-0 px-5 pb-4 pt-2">
                             <template x-if="activeType === 'channel' && activeItem && !activeItem.can_post">
-                                <div class="rounded-xl border border-white/[0.08] bg-[#222529] px-4 py-3 text-center text-xs text-zinc-400">
+                                <div class="rounded-2xl border border-slate-200/80 bg-slate-50 px-4 py-3 text-center text-xs text-slate-500">
                                     This channel is read-only. Only authorized members can post here.
                                 </div>
                             </template>
@@ -2842,22 +2873,22 @@
                             <template x-if="activeType === 'dm' || (activeType === 'channel' && activeItem && activeItem.can_post)">
                                 <form
                                     @submit.prevent="sendMessage()"
-                                    class="relative rounded-xl border border-white/10 bg-[#222529] transition duration-150 focus-within:border-white/25 focus-within:shadow-lg"
+                                    class="relative rounded-2xl border border-slate-200/90 bg-white shadow-[0_4px_20px_-6px_rgba(15,23,42,0.08)] transition duration-150 focus-within:border-slate-300 focus-within:shadow-[0_6px_24px_-6px_rgba(15,23,42,0.12)]"
                                 >
                                     <!-- Reply-in-Thread Banner -->
                                     <div
                                         x-show="replyingToMessage"
                                         x-cloak
-                                        class="flex items-center justify-between gap-2 border-b border-white/[0.08] bg-white/[0.03] px-3 py-1.5 text-xs"
+                                        class="flex items-center justify-between gap-2 rounded-t-2xl border-b border-slate-100 bg-slate-50/80 px-4 py-2 text-xs"
                                     >
-                                        <div class="min-w-0 flex-1 truncate text-zinc-300">
-                                            <span class="font-semibold text-indigo-300" x-text="'Replying to ' + (replyingToMessage?.sender?.name || 'User') + ': '"></span>
-                                            <span class="text-zinc-400" x-text="replyingToMessage?.body || ''"></span>
+                                        <div class="min-w-0 flex-1 truncate text-slate-600">
+                                            <span class="font-semibold text-indigo-600" x-text="'Replying to ' + (replyingToMessage?.sender?.name || 'User') + ': '"></span>
+                                            <span class="text-slate-500" x-text="replyingToMessage?.body || ''"></span>
                                         </div>
                                         <button
                                             type="button"
                                             @click="cancelReplyToMessage()"
-                                            class="shrink-0 rounded p-0.5 text-zinc-400 transition hover:bg-white/10 hover:text-white"
+                                            class="shrink-0 rounded-md p-0.5 text-slate-400 transition hover:bg-slate-200/60 hover:text-slate-700"
                                             aria-label="Cancel reply"
                                         >&times;</button>
                                     </div>
@@ -2866,40 +2897,40 @@
                                     <div
                                         x-show="showFormattingBar"
                                         x-transition.opacity.duration.150ms
-                                        class="flex flex-wrap items-center gap-0.5 px-2.5 pt-2 pb-0.5"
+                                        class="flex flex-wrap items-center gap-0.5 border-b border-slate-100 px-3 py-1.5"
                                     >
-                                        <button type="button" @click="wrapSelection('**', '**')" class="flex h-7 w-7 items-center justify-center rounded-md text-xs font-bold text-zinc-400 transition hover:bg-white/10 hover:text-zinc-100" title="Bold">B</button>
-                                        <button type="button" @click="wrapSelection('*', '*')" class="flex h-7 w-7 items-center justify-center rounded-md font-serif text-xs italic text-zinc-400 transition hover:bg-white/10 hover:text-zinc-100" title="Italic">I</button>
-                                        <button type="button" @click="wrapSelection('__', '__')" class="flex h-7 w-7 items-center justify-center rounded-md text-xs underline underline-offset-2 text-zinc-400 transition hover:bg-white/10 hover:text-zinc-100" title="Underline">U</button>
-                                        <button type="button" @click="wrapSelection('~~', '~~')" class="flex h-7 w-7 items-center justify-center rounded-md text-xs line-through text-zinc-400 transition hover:bg-white/10 hover:text-zinc-100" title="Strikethrough">S</button>
-                                        <span class="mx-1.5 h-4 w-px bg-white/10"></span>
-                                        <button type="button" @click="insertLink()" class="flex h-7 w-7 items-center justify-center rounded-md text-zinc-400 transition hover:bg-white/10 hover:text-zinc-100" title="Link">
+                                        <button type="button" @click="wrapSelection('**', '**')" class="flex h-7 w-7 items-center justify-center rounded-lg text-xs font-bold text-slate-500 transition hover:bg-slate-100 hover:text-slate-900" title="Bold">B</button>
+                                        <button type="button" @click="wrapSelection('*', '*')" class="flex h-7 w-7 items-center justify-center rounded-lg font-serif text-xs italic text-slate-500 transition hover:bg-slate-100 hover:text-slate-900" title="Italic">I</button>
+                                        <button type="button" @click="wrapSelection('__', '__')" class="flex h-7 w-7 items-center justify-center rounded-lg text-xs underline underline-offset-2 text-slate-500 transition hover:bg-slate-100 hover:text-slate-900" title="Underline">U</button>
+                                        <button type="button" @click="wrapSelection('~~', '~~')" class="flex h-7 w-7 items-center justify-center rounded-lg text-xs line-through text-slate-500 transition hover:bg-slate-100 hover:text-slate-900" title="Strikethrough">S</button>
+                                        <span class="mx-1.5 h-4 w-px bg-slate-200"></span>
+                                        <button type="button" @click="insertLink()" class="flex h-7 w-7 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-900" title="Link">
                                             <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"/>
                                             </svg>
                                         </button>
-                                        <button type="button" @click="prefixLine('1. ')" class="flex h-7 w-7 items-center justify-center rounded-md text-zinc-400 transition hover:bg-white/10 hover:text-zinc-100" title="Ordered list">
+                                        <button type="button" @click="prefixLine('1. ')" class="flex h-7 w-7 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-900" title="Ordered list">
                                             <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" d="M10 6h11M10 12h11M10 18h11M4 6h1v4M4 10h2M4 14h2l-2 3h2"/>
                                             </svg>
                                         </button>
-                                        <button type="button" @click="prefixLine('- ')" class="flex h-7 w-7 items-center justify-center rounded-md text-zinc-400 transition hover:bg-white/10 hover:text-zinc-100" title="Bulleted list">
+                                        <button type="button" @click="prefixLine('- ')" class="flex h-7 w-7 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-900" title="Bulleted list">
                                             <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" d="M9 6h11M9 12h11M9 18h11M5 6h.01M5 12h.01M5 18h.01"/>
                                             </svg>
                                         </button>
-                                        <span class="mx-1.5 h-4 w-px bg-white/10"></span>
-                                        <button type="button" @click="prefixLine('> ')" class="flex h-7 w-7 items-center justify-center rounded-md text-zinc-400 transition hover:bg-white/10 hover:text-zinc-100" title="Blockquote">
+                                        <span class="mx-1.5 h-4 w-px bg-slate-200"></span>
+                                        <button type="button" @click="prefixLine('> ')" class="flex h-7 w-7 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-900" title="Blockquote">
                                             <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" d="M4 6v12M9 7h11M9 12h9M9 17h11"/>
                                             </svg>
                                         </button>
-                                        <button type="button" @click="wrapSelection('`', '`')" class="flex h-7 w-7 items-center justify-center rounded-md text-zinc-400 transition hover:bg-white/10 hover:text-zinc-100" title="Inline code">
+                                        <button type="button" @click="wrapSelection('`', '`')" class="flex h-7 w-7 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-900" title="Inline code">
                                             <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4"/>
                                             </svg>
                                         </button>
-                                        <button type="button" @click="wrapSelection('```\n', '\n```')" class="flex h-7 w-7 items-center justify-center rounded-md text-zinc-400 transition hover:bg-white/10 hover:text-zinc-100" title="Code block">
+                                        <button type="button" @click="wrapSelection('```\n', '\n```')" class="flex h-7 w-7 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-900" title="Code block">
                                             <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" d="M8 9l3 3-3 3m5 0h3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/>
                                             </svg>
@@ -2907,7 +2938,7 @@
                                     </div>
 
                                     <!-- Textarea -->
-                                    <div class="relative px-3.5 pt-2.5 pb-1">
+                                    <div class="relative px-4 pt-3 pb-1">
                                         <textarea
                                             x-ref="composerInput"
                                             x-model="draft"
@@ -2917,19 +2948,19 @@
                                             @keydown="handleComposerKeydown($event)"
                                             rows="1"
                                             :placeholder="composerPlaceholder()"
-                                            class="relay-scroll max-h-36 min-h-[36px] w-full resize-none bg-transparent text-[14px] text-zinc-100 placeholder-zinc-500 focus:outline-none"
+                                            class="relay-scroll max-h-36 min-h-[38px] w-full resize-none bg-transparent text-[14px] text-slate-800 placeholder-slate-400 focus:outline-none"
                                         ></textarea>
                                     </div>
 
                                     <!-- Bottom Action Bar -->
-                                    <div class="relative flex items-center justify-between px-2.5 py-1.5">
+                                    <div class="relative flex items-center justify-between px-3 py-2">
                                         <div class="flex items-center gap-0.5">
                                             <!-- Toggle Formatting (Aa) -->
                                             <button
                                                 type="button"
                                                 @click="showFormattingBar = !showFormattingBar"
-                                                :class="showFormattingBar ? 'bg-white/15 text-white' : 'text-zinc-400 hover:bg-white/10 hover:text-white'"
-                                                class="rounded-md px-2 py-1 text-xs font-semibold underline decoration-zinc-500 underline-offset-2 transition"
+                                                :class="showFormattingBar ? 'bg-slate-100 text-slate-900' : 'text-slate-400 hover:bg-slate-100 hover:text-slate-700'"
+                                                class="rounded-lg px-2 py-1 text-xs font-semibold underline decoration-slate-400 underline-offset-2 transition"
                                                 title="Toggle formatting"
                                             >
                                                 Aa
@@ -2940,8 +2971,8 @@
                                                 <button
                                                     type="button"
                                                     @click="showEmojiPicker = !showEmojiPicker; showMentionPicker = false"
-                                                    :class="showEmojiPicker ? 'bg-white/15 text-white' : 'text-zinc-400 hover:bg-white/10 hover:text-white'"
-                                                    class="rounded-md p-1.5 transition"
+                                                    :class="showEmojiPicker ? 'bg-slate-100 text-slate-900' : 'text-slate-400 hover:bg-slate-100 hover:text-slate-700'"
+                                                    class="rounded-lg p-1.5 transition"
                                                     title="Emoji"
                                                 >
                                                     <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -2956,7 +2987,7 @@
                                                     class="absolute bottom-10 left-0 z-40"
                                                 >
                                                     <emoji-picker
-                                                        class="relay-emoji dark"
+                                                        class="relay-emoji light"
                                                         @emoji-click="insertAtCursor($event.detail.unicode); showEmojiPicker = false"
                                                     ></emoji-picker>
                                                 </div>
@@ -2967,8 +2998,8 @@
                                                 <button
                                                     type="button"
                                                     @click="toggleMentionPicker()"
-                                                    :class="showMentionPicker ? 'bg-white/15 text-white' : 'text-zinc-400 hover:bg-white/10 hover:text-white'"
-                                                    class="rounded-md px-2 py-1 text-xs font-semibold transition"
+                                                    :class="showMentionPicker ? 'bg-slate-100 text-slate-900' : 'text-slate-400 hover:bg-slate-100 hover:text-slate-700'"
+                                                    class="rounded-lg px-2 py-1 text-xs font-semibold transition"
                                                     title="Mention person, department, or channel (@)"
                                                     aria-label="Mention person, department, or channel"
                                                 >
@@ -2981,11 +3012,11 @@
                                                     x-transition.opacity.duration.150ms
                                                     role="listbox"
                                                     aria-label="Mention suggestions"
-                                                    class="relay-scroll absolute bottom-9 left-0 z-40 max-h-64 w-72 overflow-y-auto rounded-xl border border-white/10 bg-[#1e2025] p-1.5 shadow-2xl"
+                                                    class="relay-scroll absolute bottom-9 left-0 z-40 max-h-64 w-72 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl shadow-slate-900/10"
                                                 >
                                                     <div class="flex items-center justify-between px-2.5 py-1">
-                                                        <span class="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">Mention</span>
-                                                        <span x-show="mentionQuery" class="text-[10px] text-zinc-400" x-text="'@' + mentionQuery"></span>
+                                                        <span class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Mention</span>
+                                                        <span x-show="mentionQuery" class="text-[10px] text-slate-400" x-text="'@' + mentionQuery"></span>
                                                     </div>
                                                     <template x-for="(item, mIdx) in filteredMentionCandidates()" :key="'mc-' + item.type + '-' + item.id">
                                                         <button
@@ -2994,51 +3025,51 @@
                                                             :aria-selected="mentionActiveIndex === mIdx"
                                                             @mouseenter="mentionActiveIndex = mIdx"
                                                             @click="selectMentionItem(item)"
-                                                            :class="mentionActiveIndex === mIdx ? 'bg-white/15 text-white' : 'text-zinc-200 hover:bg-white/10'"
-                                                            class="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition"
+                                                            :class="mentionActiveIndex === mIdx ? 'bg-slate-100 text-slate-900' : 'text-slate-700 hover:bg-slate-50'"
+                                                            class="flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-left text-xs transition"
                                                         >
                                                             <span class="flex items-center gap-2 min-w-0">
                                                                 <template x-if="item.type === 'user'">
                                                                     <span class="relative shrink-0">
                                                                         <span
                                                                             :style="`background-color: ${avatarColor(item.id)}`"
-                                                                            class="flex h-5 w-5 items-center justify-center rounded text-[9px] font-semibold text-white"
+                                                                            class="flex h-5 w-5 items-center justify-center rounded-full text-[9px] font-semibold text-white"
                                                                             x-text="item.initials || '?'"
                                                                         ></span>
                                                                         <span
-                                                                            :class="presenceDotClass(item.id, 'border-[#1e2025]')"
+                                                                            :class="presenceDotClass(item.id, 'border-white')"
                                                                             class="absolute -bottom-0.5 -right-0.5 h-2 w-2 rounded-full border"
                                                                         ></span>
                                                                     </span>
                                                                 </template>
                                                                 <template x-if="item.type === 'department'">
-                                                                    <span class="flex h-5 w-5 shrink-0 items-center justify-center rounded bg-indigo-500/20 text-[10px] font-bold text-indigo-300">D</span>
+                                                                    <span class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-indigo-50 text-[10px] font-bold text-indigo-600">D</span>
                                                                 </template>
                                                                 <template x-if="item.type === 'channel'">
-                                                                    <span class="flex h-5 w-5 shrink-0 items-center justify-center rounded bg-white/10 font-mono text-[10px] text-zinc-300" x-text="item.isPrivate ? '🔒' : '#'"></span>
+                                                                    <span class="flex h-5 w-5 shrink-0 items-center justify-center rounded-lg bg-slate-100 font-mono text-[10px] text-slate-600" x-text="item.isPrivate ? '🔒' : '#'"></span>
                                                                 </template>
                                                                 <span class="min-w-0">
                                                                     <span class="block truncate font-medium" x-text="item.label"></span>
-                                                                    <span class="block truncate text-[10px] text-zinc-400" x-text="item.sublabel"></span>
+                                                                    <span class="block truncate text-[10px] text-slate-400" x-text="item.sublabel"></span>
                                                                 </span>
                                                             </span>
                                                             <span
-                                                                class="shrink-0 rounded bg-white/[0.08] px-1.5 py-0.5 text-[9px] uppercase tracking-wide text-zinc-400"
+                                                                class="shrink-0 rounded-md bg-slate-100 px-1.5 py-0.5 text-[9px] uppercase tracking-wide text-slate-500"
                                                                 x-text="item.type === 'user' ? 'Person' : (item.type === 'department' ? 'Dept' : 'Channel')"
                                                             ></span>
                                                         </button>
                                                     </template>
-                                                    <div x-show="filteredMentionCandidates().length === 0" class="px-3 py-3 text-center text-xs text-zinc-500">
+                                                    <div x-show="filteredMentionCandidates().length === 0" class="px-3 py-3 text-center text-xs text-slate-400">
                                                         No matching people, departments, or channels
                                                     </div>
                                                 </div>
                                             </div>
                                         </div>
 
-                                        <div class="flex items-center gap-1.5">
+                                        <div class="flex items-center gap-2">
                                             <span
                                                 x-show="draftSaveStatus === 'saving' || draftSaveStatus === 'saved'"
-                                                class="text-[10px] text-zinc-500"
+                                                class="text-[10px] text-slate-400"
                                                 x-text="draftSaveStatus === 'saving' ? 'Saving draft...' : 'Draft saved'"
                                             ></span>
                                             <!-- Draft Pencil Icon + Popover -->
@@ -3050,8 +3081,8 @@
                                                 <button
                                                     type="button"
                                                     @click="showDraftPopover = !showDraftPopover; showScheduleMenu = false"
-                                                    :class="currentThreadDrafts().length > 0 ? 'text-sky-400 hover:bg-white/10' : 'text-zinc-400 hover:bg-white/10 hover:text-white'"
-                                                    class="rounded-md p-1.5 transition"
+                                                    :class="currentThreadDrafts().length > 0 ? 'text-indigo-600 hover:bg-indigo-50' : 'text-slate-400 hover:bg-slate-100 hover:text-slate-700'"
+                                                    class="rounded-lg p-1.5 transition"
                                                     :title="currentThreadDrafts().length > 0 ? currentThreadDrafts().length + ' draft(s) in this conversation' : 'Save as draft'"
                                                 >
                                                     <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -3063,15 +3094,15 @@
                                                     x-show="showDraftPopover"
                                                     x-cloak
                                                     x-transition.opacity.duration.150ms
-                                                    class="absolute bottom-9 right-0 z-40 w-64 overflow-hidden rounded-xl border border-white/10 bg-[#1e2025] shadow-2xl"
+                                                    class="absolute bottom-9 right-0 z-40 w-64 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl"
                                                 >
-                                                    <div x-show="currentThreadDrafts().length > 0" class="border-b border-white/[0.08] p-1.5">
-                                                        <p class="px-2.5 py-1 text-[11px] font-medium text-zinc-400">Drafts in this conversation</p>
+                                                    <div x-show="currentThreadDrafts().length > 0" class="border-b border-slate-100 p-1.5">
+                                                        <p class="px-2.5 py-1 text-[11px] font-medium text-slate-400">Drafts in this conversation</p>
                                                         <template x-for="td in currentThreadDrafts()" :key="'td-' + td.id">
                                                             <button
                                                                 type="button"
                                                                 @click="loadDraftIntoComposer(td); showDraftPopover = false"
-                                                                class="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs text-sky-400 transition hover:bg-white/10"
+                                                                class="flex w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left text-xs text-indigo-600 transition hover:bg-slate-50"
                                                             >
                                                                 <span class="truncate" x-text="td.body"></span>
                                                             </button>
@@ -3082,7 +3113,7 @@
                                                             type="button"
                                                             :disabled="!draft.trim()"
                                                             @click="saveCurrentAsDraft(); showDraftPopover = false"
-                                                            class="w-full rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-white transition hover:bg-white/10 disabled:opacity-40"
+                                                            class="w-full rounded-xl px-2.5 py-1.5 text-left text-xs font-medium text-slate-700 transition hover:bg-slate-100 disabled:opacity-40"
                                                         >
                                                             Save as draft
                                                         </button>
@@ -3095,22 +3126,20 @@
                                                 <button
                                                     type="submit"
                                                     :disabled="sending || !draft.trim()"
-                                                    :style="draft.trim() ? 'background-color: #007a5a;' : ''"
-                                                    :class="draft.trim() ? 'text-white hover:opacity-90' : 'text-zinc-500 bg-transparent'"
-                                                    class="inline-flex h-7 w-7 items-center justify-center rounded-l-lg transition duration-150 active:scale-95 disabled:cursor-not-allowed"
+                                                    :style="draft.trim() ? 'background-color: var(--relay-primary);' : ''"
+                                                    :class="draft.trim() ? 'text-white hover:opacity-90 shadow-xs' : 'bg-slate-100 text-slate-400'"
+                                                    class="inline-flex h-8 items-center gap-1.5 rounded-l-xl px-3 text-xs font-semibold transition duration-150 active:scale-95 disabled:cursor-not-allowed"
                                                     title="Send message"
                                                 >
-                                                    <svg class="h-3.5 w-3.5" fill="currentColor" viewBox="0 0 24 24">
-                                                        <path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/>
-                                                    </svg>
+                                                    <span>Send</span>
                                                 </button>
                                                 <button
                                                     type="button"
                                                     :disabled="sending || !draft.trim()"
                                                     @click="showScheduleMenu = !showScheduleMenu; showDraftPopover = false"
-                                                    :style="draft.trim() ? 'background-color: #007a5a;' : ''"
-                                                    :class="draft.trim() ? 'border-l border-black/20 text-white hover:opacity-90' : 'text-zinc-500 bg-transparent'"
-                                                    class="inline-flex h-7 w-5 items-center justify-center rounded-r-lg transition duration-150 disabled:cursor-not-allowed"
+                                                    :style="draft.trim() ? 'background-color: var(--relay-primary);' : ''"
+                                                    :class="draft.trim() ? 'border-l border-white/20 text-white hover:opacity-90' : 'border-l border-slate-200 bg-slate-100 text-slate-400'"
+                                                    class="inline-flex h-8 w-6 items-center justify-center rounded-r-xl transition duration-150 disabled:cursor-not-allowed"
                                                     title="Schedule message"
                                                 >
                                                     <svg class="h-3 w-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -3122,24 +3151,24 @@
                                                     x-show="showScheduleMenu"
                                                     x-cloak
                                                     x-transition.opacity.duration.150ms
-                                                    class="absolute bottom-9 right-0 z-40 w-60 overflow-hidden rounded-xl border border-white/10 bg-[#1e2025] shadow-2xl"
+                                                    class="absolute bottom-10 right-0 z-40 w-60 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl"
                                                 >
                                                     <div class="p-1.5 space-y-0.5">
-                                                        <p class="px-2.5 py-1 text-[11px] font-medium text-zinc-400">Schedule message</p>
+                                                        <p class="px-2.5 py-1 text-[11px] font-medium text-slate-400">Schedule message</p>
                                                         <template x-for="opt in schedulePresets()" :key="opt.label">
                                                             <button
                                                                 type="button"
                                                                 @click="scheduleMessageAt(opt.iso); showScheduleMenu = false"
-                                                                class="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-zinc-200 transition hover:bg-white/10"
+                                                                class="flex w-full items-center justify-between rounded-xl px-2.5 py-1.5 text-left text-xs font-medium text-slate-700 transition hover:bg-slate-100"
                                                                 x-text="opt.label"
                                                             ></button>
                                                         </template>
                                                     </div>
-                                                    <div class="border-t border-white/[0.08] p-1.5">
+                                                    <div class="border-t border-slate-100 p-1.5">
                                                         <button
                                                             type="button"
                                                             @click="openCustomScheduleModal(); showScheduleMenu = false"
-                                                            class="w-full rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-zinc-200 transition hover:bg-white/10"
+                                                            class="w-full rounded-xl px-2.5 py-1.5 text-left text-xs font-medium text-slate-700 transition hover:bg-slate-100"
                                                         >
                                                             Custom time
                                                         </button>
@@ -3159,21 +3188,21 @@
                         x-cloak
                         role="complementary"
                         aria-label="Message thread"
-                        class="fixed inset-0 z-40 flex flex-col border-l border-white/[0.08] bg-[#181a1e] shadow-2xl lg:static lg:inset-auto lg:w-[390px] xl:w-[420px] lg:shrink-0"
+                        class="fixed inset-0 z-40 flex flex-col border-l border-slate-200/80 bg-slate-50/50 shadow-xl lg:static lg:inset-auto lg:w-[380px] xl:w-[410px] lg:shrink-0"
                     >
-                        <header class="flex h-12 shrink-0 items-center justify-between border-b border-white/[0.07] px-4">
+                        <header class="flex h-13 shrink-0 items-center justify-between border-b border-slate-100 bg-white px-4">
                             <div class="min-w-0">
-                                <h2 class="text-sm font-bold text-white">Thread</h2>
-                                <p class="truncate text-[11px] text-zinc-400" x-text="activeTitle()"></p>
+                                <h2 class="text-sm font-bold text-slate-900">Thread</h2>
+                                <p class="truncate text-[11px] text-slate-400" x-text="activeTitle()"></p>
                             </div>
-                            <div class="flex items-center gap-1">
+                            <div class="flex items-center gap-1.5">
                                 <button
                                     x-show="activeThreadParent"
                                     type="button"
                                     @click="toggleThreadSubscription(activeThreadParent)"
                                     :aria-pressed="activeThreadParent?.thread_subscribed ? 'true' : 'false'"
-                                    :class="activeThreadParent?.thread_subscribed ? 'border-indigo-400/50 bg-indigo-500/20 text-indigo-200' : 'border-white/10 text-zinc-400 hover:bg-white/10 hover:text-white'"
-                                    class="inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium transition"
+                                    :class="activeThreadParent?.thread_subscribed ? 'border-indigo-200 bg-indigo-50 text-indigo-700' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900'"
+                                    class="inline-flex items-center gap-1 rounded-xl border px-2.5 py-1 text-[11px] font-medium transition"
                                     :title="activeThreadParent?.thread_subscribed ? 'Turn off reply notifications' : 'Get notified about new replies'"
                                 >
                                     <span x-text="activeThreadParent?.thread_subscribed ? 'Notifications on' : 'Follow replies'"></span>
@@ -3181,7 +3210,7 @@
                                 <button
                                     type="button"
                                     @click="closeThread()"
-                                    class="rounded-lg p-1.5 text-zinc-400 transition hover:bg-white/10 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-white/50"
+                                    class="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
                                     aria-label="Close thread"
                                     title="Close thread"
                                 >
@@ -3195,22 +3224,22 @@
                         <div x-ref="threadFeed" class="relay-scroll flex-1 overflow-y-auto p-4 space-y-3">
                             <!-- Anchored Parent Message -->
                             <template x-if="activeThreadParent">
-                                <div class="rounded-xl border border-white/[0.08] bg-[#1e2025] p-3.5">
+                                <div class="rounded-2xl border border-slate-200/80 bg-white p-3.5 shadow-2xs">
                                     <div class="flex items-start gap-2.5">
                                         <div
                                             :style="`background-color: ${avatarColor(activeThreadParent.sender_id)}`"
-                                            class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-xs font-semibold text-white"
+                                            class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold text-white"
                                             x-text="activeThreadParent.sender?.initials || '?'"
                                         ></div>
                                         <div class="min-w-0 flex-1">
                                             <div class="flex items-baseline gap-2">
-                                                <span class="text-sm font-semibold text-white" x-text="activeThreadParent.sender?.name || 'User'"></span>
-                                                <span class="text-[11px] text-zinc-500" x-text="formatLocalDateLabel(activeThreadParent.created_at) + ' · ' + formatLocalTime(activeThreadParent.created_at)"></span>
+                                                <span class="text-sm font-semibold text-slate-900" x-text="activeThreadParent.sender?.name || 'User'"></span>
+                                                <span class="text-[11px] text-slate-400" x-text="formatLocalDateLabel(activeThreadParent.created_at) + ' · ' + formatLocalTime(activeThreadParent.created_at)"></span>
                                             </div>
-                                            <div x-show="activeThreadParent.body" class="mt-1 break-words text-[13.5px] leading-relaxed text-zinc-200"><span class="whitespace-pre-wrap" x-html="formatMessageBody(activeThreadParent.body, activeThreadParent.mentions)"></span></div>
+                                            <div x-show="activeThreadParent.body" class="relay-message-body mt-1 break-words text-[13.5px] leading-relaxed text-slate-700"><span class="whitespace-pre-wrap" x-html="formatMessageBody(activeThreadParent.body, activeThreadParent.mentions)"></span></div>
                                             <template x-if="activeThreadParent.forward_metadata">
-                                                <div class="mt-1.5 rounded-lg border border-white/10 border-l-2 border-l-indigo-400/70 bg-white/[0.03] p-2.5 text-xs text-zinc-300">
-                                                    <span class="font-medium text-indigo-300">Forwarded</span>
+                                                <div class="mt-1.5 rounded-xl border border-slate-200 border-l-2 border-l-indigo-500 bg-slate-50 p-2.5 text-xs text-slate-600">
+                                                    <span class="font-medium text-indigo-600">Forwarded</span>
                                                     <span x-show="activeThreadParent.forward_metadata.sender_name" x-text="' · ' + activeThreadParent.forward_metadata.sender_name"></span>
                                                     <p class="mt-1 whitespace-pre-wrap" x-text="activeThreadParent.forward_metadata.body || ''"></p>
                                                 </div>
@@ -3222,15 +3251,15 @@
 
                             <!-- Reply Count Divider -->
                             <div class="flex items-center gap-2.5 py-1">
-                                <span class="text-[11px] font-medium text-zinc-400" x-text="(activeThreadParent?.reply_count || threadReplies.length) === 1 ? '1 reply' : (activeThreadParent?.reply_count || threadReplies.length) + ' replies'"></span>
-                                <div class="h-px flex-1 bg-white/[0.08]"></div>
+                                <span class="text-[11px] font-medium text-slate-500" x-text="(activeThreadParent?.reply_count || threadReplies.length) === 1 ? '1 reply' : (activeThreadParent?.reply_count || threadReplies.length) + ' replies'"></span>
+                                <div class="h-px flex-1 bg-slate-200/80"></div>
                             </div>
 
-                            <div x-show="loadingThread" class="py-8 text-center text-xs text-zinc-500">Loading thread replies...</div>
+                            <div x-show="loadingThread" class="py-8 text-center text-xs text-slate-400">Loading thread replies...</div>
 
-                            <div x-show="!loadingThread && threadError" class="rounded-xl border border-red-500/30 bg-red-950/30 p-3 text-center">
-                                <p class="text-xs text-red-200" x-text="threadError"></p>
-                                <button type="button" @click="openThread(activeThreadParent)" class="mt-2 rounded-lg border border-white/10 px-2.5 py-1 text-xs text-white hover:bg-white/10">Retry</button>
+                            <div x-show="!loadingThread && threadError" class="rounded-2xl border border-red-200 bg-red-50 p-3 text-center">
+                                <p class="text-xs text-red-700" x-text="threadError"></p>
+                                <button type="button" @click="openThread(activeThreadParent)" class="mt-2 rounded-xl border border-red-200 bg-white px-2.5 py-1 text-xs text-red-700 hover:bg-red-50">Retry</button>
                             </div>
 
                             <div x-show="!loadingThread && threadHasMoreOlder" class="flex justify-center">
@@ -3238,35 +3267,35 @@
                                     type="button"
                                     :disabled="loadingOlderThreadReplies"
                                     @click="loadOlderThreadReplies()"
-                                    class="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-[11px] font-medium text-zinc-300 transition hover:bg-white/10 hover:text-white disabled:opacity-50"
+                                    class="rounded-full border border-slate-200 bg-white px-3 py-1 text-[11px] font-medium text-slate-600 transition hover:bg-slate-50 hover:text-slate-900 disabled:opacity-50"
                                     x-text="loadingOlderThreadReplies ? 'Loading earlier...' : 'Load earlier replies'"
                                 ></button>
                             </div>
 
-                            <div x-show="!loadingThread && !threadError && threadReplies.length === 0" class="py-6 text-center text-xs text-zinc-500">
+                            <div x-show="!loadingThread && !threadError && threadReplies.length === 0" class="py-6 text-center text-xs text-slate-400">
                                 No replies yet. Start the thread below.
                             </div>
 
                             <!-- Thread Replies List -->
-                            <div class="space-y-3">
+                            <div class="space-y-2.5">
                                 <template x-for="reply in threadReplies" :key="'trep-' + reply.id">
-                                    <div class="group/rep flex items-start gap-2.5 rounded-lg p-1.5 transition hover:bg-white/[0.03]">
+                                    <div class="group/rep flex items-start gap-2.5 rounded-xl p-2 transition hover:bg-white">
                                         <div
                                             :style="`background-color: ${avatarColor(reply.sender_id)}`"
-                                            class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-[11px] font-semibold text-white"
+                                            class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold text-white"
                                             x-text="reply.sender?.initials || '?'"
                                         ></div>
                                         <div class="min-w-0 flex-1">
                                             <div class="flex items-center justify-between gap-2">
                                                 <div class="flex items-baseline gap-1.5 min-w-0">
-                                                    <span class="truncate text-xs font-semibold text-white" x-text="reply.sender?.name || 'User'"></span>
-                                                    <span class="shrink-0 text-[10px] tabular-nums text-zinc-500" x-text="formatLocalTime(reply.created_at)"></span>
+                                                    <span class="truncate text-xs font-semibold text-slate-900" x-text="reply.sender?.name || 'User'"></span>
+                                                    <span class="shrink-0 text-[10px] tabular-nums text-slate-400" x-text="formatLocalTime(reply.created_at)"></span>
                                                 </div>
                                                 <div class="flex shrink-0 items-center gap-1 opacity-0 transition group-hover/rep:opacity-100 group-focus-within/rep:opacity-100">
                                                     <button
                                                         type="button"
                                                         @click="toggleReaction(reply, '👍')"
-                                                        class="rounded p-0.5 text-[11px] text-zinc-400 hover:bg-white/10 hover:text-white"
+                                                        class="rounded-md p-0.5 text-[11px] text-slate-400 hover:bg-slate-100 hover:text-slate-700"
                                                         title="React with 👍"
                                                         aria-label="React with thumbs up"
                                                     >👍</button>
@@ -3274,21 +3303,21 @@
                                                         <button
                                                             type="button"
                                                             @click="openDeleteMessageModal(reply)"
-                                                            class="rounded p-0.5 text-[11px] text-zinc-400 hover:bg-red-500/15 hover:text-red-400"
+                                                            class="rounded-md p-0.5 text-[11px] text-slate-400 hover:bg-red-50 hover:text-red-600"
                                                             title="Delete reply"
                                                             aria-label="Delete reply"
                                                         >&times;</button>
                                                     </template>
                                                 </div>
                                             </div>
-                                            <div class="mt-0.5 break-words text-[13px] leading-relaxed text-zinc-200"><span class="whitespace-pre-wrap" x-html="formatMessageBody(reply.body, reply.mentions)"></span><span x-show="reply.edited_at" class="ml-1 text-[10px] text-zinc-500">(edited)</span></div>
+                                            <div class="relay-message-body mt-0.5 break-words text-[13px] leading-relaxed text-slate-700"><span class="whitespace-pre-wrap" x-html="formatMessageBody(reply.body, reply.mentions)"></span><span x-show="reply.edited_at" class="ml-1 text-[10px] text-slate-400">(edited)</span></div>
                                             <div x-show="Array.isArray(reply.reactions) && reply.reactions.length > 0" class="mt-1 flex flex-wrap gap-1">
                                                 <template x-for="rr in (reply.reactions || [])" :key="'rrx-' + reply.id + '-' + rr.emoji">
                                                     <button
                                                         type="button"
                                                         @click="toggleReaction(reply, rr.emoji)"
-                                                        :class="rr.reacted ? 'border-indigo-400/60 bg-indigo-500/20 text-indigo-200' : 'border-white/10 bg-white/[0.05] text-zinc-300'"
-                                                        class="inline-flex h-5 items-center gap-1 rounded-full border px-1.5 text-[11px]"
+                                                        :class="rr.reacted ? 'border-indigo-300 bg-indigo-50 text-indigo-700' : 'border-slate-200 bg-white text-slate-600'"
+                                                        class="inline-flex h-5 items-center gap-1 rounded-full border px-2 text-[11px]"
                                                     >
                                                         <span x-text="rr.emoji"></span>
                                                         <span class="tabular-nums" x-text="rr.count"></span>
@@ -3302,14 +3331,14 @@
                         </div>
 
                         <!-- Thread Reply Composer -->
-                        <div class="shrink-0 border-t border-white/[0.07] p-3">
+                        <div class="shrink-0 border-t border-slate-100 bg-white p-3">
                             <template x-if="!threadCanPost">
-                                <div class="rounded-xl border border-white/[0.08] bg-[#222529] px-3 py-2 text-center text-xs text-zinc-400">
+                                <div class="rounded-2xl border border-slate-200 bg-slate-50 px-3 py-2 text-center text-xs text-slate-500">
                                     This channel is read-only.
                                 </div>
                             </template>
                             <template x-if="threadCanPost">
-                                <form @submit.prevent="sendThreadReply()" class="rounded-xl border border-white/10 bg-[#222529] p-2 focus-within:border-white/25">
+                                <form @submit.prevent="sendThreadReply()" class="rounded-2xl border border-slate-200 bg-white p-2.5 shadow-xs focus-within:border-slate-300">
                                     <textarea
                                         x-ref="threadComposerInput"
                                         x-model="threadDraft"
@@ -3317,15 +3346,14 @@
                                         rows="2"
                                         placeholder="Reply in thread..."
                                         aria-label="Reply in thread"
-                                        class="relay-scroll max-h-32 w-full resize-none bg-transparent px-1.5 py-1 text-xs text-zinc-100 placeholder-zinc-500 focus:outline-none"
+                                        class="relay-scroll max-h-32 w-full resize-none bg-transparent px-1 py-0.5 text-xs text-slate-800 placeholder-slate-400 focus:outline-none"
                                     ></textarea>
                                     <div class="mt-1.5 flex items-center justify-between">
-                                        <span class="text-[10px] text-zinc-500">Enter to send · Shift+Enter for newline</span>
+                                        <span class="text-[10px] text-slate-400">Enter to send · Shift+Enter for newline</span>
                                         <button
                                             type="submit"
                                             :disabled="sendingThreadReply || !threadDraft.trim()"
-                                            style="background-color: #007a5a;"
-                                            class="rounded-lg px-2.5 py-1 text-xs font-medium text-white transition hover:opacity-90 disabled:opacity-40"
+                                            class="rounded-xl bg-slate-900 px-3 py-1 text-xs font-semibold text-white transition hover:bg-slate-800 disabled:bg-slate-100 disabled:text-slate-400"
                                             x-text="sendingThreadReply ? 'Sending...' : 'Reply'"
                                         ></button>
                                     </div>
@@ -3347,31 +3375,31 @@
         role="dialog"
         aria-modal="true"
         aria-label="Forward message"
-        class="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-[2px]"
+        class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/25 p-4 backdrop-blur-[2px]"
     >
-        <div @click.away="closeForwardModal()" class="w-full max-w-md rounded-2xl border border-white/10 bg-[#1e2025] p-5 shadow-2xl">
+        <div @click.away="closeForwardModal()" class="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl">
             <div class="flex items-center justify-between">
-                <h3 class="text-sm font-semibold text-white">Forward message</h3>
-                <button type="button" @click="closeForwardModal()" class="rounded-lg p-1 text-zinc-400 hover:bg-white/10 hover:text-white" aria-label="Close forward modal">&times;</button>
+                <h3 class="text-sm font-semibold text-slate-900">Forward message</h3>
+                <button type="button" @click="closeForwardModal()" class="rounded-lg p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-900" aria-label="Close forward modal">&times;</button>
             </div>
 
             <!-- Original Message Preview Card -->
-            <div x-show="forwardingMessage" class="mt-3 rounded-xl border border-white/10 border-l-2 border-l-indigo-400/70 bg-[#15171b] p-3">
+            <div x-show="forwardingMessage" class="mt-3 rounded-xl border border-slate-200 border-l-2 border-l-indigo-400/70 bg-slate-50 p-3">
                 <div class="flex items-center justify-between gap-2">
                     <div class="flex items-center gap-2 min-w-0">
                         <span
                             :style="`background-color: ${avatarColor(forwardPreviewAuthorId())}`"
-                            class="flex h-5 w-5 shrink-0 items-center justify-center rounded text-[9px] font-semibold text-white"
+                            class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[9px] font-semibold text-white"
                             x-text="forwardPreviewAuthorInitials()"
                         ></span>
-                        <span class="truncate text-xs font-semibold text-white" x-text="forwardPreviewAuthorName()"></span>
+                        <span class="truncate text-xs font-semibold text-slate-900" x-text="forwardPreviewAuthorName()"></span>
                     </div>
-                    <span class="shrink-0 text-[10px] text-zinc-500" x-text="formatLocalDateLabel(forwardPreviewTimestamp()) + ' · ' + formatLocalTime(forwardPreviewTimestamp())"></span>
+                    <span class="shrink-0 text-[10px] text-slate-400" x-text="formatLocalDateLabel(forwardPreviewTimestamp()) + ' · ' + formatLocalTime(forwardPreviewTimestamp())"></span>
                 </div>
-                <p class="mt-1.5 line-clamp-4 whitespace-pre-wrap break-words text-xs text-zinc-300" x-text="forwardPreviewBody()"></p>
+                <p class="mt-1.5 line-clamp-4 whitespace-pre-wrap break-words text-xs text-slate-600" x-text="forwardPreviewBody()"></p>
                 <div x-show="forwardPreviewAttachments().length > 0" class="mt-2 flex flex-wrap gap-1.5">
                     <template x-for="(att, idx) in forwardPreviewAttachments()" :key="'fwd-att-' + idx">
-                        <span class="inline-flex items-center gap-1 rounded border border-white/10 bg-white/[0.04] px-2 py-0.5 text-[10px] text-zinc-300" x-text="att.name || att.filename || 'Attachment'"></span>
+                        <span class="inline-flex items-center gap-1 rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] text-slate-600" x-text="att.name || att.filename || 'Attachment'"></span>
                     </template>
                 </div>
             </div>
@@ -3383,7 +3411,7 @@
                 maxlength="5000"
                 placeholder="Add a note (optional)..."
                 aria-label="Forward note"
-                class="mt-3 w-full resize-none rounded-xl border border-white/10 bg-[#15171b] px-3 py-2 text-xs text-white placeholder-zinc-500 focus:border-white/25 focus:outline-none"
+                class="mt-3 w-full resize-none rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900 placeholder-slate-400 focus:border-slate-400 focus:bg-white focus:outline-none"
             ></textarea>
 
             <!-- Target Channel / DM / Group Picker -->
@@ -3392,7 +3420,7 @@
                 x-model="forwardTargetQuery"
                 placeholder="Search channels, people, or group chats..."
                 aria-label="Filter forward targets"
-                class="mt-2 w-full rounded-xl border border-white/10 bg-[#15171b] px-3 py-2 text-xs text-white placeholder-zinc-500 focus:border-white/25 focus:outline-none"
+                class="mt-2 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900 placeholder-slate-400 focus:border-slate-400 focus:bg-white focus:outline-none"
             />
             <div class="relay-scroll mt-2 max-h-44 space-y-1 overflow-y-auto">
                 <template x-for="tgt in forwardTargets()" :key="'fwd-' + tgt.type + '-' + tgt.id">
@@ -3401,26 +3429,26 @@
                         :disabled="forwardingBusy"
                         @click="selectedForwardTarget = tgt; forwardError = ''"
                         :class="selectedForwardTarget && selectedForwardTarget.type === tgt.type && selectedForwardTarget.id === tgt.id
-                            ? 'border-indigo-400/60 bg-indigo-500/20 text-white'
-                            : 'border-transparent text-zinc-200 hover:bg-white/10'"
+                            ? 'border-indigo-300 bg-indigo-50 text-slate-900'
+                            : 'border-transparent text-slate-700 hover:bg-slate-100'"
                         class="flex w-full items-center justify-between rounded-lg border px-3 py-2 text-left text-xs transition disabled:opacity-50"
                     >
                         <span class="truncate font-medium" x-text="tgt.label"></span>
-                        <span class="shrink-0 text-[10px] text-zinc-400" x-text="tgt.kindLabel"></span>
+                        <span class="shrink-0 text-[10px] text-slate-500" x-text="tgt.kindLabel"></span>
                     </button>
                 </template>
-                <p x-show="forwardTargets().length === 0" class="py-4 text-center text-xs text-zinc-500">No matching conversations</p>
+                <p x-show="forwardTargets().length === 0" class="py-4 text-center text-xs text-slate-400">No matching conversations</p>
             </div>
 
-            <p x-show="forwardError" class="mt-2 text-xs text-red-400" x-text="forwardError"></p>
+            <p x-show="forwardError" class="mt-2 text-xs text-red-600" x-text="forwardError"></p>
 
             <div class="mt-4 flex items-center justify-end gap-2">
-                <button type="button" @click="closeForwardModal()" class="rounded-xl border border-white/10 px-3.5 py-1.5 text-xs text-zinc-300 hover:bg-white/5">Cancel</button>
+                <button type="button" @click="closeForwardModal()" class="rounded-xl border border-slate-200 px-3.5 py-1.5 text-xs text-slate-600 hover:bg-slate-50">Cancel</button>
                 <button
                     type="button"
                     :disabled="!selectedForwardTarget || forwardingBusy"
                     @click="submitForwardMessage(selectedForwardTarget)"
-                    style="background-color: #007a5a;"
+                    style="background-color: var(--relay-primary);"
                     class="rounded-xl px-3.5 py-1.5 text-xs font-medium text-white transition hover:opacity-90 disabled:opacity-40"
                     x-text="forwardingBusy ? 'Forwarding...' : 'Forward'"
                 ></button>
@@ -3433,26 +3461,26 @@
         x-show="showCustomScheduleModal"
         x-cloak
         x-transition.opacity.duration.150ms
-        class="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-[2px]"
+        class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/25 p-4 backdrop-blur-[2px]"
     >
-        <div @click.away="showCustomScheduleModal = false; reschedulingItem = null; customScheduleError = ''" class="w-full max-w-sm rounded-2xl border border-white/10 bg-[#1e2025] p-5 shadow-2xl">
-            <h3 class="text-sm font-semibold text-white" x-text="reschedulingItem ? 'Reschedule message' : 'Schedule message'"></h3>
-            <p class="mt-1 text-xs text-zinc-400" x-text="'Choose a date and time (' + localTimezoneName() + ').'"></p>
+        <div @click.away="showCustomScheduleModal = false; reschedulingItem = null; customScheduleError = ''" class="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl">
+            <h3 class="text-sm font-semibold text-slate-900" x-text="reschedulingItem ? 'Reschedule message' : 'Schedule message'"></h3>
+            <p class="mt-1 text-xs text-slate-500" x-text="'Choose a date and time (' + localTimezoneName() + ').'"></p>
             <input
                 type="datetime-local"
                 x-model="customScheduleAt"
                 :min="minScheduleLocalDateTime()"
                 @input="customScheduleError = ''"
                 aria-label="Schedule date and time"
-                class="mt-3 w-full rounded-xl border border-white/10 bg-[#15171b] px-3 py-2 text-sm text-white focus:border-white/25 focus:outline-none"
+                class="mt-3 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 focus:border-slate-400 focus:bg-white focus:outline-none"
             />
-            <p x-show="customScheduleError" class="mt-2 text-xs text-red-400" x-text="customScheduleError"></p>
+            <p x-show="customScheduleError" class="mt-2 text-xs text-red-600" x-text="customScheduleError"></p>
             <div class="mt-4 flex justify-end gap-2">
-                <button type="button" @click="showCustomScheduleModal = false; reschedulingItem = null; customScheduleError = ''" class="rounded-xl border border-white/10 px-3.5 py-1.5 text-xs text-zinc-300 hover:bg-white/5">Cancel</button>
+                <button type="button" @click="showCustomScheduleModal = false; reschedulingItem = null; customScheduleError = ''" class="rounded-xl border border-slate-200 px-3.5 py-1.5 text-xs text-slate-600 hover:bg-slate-50">Cancel</button>
                 <button
                     type="button"
                     @click="submitCustomScheduleModal()"
-                    style="background-color: #007a5a;"
+                    style="background-color: var(--relay-primary);"
                     class="rounded-xl px-3.5 py-1.5 text-xs font-medium text-white hover:opacity-90"
                     x-text="reschedulingItem ? 'Reschedule' : 'Schedule'"
                 ></button>
@@ -3468,13 +3496,13 @@
         role="dialog"
         aria-modal="true"
         aria-label="Set message reminder"
-        class="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-[2px]"
+        class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/25 p-4 backdrop-blur-[2px]"
     >
-        <div @click.away="closeCustomReminderModal()" class="w-full max-w-sm rounded-2xl border border-white/10 bg-[#1e2025] p-5 shadow-2xl">
-            <h3 class="text-sm font-semibold text-white">Remind me about this</h3>
-            <p class="mt-1 text-xs text-zinc-400" x-text="'Choose when to be notified (' + localTimezoneName() + ').'"></p>
-            <div x-show="remindingMessage" class="mt-2.5 rounded-xl border border-white/10 bg-[#15171b] p-2.5 text-xs text-zinc-300">
-                <span class="font-semibold text-white" x-text="remindingMessage?.sender?.name || 'User'"></span>:
+        <div @click.away="closeCustomReminderModal()" class="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl">
+            <h3 class="text-sm font-semibold text-slate-900">Remind me about this</h3>
+            <p class="mt-1 text-xs text-slate-500" x-text="'Choose when to be notified (' + localTimezoneName() + ').'"></p>
+            <div x-show="remindingMessage" class="mt-2.5 rounded-xl border border-slate-200 bg-slate-50 p-2.5 text-xs text-slate-600">
+                <span class="font-semibold text-slate-900" x-text="remindingMessage?.sender?.name || 'User'"></span>:
                 <span class="line-clamp-2" x-text="remindingMessage?.body || (remindingMessage?.forward_metadata?.body || '')"></span>
             </div>
             <input
@@ -3483,16 +3511,16 @@
                 :min="minScheduleLocalDateTime()"
                 @input="customReminderError = ''"
                 aria-label="Reminder date and time"
-                class="mt-3 w-full rounded-xl border border-white/10 bg-[#15171b] px-3 py-2 text-sm text-white focus:border-white/25 focus:outline-none"
+                class="mt-3 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 focus:border-slate-400 focus:bg-white focus:outline-none"
             />
-            <p x-show="customReminderError" class="mt-2 text-xs text-red-400" x-text="customReminderError"></p>
+            <p x-show="customReminderError" class="mt-2 text-xs text-red-600" x-text="customReminderError"></p>
             <div class="mt-4 flex justify-end gap-2">
-                <button type="button" @click="closeCustomReminderModal()" class="rounded-xl border border-white/10 px-3.5 py-1.5 text-xs text-zinc-300 hover:bg-white/5">Cancel</button>
+                <button type="button" @click="closeCustomReminderModal()" class="rounded-xl border border-slate-200 px-3.5 py-1.5 text-xs text-slate-600 hover:bg-slate-50">Cancel</button>
                 <button
                     type="button"
                     :disabled="savingReminder"
                     @click="submitCustomReminderModal()"
-                    style="background-color: #007a5a;"
+                    style="background-color: var(--relay-primary);"
                     class="rounded-xl px-3.5 py-1.5 text-xs font-medium text-white hover:opacity-90 disabled:opacity-50"
                     x-text="savingReminder ? 'Saving...' : 'Set reminder'"
                 ></button>
@@ -3510,18 +3538,18 @@
         x-transition:leave="transition ease-in duration-100"
         x-transition:leave-start="opacity-100"
         x-transition:leave-end="opacity-0"
-        class="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-[2px]"
+        class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/25 p-4 backdrop-blur-[2px]"
     >
         <div
             @click.away="showChannelModal = false"
             x-transition:enter="transition ease-out duration-150"
             x-transition:enter-start="opacity-0 scale-95"
             x-transition:enter-end="opacity-100 scale-100"
-            class="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#1e2025] shadow-2xl"
+            class="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl"
         >
-            <div class="flex items-center justify-between border-b border-white/[0.08] px-5 py-3.5">
-                <h3 class="text-sm font-semibold text-white" x-text="channelForm.id ? 'Channel settings' : 'Create a channel'"></h3>
-                <button @click="showChannelModal = false" class="rounded-lg p-1 text-zinc-400 transition hover:bg-white/10 hover:text-white">
+            <div class="flex items-center justify-between border-b border-slate-100 px-5 py-3.5">
+                <h3 class="text-sm font-semibold text-slate-900" x-text="channelForm.id ? 'Channel settings' : 'Create a channel'"></h3>
+                <button @click="showChannelModal = false" class="rounded-lg p-1 text-slate-500 transition hover:bg-slate-100 hover:text-slate-900">
                     <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
                     </svg>
@@ -3529,37 +3557,37 @@
             </div>
             <form @submit.prevent="saveChannel()" class="relay-scroll flex-1 overflow-y-auto p-5 space-y-4">
                 <div>
-                    <label class="block text-xs font-medium text-zinc-400">Name</label>
+                    <label class="block text-xs font-medium text-slate-500">Name</label>
                     <input
                         type="text"
                         required
                         x-model="channelForm.name"
                         placeholder="e.g. announcements, dev-team"
-                        class="mt-1.5 w-full rounded-xl border border-white/10 bg-white/[0.05] px-3.5 py-2 text-sm text-white placeholder-zinc-500 focus:border-white/25 focus:outline-none"
+                        class="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm text-slate-900 placeholder-slate-400 focus:border-slate-400 focus:bg-white focus:outline-none"
                     />
                 </div>
 
                 <div>
-                    <label class="block text-xs font-medium text-zinc-400">Description</label>
+                    <label class="block text-xs font-medium text-slate-500">Description</label>
                     <input
                         type="text"
                         x-model="channelForm.description"
                         placeholder="What is this channel about?"
-                        class="mt-1.5 w-full rounded-xl border border-white/10 bg-white/[0.05] px-3.5 py-2 text-sm text-white placeholder-zinc-500 focus:border-white/25 focus:outline-none"
+                        class="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm text-slate-900 placeholder-slate-400 focus:border-slate-400 focus:bg-white focus:outline-none"
                     />
                 </div>
 
                 <div class="grid grid-cols-2 gap-3">
                     <div>
-                        <label class="block text-xs font-medium text-zinc-400">Visibility</label>
-                        <select x-model="channelForm.visibility" class="mt-1.5 w-full rounded-xl border border-white/10 bg-[#15171b] px-3 py-2 text-sm text-white focus:border-white/25 focus:outline-none">
+                        <label class="block text-xs font-medium text-slate-500">Visibility</label>
+                        <select x-model="channelForm.visibility" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 focus:border-slate-400 focus:bg-white focus:outline-none">
                             <option value="public">Public (Everyone)</option>
                             <option value="private">Private (Permissions)</option>
                         </select>
                     </div>
                     <div>
-                        <label class="block text-xs font-medium text-zinc-400">Who can post</label>
-                        <select x-model="channelForm.post_policy" class="mt-1.5 w-full rounded-xl border border-white/10 bg-[#15171b] px-3 py-2 text-sm text-white focus:border-white/25 focus:outline-none">
+                        <label class="block text-xs font-medium text-slate-500">Who can post</label>
+                        <select x-model="channelForm.post_policy" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 focus:border-slate-400 focus:bg-white focus:outline-none">
                             <option value="all_members">All Members</option>
                             <option value="admins_only">Admins Only</option>
                             <option value="selected">Selected Permissions</option>
@@ -3568,24 +3596,24 @@
                 </div>
 
                 <!-- Granular Permissions -->
-                <div x-show="channelForm.visibility === 'private' || channelForm.post_policy === 'selected'" class="border-t border-white/[0.08] pt-4">
+                <div x-show="channelForm.visibility === 'private' || channelForm.post_policy === 'selected'" class="border-t border-slate-100 pt-4">
                     <div class="mb-2.5 flex items-center justify-between">
-                        <span class="text-xs font-medium text-zinc-300">Access &amp; posting rules</span>
-                        <button type="button" @click="addPermissionRow()" class="text-xs font-medium text-indigo-400 hover:text-indigo-300">
+                        <span class="text-xs font-medium text-slate-600">Access &amp; posting rules</span>
+                        <button type="button" @click="addPermissionRow()" class="text-xs font-medium text-indigo-600 hover:text-indigo-700">
                             + Add rule
                         </button>
                     </div>
 
                     <div class="space-y-2">
                         <template x-for="(perm, idx) in channelForm.permissions" :key="'perm-' + idx">
-                            <div class="flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] p-2">
-                                <select x-model="perm.target_type" class="rounded-lg border border-white/10 bg-[#15171b] px-2 py-1 text-xs text-white">
+                            <div class="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 p-2">
+                                <select x-model="perm.target_type" class="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-xs text-slate-900">
                                     <option value="role">Role</option>
                                     <option value="department">Department</option>
                                     <option value="user">User</option>
                                 </select>
 
-                                <select x-model.number="perm.target_id" class="flex-1 rounded-lg border border-white/10 bg-[#15171b] px-2 py-1 text-xs text-white">
+                                <select x-model.number="perm.target_id" class="flex-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-xs text-slate-900">
                                     <option value="">Select...</option>
                                     <template x-if="perm.target_type === 'role'">
                                         <template x-for="r in roles" :key="'r-' + r.id">
@@ -3604,14 +3632,14 @@
                                     </template>
                                 </select>
 
-                                <label class="flex items-center gap-1 text-xs text-zinc-300">
-                                    <input type="checkbox" x-model="perm.can_view" class="rounded border-white/20 bg-transparent" /> View
+                                <label class="flex items-center gap-1 text-xs text-slate-600">
+                                    <input type="checkbox" x-model="perm.can_view" class="rounded border-slate-300 bg-white text-indigo-600" /> View
                                 </label>
-                                <label class="flex items-center gap-1 text-xs text-zinc-300">
-                                    <input type="checkbox" x-model="perm.can_post" class="rounded border-white/20 bg-transparent" /> Post
+                                <label class="flex items-center gap-1 text-xs text-slate-600">
+                                    <input type="checkbox" x-model="perm.can_post" class="rounded border-slate-300 bg-white text-indigo-600" /> Post
                                 </label>
 
-                                <button type="button" @click="channelForm.permissions.splice(idx, 1)" class="px-1 text-sm text-zinc-500 hover:text-red-400">
+                                <button type="button" @click="channelForm.permissions.splice(idx, 1)" class="px-1 text-sm text-slate-400 hover:text-red-400">
                                     &times;
                                 </button>
                             </div>
@@ -3619,17 +3647,17 @@
                     </div>
                 </div>
 
-                <div class="flex items-center justify-between border-t border-white/[0.08] pt-4">
+                <div class="flex items-center justify-between border-t border-slate-100 pt-4">
                     <button
                         x-show="channelForm.id"
                         type="button"
                         @click="archiveChannel(channelForm.id)"
-                        class="text-xs font-medium text-red-400 hover:text-red-300"
+                        class="text-xs font-medium text-red-600 hover:text-red-700"
                     >
                         Archive channel
                     </button>
                     <div class="ml-auto flex items-center gap-2">
-                        <button type="button" @click="showChannelModal = false" class="rounded-xl border border-white/10 px-4 py-2 text-xs font-medium text-zinc-300 transition hover:bg-white/5">
+                        <button type="button" @click="showChannelModal = false" class="rounded-xl border border-slate-200 px-4 py-2 text-xs font-medium text-slate-600 transition hover:bg-slate-50">
                             Cancel
                         </button>
                         <button
@@ -3653,14 +3681,14 @@
         role="dialog"
         aria-modal="true"
         aria-label="Settings and preferences"
-        class="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-[2px]"
+        class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/25 p-4 backdrop-blur-[2px]"
     >
-        <div @click.away="closeSettingsPage()" class="flex h-[min(86vh,650px)] w-full max-w-3xl overflow-hidden rounded-2xl border border-white/10 bg-[#1e2025] shadow-2xl">
+        <div @click.away="closeSettingsPage()" class="flex h-[min(86vh,650px)] w-full max-w-3xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
             <!-- Settings Left Side Tabs -->
-            <aside class="flex w-48 shrink-0 flex-col border-r border-white/[0.08] bg-[#15171b] p-3 sm:w-52" aria-label="Settings sections">
+            <aside class="flex w-48 shrink-0 flex-col border-r border-slate-100 bg-slate-50 p-3 sm:w-52" aria-label="Settings sections">
                 <div class="mb-3 px-2.5 pt-1">
-                    <h2 class="text-sm font-bold text-white">Settings</h2>
-                    <p class="text-[11px] text-zinc-500" x-text="workspace.name || 'Workspace'"></p>
+                    <h2 class="text-sm font-bold text-slate-900">Settings</h2>
+                    <p class="text-[11px] text-slate-400" x-text="workspace.name || 'Workspace'"></p>
                 </div>
                 <nav class="space-y-1 flex-1" role="tablist" aria-orientation="vertical">
                     <template x-for="tab in [
@@ -3675,82 +3703,82 @@
                             role="tab"
                             :aria-selected="settingsTab === tab.key"
                             @click="openSettingsPage(tab.key)"
-                            :class="settingsTab === tab.key ? 'bg-white/12 text-white font-semibold' : 'text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-200'"
+                            :class="settingsTab === tab.key ? 'bg-white text-slate-900 font-semibold shadow-2xs ring-1 ring-slate-200/80' : 'text-slate-500 hover:bg-slate-100 hover:text-slate-800'"
                             class="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs transition"
                             x-text="tab.label"
                         ></button>
                     </template>
                 </nav>
-                <div class="border-t border-white/[0.08] pt-2">
+                <div class="border-t border-slate-100 pt-2">
                     <button
                         type="button"
                         @click="closeSettingsPage()"
-                        class="w-full rounded-lg px-2.5 py-1.5 text-left text-[11px] text-zinc-400 transition hover:bg-white/5 hover:text-white"
+                        class="w-full rounded-lg px-2.5 py-1.5 text-left text-[11px] text-slate-500 transition hover:bg-slate-50 hover:text-slate-900"
                     >Close (Esc)</button>
                 </div>
             </aside>
 
             <!-- Settings Right Content Panel -->
             <div class="flex flex-1 flex-col overflow-hidden">
-                <div class="flex items-center justify-between border-b border-white/[0.08] px-6 py-3.5">
+                <div class="flex items-center justify-between border-b border-slate-100 px-6 py-3.5">
                     <h3
-                        class="text-sm font-semibold text-white"
+                        class="text-sm font-semibold text-slate-900"
                         x-text="settingsTab === 'general' ? 'General Preferences' : (settingsTab === 'theme' ? 'Themes & Colors' : (settingsTab === 'profile' ? 'Profile' : (settingsTab === 'notifications' ? 'Notifications & Status' : 'Workspace & Account')))"
                     ></h3>
-                    <button type="button" @click="closeSettingsPage()" class="rounded-lg p-1 text-zinc-400 transition hover:bg-white/10 hover:text-white" aria-label="Close settings">&times;</button>
+                    <button type="button" @click="closeSettingsPage()" class="rounded-lg p-1 text-slate-500 transition hover:bg-slate-100 hover:text-slate-900" aria-label="Close settings">&times;</button>
                 </div>
 
                 <div class="relay-scroll flex-1 overflow-y-auto p-6 space-y-5">
-                    <p x-show="settingsError" class="rounded-xl border border-red-500/30 bg-red-950/30 px-3 py-2 text-xs text-red-300" x-text="settingsError"></p>
+                    <p x-show="settingsError" class="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700" x-text="settingsError"></p>
 
                     <!-- TAB 1: GENERAL -->
                     <section x-show="settingsTab === 'general'" class="space-y-4">
-                        <div class="rounded-xl border border-white/10 bg-[#15171b] p-4 space-y-3">
-                            <h4 class="text-xs font-semibold uppercase tracking-wide text-zinc-400">Display &amp; Formatting</h4>
+                        <div class="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-3">
+                            <h4 class="text-xs font-semibold uppercase tracking-wide text-slate-500">Display &amp; Formatting</h4>
                             <div class="flex items-center justify-between gap-4">
                                 <div>
-                                    <p class="text-xs font-medium text-white">Time format</p>
-                                    <p class="text-[11px] text-zinc-400">Choose how message timestamps are shown</p>
+                                    <p class="text-xs font-medium text-slate-900">Time format</p>
+                                    <p class="text-[11px] text-slate-500">Choose how message timestamps are shown</p>
                                 </div>
-                                <select x-model="generalSettings.time_format" class="rounded-lg border border-white/10 bg-[#1e2025] px-2.5 py-1.5 text-xs text-white">
+                                <select x-model="generalSettings.time_format" class="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900">
                                     <option value="12h">12-hour (e.g. 2:30 PM)</option>
                                     <option value="24h">24-hour (e.g. 14:30)</option>
                                 </select>
                             </div>
                             <label class="flex items-center justify-between gap-4 cursor-pointer">
                                 <div>
-                                    <p class="text-xs font-medium text-white">Compact message density</p>
-                                    <p class="text-[11px] text-zinc-400">Tighter vertical spacing between messages</p>
+                                    <p class="text-xs font-medium text-slate-900">Compact message density</p>
+                                    <p class="text-[11px] text-slate-500">Tighter vertical spacing between messages</p>
                                 </div>
-                                <input type="checkbox" x-model="generalSettings.compact_mode" class="h-4 w-4 rounded border-white/20 bg-transparent" />
+                                <input type="checkbox" x-model="generalSettings.compact_mode" class="h-4 w-4 rounded border-slate-300 bg-white text-indigo-600" />
                             </label>
                             <label class="flex items-center justify-between gap-4 cursor-pointer">
                                 <div>
-                                    <p class="text-xs font-medium text-white">Show formatting toolbar</p>
-                                    <p class="text-[11px] text-zinc-400">Display bold, italic, link, and list buttons in the composer</p>
+                                    <p class="text-xs font-medium text-slate-900">Show formatting toolbar</p>
+                                    <p class="text-[11px] text-slate-500">Display bold, italic, link, and list buttons in the composer</p>
                                 </div>
-                                <input type="checkbox" x-model="generalSettings.show_formatting_bar" @change="showFormattingBar = generalSettings.show_formatting_bar" class="h-4 w-4 rounded border-white/20 bg-transparent" />
+                                <input type="checkbox" x-model="generalSettings.show_formatting_bar" @change="showFormattingBar = generalSettings.show_formatting_bar" class="h-4 w-4 rounded border-slate-300 bg-white text-indigo-600" />
                             </label>
                         </div>
 
-                        <div class="rounded-xl border border-white/10 bg-[#15171b] p-4 space-y-3">
-                            <h4 class="text-xs font-semibold uppercase tracking-wide text-zinc-400">Messaging Behavior</h4>
+                        <div class="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-3">
+                            <h4 class="text-xs font-semibold uppercase tracking-wide text-slate-500">Messaging Behavior</h4>
                             <label class="flex items-center justify-between gap-4 cursor-pointer">
                                 <div>
-                                    <p class="text-xs font-medium text-white">Press Enter to send</p>
-                                    <p class="text-[11px] text-zinc-400">When disabled, use Ctrl/Cmd+Enter to send messages</p>
+                                    <p class="text-xs font-medium text-slate-900">Press Enter to send</p>
+                                    <p class="text-[11px] text-slate-500">When disabled, use Ctrl/Cmd+Enter to send messages</p>
                                 </div>
-                                <input type="checkbox" x-model="generalSettings.enter_to_send" class="h-4 w-4 rounded border-white/20 bg-transparent" />
+                                <input type="checkbox" x-model="generalSettings.enter_to_send" class="h-4 w-4 rounded border-slate-300 bg-white text-indigo-600" />
                             </label>
                         </div>
 
-                        <div class="rounded-xl border border-white/10 bg-[#15171b] p-4 space-y-2">
-                            <h4 class="text-xs font-semibold uppercase tracking-wide text-zinc-400">Keyboard Shortcuts</h4>
-                            <div class="grid grid-cols-2 gap-2 text-[11px] text-zinc-300">
-                                <div class="flex items-center justify-between rounded-lg bg-white/[0.03] px-2.5 py-1.5"><span>Global search</span><kbd class="rounded bg-white/10 px-1.5 py-0.5 font-mono text-[10px]">Ctrl+K</kbd></div>
-                                <div class="flex items-center justify-between rounded-lg bg-white/[0.03] px-2.5 py-1.5"><span>Mark unread</span><kbd class="rounded bg-white/10 px-1.5 py-0.5 font-mono text-[10px]">U</kbd></div>
-                                <div class="flex items-center justify-between rounded-lg bg-white/[0.03] px-2.5 py-1.5"><span>Copy link</span><kbd class="rounded bg-white/10 px-1.5 py-0.5 font-mono text-[10px]">L</kbd></div>
-                                <div class="flex items-center justify-between rounded-lg bg-white/[0.03] px-2.5 py-1.5"><span>Save message</span><kbd class="rounded bg-white/10 px-1.5 py-0.5 font-mono text-[10px]">Ctrl+Shift+S</kbd></div>
+                        <div class="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-2">
+                            <h4 class="text-xs font-semibold uppercase tracking-wide text-slate-500">Keyboard Shortcuts</h4>
+                            <div class="grid grid-cols-2 gap-2 text-[11px] text-slate-600">
+                                <div class="flex items-center justify-between rounded-lg border border-slate-200/70 bg-white px-2.5 py-1.5"><span>Global search</span><kbd class="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px]">Ctrl+K</kbd></div>
+                                <div class="flex items-center justify-between rounded-lg border border-slate-200/70 bg-white px-2.5 py-1.5"><span>Mark unread</span><kbd class="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px]">U</kbd></div>
+                                <div class="flex items-center justify-between rounded-lg border border-slate-200/70 bg-white px-2.5 py-1.5"><span>Copy link</span><kbd class="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px]">L</kbd></div>
+                                <div class="flex items-center justify-between rounded-lg border border-slate-200/70 bg-white px-2.5 py-1.5"><span>Save message</span><kbd class="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px]">Ctrl+Shift+S</kbd></div>
                             </div>
                         </div>
 
@@ -3769,50 +3797,50 @@
                     <!-- TAB 2: THEMES & COLORS -->
                     <section x-show="settingsTab === 'theme'" class="space-y-4">
                         <div>
-                            <h4 class="text-xs font-semibold uppercase tracking-wide text-zinc-400">Slack-Style Presets</h4>
+                            <h4 class="text-xs font-semibold uppercase tracking-wide text-slate-500">Theme Presets</h4>
                             <div class="mt-2.5 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
                                 <template x-for="preset in themePresets" :key="'tp-' + preset.id">
                                     <button
                                         type="button"
                                         @click="selectThemePreset(preset)"
-                                        :class="themeForm.preset === preset.id ? 'border-white/50 bg-white/10 ring-1 ring-white/30' : 'border-white/10 bg-[#15171b] hover:border-white/25'"
+                                        :class="themeForm.preset === preset.id ? 'border-slate-900 bg-slate-100/80 ring-1 ring-slate-900/10' : 'border-slate-200 bg-slate-50 hover:border-slate-300'"
                                         class="flex items-center gap-2.5 rounded-xl border p-2.5 text-left transition"
                                     >
                                         <span class="flex shrink-0 -space-x-1">
-                                            <span :style="{ backgroundColor: preset.sidebar_bg }" class="h-5 w-5 rounded-full border border-white/20"></span>
-                                            <span :style="{ backgroundColor: preset.primary_color }" class="h-5 w-5 rounded-full border border-white/20"></span>
-                                            <span :style="{ backgroundColor: preset.accent_color }" class="h-5 w-5 rounded-full border border-white/20"></span>
+                                            <span :style="{ backgroundColor: preset.sidebar_bg }" class="h-5 w-5 rounded-full border border-black/15"></span>
+                                            <span :style="{ backgroundColor: preset.primary_color }" class="h-5 w-5 rounded-full border border-black/15"></span>
+                                            <span :style="{ backgroundColor: preset.accent_color }" class="h-5 w-5 rounded-full border border-black/15"></span>
                                         </span>
-                                        <span class="truncate text-xs font-medium text-white" x-text="preset.name"></span>
+                                        <span class="truncate text-xs font-medium text-slate-900" x-text="preset.name"></span>
                                     </button>
                                 </template>
                             </div>
                         </div>
 
                         <!-- Custom Color Pickers -->
-                        <div class="rounded-xl border border-white/10 bg-[#15171b] p-4 space-y-3">
+                        <div class="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-3">
                             <div class="flex items-center justify-between">
-                                <h4 class="text-xs font-semibold uppercase tracking-wide text-zinc-400">Custom Theme Colors</h4>
-                                <button type="button" @click="resetThemeToDefault()" class="text-[11px] font-medium text-indigo-300 hover:text-indigo-200">Reset to default</button>
+                                <h4 class="text-xs font-semibold uppercase tracking-wide text-slate-500">Custom Theme Colors</h4>
+                                <button type="button" @click="resetThemeToDefault()" class="text-[11px] font-medium text-indigo-600 hover:text-indigo-700">Reset to default</button>
                             </div>
                             <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
                                 <template x-for="field in [
                                     { key: 'sidebar_bg', label: 'Workspace & rail background' },
-                                    { key: 'sidebar_text', label: 'Sidebar text' },
-                                    { key: 'primary_color', label: 'Active channel & primary buttons' },
-                                    { key: 'accent_color', label: 'Badges & highlights' }
+                                    { key: 'sidebar_text', label: 'Rail icons & text' },
+                                    { key: 'primary_color', label: 'Primary buttons & workspace tile' },
+                                    { key: 'accent_color', label: 'Unread badges & highlights' }
                                 ]" :key="'tf-' + field.key">
-                                    <div class="flex items-center justify-between gap-2 rounded-lg border border-white/[0.08] bg-[#1e2025] px-3 py-2">
-                                        <span class="text-xs text-zinc-300" x-text="field.label"></span>
+                                    <div class="flex items-center justify-between gap-2 rounded-lg border border-slate-200/80 bg-white px-3 py-2">
+                                        <span class="text-xs text-slate-600" x-text="field.label"></span>
                                         <div class="flex items-center gap-2">
                                             <input
                                                 type="color"
                                                 x-model="themeForm[field.key]"
                                                 @input="themeForm.preset = 'custom'; applyThemeVariables(themeForm)"
                                                 :aria-label="field.label"
-                                                class="h-6 w-7 cursor-pointer rounded border border-white/10 bg-transparent p-0"
+                                                class="h-6 w-7 cursor-pointer rounded border border-slate-200 bg-transparent p-0"
                                             />
-                                            <span class="font-mono text-[11px] uppercase text-zinc-400" x-text="themeForm[field.key]"></span>
+                                            <span class="font-mono text-[11px] uppercase text-slate-500" x-text="themeForm[field.key]"></span>
                                         </div>
                                     </div>
                                 </template>
@@ -3820,11 +3848,11 @@
                         </div>
 
                         <!-- Live Mini Preview -->
-                        <div class="overflow-hidden rounded-xl border border-white/10">
+                        <div class="overflow-hidden rounded-xl border border-slate-200">
                             <div :style="{ backgroundColor: themeForm.sidebar_bg, color: themeForm.sidebar_text }" class="flex items-center justify-between px-4 py-2.5">
                                 <div class="flex items-center gap-2">
                                     <span :style="{ backgroundColor: themeForm.primary_color }" class="rounded-md px-2 py-0.5 text-xs font-semibold text-white"># general</span>
-                                    <span class="text-xs opacity-80">Live theme preview</span>
+                                    <span class="text-xs opacity-85">Live theme preview</span>
                                 </div>
                                 <span :style="{ backgroundColor: themeForm.accent_color }" class="rounded-full px-2 py-0.5 text-[10px] font-semibold text-white">3 unread</span>
                             </div>
@@ -3845,28 +3873,28 @@
                     <!-- TAB 3: PROFILE -->
                     <section x-show="settingsTab === 'profile'">
                         <form @submit.prevent="saveProfile()" class="space-y-4">
-                            <div class="flex items-center gap-4 rounded-xl border border-white/10 bg-[#15171b] p-4">
+                            <div class="flex items-center gap-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
                                 <div class="relative shrink-0">
                                     <template x-if="profileForm.avatarPreview || (currentUser.avatar && !profileForm.removeAvatar)">
-                                        <img :src="profileForm.avatarPreview || currentUser.avatar" :alt="currentUser.name" class="h-16 w-16 rounded-2xl object-cover ring-1 ring-white/15" />
+                                        <img :src="profileForm.avatarPreview || currentUser.avatar" :alt="currentUser.name" class="h-16 w-16 rounded-2xl object-cover ring-1 ring-slate-200" />
                                     </template>
                                     <template x-if="!profileForm.avatarPreview && (!currentUser.avatar || profileForm.removeAvatar)">
                                         <div
                                             :style="`background-color: ${avatarColor(currentUser.id)}`"
-                                            class="flex h-16 w-16 items-center justify-center rounded-2xl text-lg font-bold text-white ring-1 ring-white/15"
+                                            class="flex h-16 w-16 items-center justify-center rounded-2xl text-lg font-bold text-white ring-1 ring-slate-200"
                                             x-text="currentUser.initials"
                                         ></div>
                                     </template>
                                     <span
-                                        :class="presenceDotClass(currentUser.id, 'border-[#15171b]')"
+                                        :class="presenceDotClass(currentUser.id, 'border-white')"
                                         class="absolute -bottom-0.5 -right-0.5 h-3.5 w-3.5 rounded-full border-2"
                                     ></span>
                                 </div>
                                 <div class="min-w-0 flex-1 space-y-1.5">
-                                    <p class="truncate text-sm font-semibold text-white" x-text="currentUser.name"></p>
-                                    <p class="truncate text-xs text-zinc-400" x-text="currentUser.email || ''"></p>
+                                    <p class="truncate text-sm font-semibold text-slate-900" x-text="currentUser.name"></p>
+                                    <p class="truncate text-xs text-slate-500" x-text="currentUser.email || ''"></p>
                                     <div class="flex flex-wrap items-center gap-2 pt-0.5">
-                                        <label class="cursor-pointer rounded-lg border border-white/10 bg-white/[0.05] px-2.5 py-1 text-[11px] font-medium text-zinc-200 transition hover:bg-white/10">
+                                        <label class="cursor-pointer rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 transition hover:bg-slate-100">
                                             Upload photo
                                             <input type="file" accept="image/*" class="hidden" @change="handleAvatarSelected($event)" />
                                         </label>
@@ -3874,7 +3902,7 @@
                                             x-show="currentUser.avatar || profileForm.avatarPreview"
                                             type="button"
                                             @click="removeAvatarPreview()"
-                                            class="rounded-lg px-2 py-1 text-[11px] text-zinc-400 transition hover:bg-red-500/10 hover:text-red-400"
+                                            class="rounded-lg px-2 py-1 text-[11px] text-slate-500 transition hover:bg-red-50 hover:text-red-600"
                                         >
                                             Remove
                                         </button>
@@ -3883,24 +3911,24 @@
                             </div>
 
                             <div>
-                                <label class="block text-xs font-medium text-zinc-400">Display name</label>
+                                <label class="block text-xs font-medium text-slate-500">Display name</label>
                                 <input
                                     type="text"
                                     required
                                     maxlength="80"
                                     x-model="profileForm.displayName"
-                                    class="mt-1.5 w-full rounded-xl border border-white/10 bg-[#15171b] px-3.5 py-2 text-sm text-white placeholder-zinc-500 focus:border-white/25 focus:outline-none"
+                                    class="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm text-slate-900 placeholder-slate-400 focus:border-slate-400 focus:outline-none"
                                 />
                             </div>
 
-                            <div class="rounded-xl border border-white/[0.08] bg-[#15171b] p-3 text-xs text-zinc-300 space-y-1">
+                            <div class="rounded-xl border border-slate-100 bg-slate-50 p-3 text-xs text-slate-600 space-y-1">
                                 <div class="flex items-center justify-between">
-                                    <span class="text-zinc-500">Presence</span>
-                                    <span class="capitalize font-medium text-white" x-text="presenceLabel(currentUser.id)"></span>
+                                    <span class="text-slate-400">Presence</span>
+                                    <span class="capitalize font-medium text-slate-900" x-text="presenceLabel(currentUser.id)"></span>
                                 </div>
                                 <div class="flex items-center justify-between">
-                                    <span class="text-zinc-500">Role</span>
-                                    <span class="font-medium text-white" x-text="currentUser.is_admin ? 'Workspace Admin' : 'Member'"></span>
+                                    <span class="text-slate-400">Role</span>
+                                    <span class="font-medium text-slate-900" x-text="currentUser.is_admin ? 'Workspace Admin' : 'Member'"></span>
                                 </div>
                             </div>
 
@@ -3918,20 +3946,20 @@
 
                     <!-- TAB 4: NOTIFICATIONS & STATUS -->
                     <section x-show="settingsTab === 'notifications'" class="space-y-4">
-                        <div class="rounded-xl border border-white/10 bg-[#15171b] p-4 space-y-3">
-                            <h4 class="text-xs font-semibold uppercase tracking-wide text-zinc-400">Availability</h4>
+                        <div class="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-3">
+                            <h4 class="text-xs font-semibold uppercase tracking-wide text-slate-500">Availability</h4>
                             <div class="flex flex-wrap gap-2">
-                                <button type="button" @click="setAvailability('active')" :class="userPresence(currentUser.id) === 'active' ? 'border-emerald-400/50 bg-emerald-500/20 text-emerald-200' : 'border-white/10 text-zinc-300 hover:bg-white/5'" class="rounded-lg border px-3 py-1.5 text-xs font-medium transition">Active</button>
-                                <button type="button" @click="setAvailability('away')" :class="userPresence(currentUser.id) === 'away' ? 'border-amber-400/50 bg-amber-500/20 text-amber-200' : 'border-white/10 text-zinc-300 hover:bg-white/5'" class="rounded-lg border px-3 py-1.5 text-xs font-medium transition">Away</button>
+                                <button type="button" @click="setAvailability('active')" :class="userPresence(currentUser.id) === 'active' ? 'border-emerald-300 bg-emerald-50 text-emerald-700' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'" class="rounded-lg border px-3 py-1.5 text-xs font-medium transition">Active</button>
+                                <button type="button" @click="setAvailability('away')" :class="userPresence(currentUser.id) === 'away' ? 'border-amber-300 bg-amber-50 text-amber-700' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'" class="rounded-lg border px-3 py-1.5 text-xs font-medium transition">Away</button>
                             </div>
                         </div>
 
-                        <div class="rounded-xl border border-white/10 bg-[#15171b] p-4 space-y-3">
-                            <h4 class="text-xs font-semibold uppercase tracking-wide text-zinc-400">Custom Status</h4>
+                        <div class="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-3">
+                            <h4 class="text-xs font-semibold uppercase tracking-wide text-slate-500">Custom Status</h4>
                             <div class="flex items-center gap-2">
-                                <input type="text" maxlength="16" x-model="statusForm.emoji" placeholder="😊" class="w-12 rounded-lg border border-white/10 bg-[#1e2025] px-2 py-1.5 text-center text-sm text-white" />
-                                <input type="text" maxlength="100" x-model="statusForm.text" placeholder="What's your status?" class="flex-1 rounded-lg border border-white/10 bg-[#1e2025] px-3 py-1.5 text-xs text-white" />
-                                <select x-model="statusForm.expiresIn" class="rounded-lg border border-white/10 bg-[#1e2025] px-2 py-1.5 text-xs text-white">
+                                <input type="text" maxlength="16" x-model="statusForm.emoji" placeholder="😊" class="w-12 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-center text-sm text-slate-900" />
+                                <input type="text" maxlength="100" x-model="statusForm.text" placeholder="What's your status?" class="flex-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900" />
+                                <select x-model="statusForm.expiresIn" class="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-900">
                                     <option value="never">Don't clear</option>
                                     <option value="30m">30 min</option>
                                     <option value="1h">1 hour</option>
@@ -3941,37 +3969,37 @@
                             </div>
                             <div class="flex flex-wrap gap-1.5">
                                 <template x-for="preset in statusPresets" :key="'st-set-' + preset.text">
-                                    <button type="button" @click="statusForm.emoji = preset.emoji; statusForm.text = preset.text" class="rounded-lg border border-white/10 bg-white/[0.04] px-2 py-1 text-[11px] text-zinc-300 hover:bg-white/10" x-text="preset.emoji + ' ' + preset.text"></button>
+                                    <button type="button" @click="statusForm.emoji = preset.emoji; statusForm.text = preset.text" class="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] text-slate-600 hover:bg-slate-100" x-text="preset.emoji + ' ' + preset.text"></button>
                                 </template>
                             </div>
                             <div class="flex justify-end gap-2">
-                                <button type="button" @click="clearCustomStatus()" class="rounded-lg border border-white/10 px-3 py-1.5 text-xs text-zinc-300 hover:bg-white/5">Clear status</button>
+                                <button type="button" @click="clearCustomStatus()" class="rounded-lg border border-slate-200 px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-50">Clear status</button>
                                 <button type="button" @click="saveCustomStatus()" style="background-color: var(--relay-primary);" class="rounded-lg px-3 py-1.5 text-xs font-medium text-white hover:opacity-90">Save status</button>
                             </div>
                         </div>
 
-                        <div class="rounded-xl border border-white/10 bg-[#15171b] p-4 space-y-2.5">
+                        <div class="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-2.5">
                             <div class="flex items-center justify-between">
-                                <h4 class="text-xs font-semibold uppercase tracking-wide text-zinc-400">Pause Notifications (Do Not Disturb)</h4>
-                                <span x-show="isNotificationsPaused(currentUser.id)" class="rounded-full bg-amber-500/20 px-2 py-0.5 text-[10px] font-medium text-amber-200">Paused</span>
+                                <h4 class="text-xs font-semibold uppercase tracking-wide text-slate-500">Pause Notifications (Do Not Disturb)</h4>
+                                <span x-show="isNotificationsPaused(currentUser.id)" class="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-700 ring-1 ring-amber-200">Paused</span>
                             </div>
                             <div class="flex flex-wrap gap-2">
-                                <button type="button" @click="pauseNotifications('30m')" class="rounded-lg border border-white/10 px-2.5 py-1 text-xs text-zinc-200 hover:bg-white/10">30 minutes</button>
-                                <button type="button" @click="pauseNotifications('1h')" class="rounded-lg border border-white/10 px-2.5 py-1 text-xs text-zinc-200 hover:bg-white/10">1 hour</button>
-                                <button type="button" @click="pauseNotifications('2h')" class="rounded-lg border border-white/10 px-2.5 py-1 text-xs text-zinc-200 hover:bg-white/10">2 hours</button>
-                                <button type="button" @click="pauseNotifications('tomorrow')" class="rounded-lg border border-white/10 px-2.5 py-1 text-xs text-zinc-200 hover:bg-white/10">Until tomorrow</button>
-                                <button x-show="isNotificationsPaused(currentUser.id)" type="button" @click="pauseNotifications('resume')" class="rounded-lg border border-emerald-500/30 bg-emerald-500/15 px-2.5 py-1 text-xs font-medium text-emerald-200 hover:bg-emerald-500/25">Resume</button>
+                                <button type="button" @click="pauseNotifications('30m')" class="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-700 hover:bg-slate-100">30 minutes</button>
+                                <button type="button" @click="pauseNotifications('1h')" class="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-700 hover:bg-slate-100">1 hour</button>
+                                <button type="button" @click="pauseNotifications('2h')" class="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-700 hover:bg-slate-100">2 hours</button>
+                                <button type="button" @click="pauseNotifications('tomorrow')" class="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-700 hover:bg-slate-100">Until tomorrow</button>
+                                <button x-show="isNotificationsPaused(currentUser.id)" type="button" @click="pauseNotifications('resume')" class="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700 hover:bg-emerald-100">Resume</button>
                             </div>
                         </div>
                     </section>
 
                     <!-- TAB 5: WORKSPACE -->
                     <section x-show="settingsTab === 'workspace'" class="space-y-4">
-                        <div class="rounded-xl border border-white/10 bg-[#15171b] p-4 space-y-2">
-                            <h4 class="text-xs font-semibold uppercase tracking-wide text-zinc-400">Workspace Overview</h4>
-                            <div class="flex items-center justify-between text-xs"><span class="text-zinc-400">Workspace name</span><span class="font-medium text-white" x-text="workspace.name || 'Relay'"></span></div>
-                            <div x-show="workspace.domain" class="flex items-center justify-between text-xs"><span class="text-zinc-400">Domain</span><span class="text-zinc-200" x-text="workspace.domain"></span></div>
-                            <div class="flex items-center justify-between text-xs"><span class="text-zinc-400">Members</span><span class="text-zinc-200" x-text="(workspace.member_count || 0) + ' total · ' + (workspace.online_count || 0) + ' online'"></span></div>
+                        <div class="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-2">
+                            <h4 class="text-xs font-semibold uppercase tracking-wide text-slate-500">Workspace Overview</h4>
+                            <div class="flex items-center justify-between text-xs"><span class="text-slate-500">Workspace name</span><span class="font-medium text-slate-900" x-text="workspace.name || 'Relay'"></span></div>
+                            <div x-show="workspace.domain" class="flex items-center justify-between text-xs"><span class="text-slate-500">Domain</span><span class="text-slate-700" x-text="workspace.domain"></span></div>
+                            <div class="flex items-center justify-between text-xs"><span class="text-slate-500">Members</span><span class="text-slate-700" x-text="(workspace.member_count || 0) + ' total · ' + (workspace.online_count || 0) + ' online'"></span></div>
                         </div>
 
                         <div class="flex flex-wrap gap-2">
@@ -3979,17 +4007,17 @@
                                 x-show="currentUser.can_invite"
                                 type="button"
                                 @click="closeSettingsPage(); openInviteModal()"
-                                class="rounded-xl border border-white/10 bg-[#15171b] px-4 py-2 text-xs font-medium text-zinc-200 transition hover:bg-white/10"
+                                class="rounded-xl border border-slate-200 bg-slate-50 px-4 py-2 text-xs font-medium text-slate-700 transition hover:bg-slate-100"
                             >Manage invitations</button>
                             <button
                                 type="button"
                                 @click="closeSettingsPage(); openBrowseChannelsModal()"
-                                class="rounded-xl border border-white/10 bg-[#15171b] px-4 py-2 text-xs font-medium text-zinc-200 transition hover:bg-white/10"
+                                class="rounded-xl border border-slate-200 bg-slate-50 px-4 py-2 text-xs font-medium text-slate-700 transition hover:bg-slate-100"
                             >Browse channels</button>
                             <button
                                 type="button"
                                 @click="signOut()"
-                                class="ml-auto rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-2 text-xs font-medium text-red-300 transition hover:bg-red-500/20"
+                                class="ml-auto rounded-xl border border-red-200 bg-red-50 px-4 py-2 text-xs font-medium text-red-700 transition hover:bg-red-100"
                             >Sign out</button>
                         </div>
                     </section>
@@ -4006,12 +4034,12 @@
         role="dialog"
         aria-modal="true"
         aria-label="View and edit profile"
-        class="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-[2px]"
+        class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/25 p-4 backdrop-blur-[2px]"
     >
-        <div @click.away="showProfileModal = false" class="w-full max-w-md overflow-hidden rounded-2xl border border-white/10 bg-[#1e2025] shadow-2xl">
-            <div class="flex items-center justify-between border-b border-white/[0.08] px-5 py-3.5">
-                <h3 class="text-sm font-semibold text-white">Profile</h3>
-                <button type="button" @click="showProfileModal = false" class="rounded-lg p-1 text-zinc-400 transition hover:bg-white/10 hover:text-white" aria-label="Close profile modal">
+        <div @click.away="showProfileModal = false" class="w-full max-w-md overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+            <div class="flex items-center justify-between border-b border-slate-100 px-5 py-3.5">
+                <h3 class="text-sm font-semibold text-slate-900">Profile</h3>
+                <button type="button" @click="showProfileModal = false" class="rounded-lg p-1 text-slate-500 transition hover:bg-slate-100 hover:text-slate-900" aria-label="Close profile modal">
                     <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
                     </svg>
@@ -4021,25 +4049,25 @@
                 <div class="flex items-center gap-4">
                     <div class="relative shrink-0">
                         <template x-if="profileForm.avatarPreview || (currentUser.avatar && !profileForm.removeAvatar)">
-                            <img :src="profileForm.avatarPreview || currentUser.avatar" :alt="currentUser.name" class="h-16 w-16 rounded-2xl object-cover ring-1 ring-white/15" />
+                            <img :src="profileForm.avatarPreview || currentUser.avatar" :alt="currentUser.name" class="h-16 w-16 rounded-2xl object-cover ring-1 ring-slate-200" />
                         </template>
                         <template x-if="!profileForm.avatarPreview && (!currentUser.avatar || profileForm.removeAvatar)">
                             <div
                                 :style="`background-color: ${avatarColor(currentUser.id)}`"
-                                class="flex h-16 w-16 items-center justify-center rounded-2xl text-lg font-bold text-white ring-1 ring-white/15"
+                                class="flex h-16 w-16 items-center justify-center rounded-2xl text-lg font-bold text-white ring-1 ring-slate-200"
                                 x-text="currentUser.initials"
                             ></div>
                         </template>
                         <span
-                            :class="presenceDotClass(currentUser.id, 'border-[#1e2025]')"
+                            :class="presenceDotClass(currentUser.id, 'border-white')"
                             class="absolute -bottom-0.5 -right-0.5 h-3.5 w-3.5 rounded-full border-2"
                         ></span>
                     </div>
                     <div class="min-w-0 flex-1 space-y-1.5">
-                        <p class="truncate text-sm font-semibold text-white" x-text="currentUser.name"></p>
-                        <p class="truncate text-xs text-zinc-400" x-text="currentUser.email || ''"></p>
+                        <p class="truncate text-sm font-semibold text-slate-900" x-text="currentUser.name"></p>
+                        <p class="truncate text-xs text-slate-500" x-text="currentUser.email || ''"></p>
                         <div class="flex flex-wrap items-center gap-2 pt-0.5">
-                            <label class="cursor-pointer rounded-lg border border-white/10 bg-white/[0.05] px-2.5 py-1 text-[11px] font-medium text-zinc-200 transition hover:bg-white/10">
+                            <label class="cursor-pointer rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-700 transition hover:bg-slate-100">
                                 Upload photo
                                 <input type="file" accept="image/*" class="hidden" @change="handleAvatarSelected($event)" />
                             </label>
@@ -4047,7 +4075,7 @@
                                 x-show="currentUser.avatar || profileForm.avatarPreview"
                                 type="button"
                                 @click="removeAvatarPreview()"
-                                class="rounded-lg px-2 py-1 text-[11px] text-zinc-400 transition hover:bg-red-500/10 hover:text-red-400"
+                                class="rounded-lg px-2 py-1 text-[11px] text-slate-500 transition hover:bg-red-50 hover:text-red-600"
                             >
                                 Remove
                             </button>
@@ -4056,33 +4084,33 @@
                 </div>
 
                 <div>
-                    <label class="block text-xs font-medium text-zinc-400">Display name</label>
+                    <label class="block text-xs font-medium text-slate-500">Display name</label>
                     <input
                         type="text"
                         required
                         maxlength="80"
                         x-model="profileForm.displayName"
-                        class="mt-1.5 w-full rounded-xl border border-white/10 bg-white/[0.05] px-3.5 py-2 text-sm text-white placeholder-zinc-500 focus:border-white/25 focus:outline-none"
+                        class="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm text-slate-900 placeholder-slate-400 focus:border-slate-400 focus:bg-white focus:outline-none"
                     />
                 </div>
 
-                <div class="rounded-xl border border-white/[0.08] bg-[#15171b] p-3 text-xs text-zinc-300 space-y-1">
+                <div class="rounded-xl border border-slate-100 bg-slate-50 p-3 text-xs text-slate-600 space-y-1">
                     <div class="flex items-center justify-between">
-                        <span class="text-zinc-500">Presence</span>
-                        <span class="capitalize font-medium text-white" x-text="presenceLabel(currentUser.id)"></span>
+                        <span class="text-slate-400">Presence</span>
+                        <span class="capitalize font-medium text-slate-900" x-text="presenceLabel(currentUser.id)"></span>
                     </div>
                     <div class="flex items-center justify-between">
-                        <span class="text-zinc-500">Role</span>
-                        <span class="font-medium text-white" x-text="currentUser.is_admin ? 'Workspace Admin' : 'Member'"></span>
+                        <span class="text-slate-400">Role</span>
+                        <span class="font-medium text-slate-900" x-text="currentUser.is_admin ? 'Workspace Admin' : 'Member'"></span>
                     </div>
                     <div x-show="currentUser.status_text || currentUser.status_emoji" class="flex items-center justify-between">
-                        <span class="text-zinc-500">Status</span>
-                        <span class="truncate font-medium text-white" x-text="((currentUser.status_emoji || '') + ' ' + (currentUser.status_text || '')).trim()"></span>
+                        <span class="text-slate-400">Status</span>
+                        <span class="truncate font-medium text-slate-900" x-text="((currentUser.status_emoji || '') + ' ' + (currentUser.status_text || '')).trim()"></span>
                     </div>
                 </div>
 
                 <div class="flex justify-end gap-2 pt-1">
-                    <button type="button" @click="showProfileModal = false" class="rounded-xl border border-white/10 px-4 py-2 text-xs font-medium text-zinc-300 hover:bg-white/5">Cancel</button>
+                    <button type="button" @click="showProfileModal = false" class="rounded-xl border border-slate-200 px-4 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50">Cancel</button>
                     <button
                         type="submit"
                         :disabled="savingProfile"
@@ -4104,12 +4132,12 @@
         role="dialog"
         aria-modal="true"
         aria-label="Set a status"
-        class="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-[2px]"
+        class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/25 p-4 backdrop-blur-[2px]"
     >
-        <div @click.away="showStatusModal = false" class="w-full max-w-md overflow-hidden rounded-2xl border border-white/10 bg-[#1e2025] shadow-2xl">
-            <div class="flex items-center justify-between border-b border-white/[0.08] px-5 py-3.5">
-                <h3 class="text-sm font-semibold text-white">Set a status</h3>
-                <button type="button" @click="showStatusModal = false" class="rounded-lg p-1 text-zinc-400 transition hover:bg-white/10 hover:text-white" aria-label="Close status modal">
+        <div @click.away="showStatusModal = false" class="w-full max-w-md overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+            <div class="flex items-center justify-between border-b border-slate-100 px-5 py-3.5">
+                <h3 class="text-sm font-semibold text-slate-900">Set a status</h3>
+                <button type="button" @click="showStatusModal = false" class="rounded-lg p-1 text-slate-500 transition hover:bg-slate-100 hover:text-slate-900" aria-label="Close status modal">
                     <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
                     </svg>
@@ -4123,7 +4151,7 @@
                         x-model="statusForm.emoji"
                         placeholder="🙂"
                         aria-label="Status emoji"
-                        class="w-14 rounded-xl border border-white/10 bg-white/[0.05] px-2 py-2 text-center text-base text-white focus:border-white/25 focus:outline-none"
+                        class="w-14 rounded-xl border border-slate-200 bg-slate-50 px-2 py-2 text-center text-base text-slate-900 focus:border-slate-400 focus:bg-white focus:outline-none"
                     />
                     <input
                         type="text"
@@ -4131,18 +4159,18 @@
                         x-model="statusForm.text"
                         placeholder="What's your status?"
                         aria-label="Status text"
-                        class="flex-1 rounded-xl border border-white/10 bg-white/[0.05] px-3.5 py-2 text-sm text-white placeholder-zinc-500 focus:border-white/25 focus:outline-none"
+                        class="flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm text-slate-900 placeholder-slate-400 focus:border-slate-400 focus:bg-white focus:outline-none"
                     />
                 </div>
 
                 <div class="space-y-1.5">
-                    <p class="text-[11px] font-medium text-zinc-400">Suggestions</p>
+                    <p class="text-[11px] font-medium text-slate-500">Suggestions</p>
                     <div class="flex flex-wrap gap-1.5">
                         <template x-for="preset in statusPresets" :key="preset.text">
                             <button
                                 type="button"
                                 @click="statusForm.emoji = preset.emoji; statusForm.text = preset.text"
-                                class="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-[#15171b] px-2.5 py-1 text-xs text-zinc-300 transition hover:border-white/25 hover:text-white"
+                                class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs text-slate-600 transition hover:border-slate-300 hover:bg-slate-100 hover:text-slate-900"
                             >
                                 <span x-text="preset.emoji"></span>
                                 <span x-text="preset.text"></span>
@@ -4152,8 +4180,8 @@
                 </div>
 
                 <div>
-                    <label class="block text-xs font-medium text-zinc-400">Clear after</label>
-                    <select x-model="statusForm.expiresIn" class="mt-1.5 w-full rounded-xl border border-white/10 bg-[#15171b] px-3 py-2 text-sm text-white focus:border-white/25 focus:outline-none">
+                    <label class="block text-xs font-medium text-slate-500">Clear after</label>
+                    <select x-model="statusForm.expiresIn" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 focus:border-slate-400 focus:bg-white focus:outline-none">
                         <option value="never">Don't clear</option>
                         <option value="30m">30 minutes</option>
                         <option value="1h">1 hour</option>
@@ -4167,15 +4195,15 @@
                     <button
                         type="button"
                         @click="clearCustomStatus(); showStatusModal = false"
-                        class="text-xs font-medium text-zinc-400 hover:text-white"
+                        class="text-xs font-medium text-slate-500 hover:text-slate-900"
                     >
                         Clear status
                     </button>
                     <div class="flex items-center gap-2">
-                        <button type="button" @click="showStatusModal = false" class="rounded-xl border border-white/10 px-4 py-2 text-xs font-medium text-zinc-300 hover:bg-white/5">Cancel</button>
+                        <button type="button" @click="showStatusModal = false" class="rounded-xl border border-slate-200 px-4 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50">Cancel</button>
                         <button
                             type="submit"
-                            style="background-color: #007a5a;"
+                            style="background-color: var(--relay-primary);"
                             class="rounded-xl px-4 py-2 text-xs font-medium text-white transition hover:opacity-90"
                         >
                             Save
@@ -4194,12 +4222,12 @@
         role="dialog"
         aria-modal="true"
         aria-label="Invite people to workspace"
-        class="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-[2px]"
+        class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/25 p-4 backdrop-blur-[2px]"
     >
-        <div @click.away="showInviteModal = false" class="flex max-h-[90vh] w-full max-w-md flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#1e2025] shadow-2xl">
-            <div class="flex items-center justify-between border-b border-white/[0.08] px-5 py-3.5">
-                <h3 class="text-sm font-semibold text-white" x-text="'Invite people to ' + (workspace.name || 'Relay')"></h3>
-                <button type="button" @click="showInviteModal = false" class="rounded-lg p-1 text-zinc-400 transition hover:bg-white/10 hover:text-white" aria-label="Close invite modal">
+        <div @click.away="showInviteModal = false" class="flex max-h-[90vh] w-full max-w-md flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+            <div class="flex items-center justify-between border-b border-slate-100 px-5 py-3.5">
+                <h3 class="text-sm font-semibold text-slate-900" x-text="'Invite people to ' + (workspace.name || 'Relay')"></h3>
+                <button type="button" @click="showInviteModal = false" class="rounded-lg p-1 text-slate-500 transition hover:bg-slate-100 hover:text-slate-900" aria-label="Close invite modal">
                     <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
                     </svg>
@@ -4207,48 +4235,48 @@
             </div>
             <form @submit.prevent="submitInvite()" class="relay-scroll flex-1 overflow-y-auto p-5 space-y-4">
                 <div>
-                    <label class="block text-xs font-medium text-zinc-400">Email address</label>
+                    <label class="block text-xs font-medium text-slate-500">Email address</label>
                     <input
                         type="email"
                         required
                         x-model="inviteForm.email"
                         placeholder="colleague@company.com"
-                        class="mt-1.5 w-full rounded-xl border border-white/10 bg-white/[0.05] px-3.5 py-2 text-sm text-white placeholder-zinc-500 focus:border-white/25 focus:outline-none"
+                        class="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm text-slate-900 placeholder-slate-400 focus:border-slate-400 focus:bg-white focus:outline-none"
                     />
                 </div>
 
                 <div>
-                    <label class="block text-xs font-medium text-zinc-400">Role</label>
-                    <select x-model="inviteForm.role" class="mt-1.5 w-full rounded-xl border border-white/10 bg-[#15171b] px-3 py-2 text-sm text-white focus:border-white/25 focus:outline-none">
+                    <label class="block text-xs font-medium text-slate-500">Role</label>
+                    <select x-model="inviteForm.role" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 focus:border-slate-400 focus:bg-white focus:outline-none">
                         <option value="member">Member</option>
                         <option value="admin">Admin</option>
                     </select>
                 </div>
 
                 <div>
-                    <label class="block text-xs font-medium text-zinc-400">Note (optional)</label>
+                    <label class="block text-xs font-medium text-slate-500">Note (optional)</label>
                     <input
                         type="text"
                         maxlength="500"
                         x-model="inviteForm.note"
                         placeholder="Welcome to the team workspace!"
-                        class="mt-1.5 w-full rounded-xl border border-white/10 bg-white/[0.05] px-3.5 py-2 text-sm text-white placeholder-zinc-500 focus:border-white/25 focus:outline-none"
+                        class="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm text-slate-900 placeholder-slate-400 focus:border-slate-400 focus:bg-white focus:outline-none"
                     />
                 </div>
 
-                <div x-show="pendingInvites.length > 0" class="border-t border-white/[0.08] pt-3 space-y-2">
-                    <p class="text-[11px] font-medium text-zinc-400">Recent invitations</p>
+                <div x-show="pendingInvites.length > 0" class="border-t border-slate-100 pt-3 space-y-2">
+                    <p class="text-[11px] font-medium text-slate-500">Recent invitations</p>
                     <template x-for="inv in pendingInvites" :key="'inv-' + inv.id">
-                        <div class="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-[#15171b] px-3 py-2 text-xs">
+                        <div class="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs">
                             <div class="min-w-0">
-                                <p class="truncate font-medium text-white" x-text="inv.email"></p>
-                                <p class="text-[10px] capitalize text-zinc-400" x-text="inv.role + ' · ' + inv.status"></p>
+                                <p class="truncate font-medium text-slate-900" x-text="inv.email"></p>
+                                <p class="text-[10px] capitalize text-slate-500" x-text="inv.role + ' · ' + inv.status"></p>
                             </div>
                             <button
                                 x-show="inv.status === 'pending'"
                                 type="button"
                                 @click="revokeInvite(inv)"
-                                class="shrink-0 rounded-md px-2 py-1 text-[11px] text-zinc-400 hover:bg-red-500/15 hover:text-red-400"
+                                class="shrink-0 rounded-md px-2 py-1 text-[11px] text-slate-500 hover:bg-red-50 hover:text-red-600"
                             >
                                 Revoke
                             </button>
@@ -4257,11 +4285,11 @@
                 </div>
 
                 <div class="flex justify-end gap-2 pt-1">
-                    <button type="button" @click="showInviteModal = false" class="rounded-xl border border-white/10 px-4 py-2 text-xs font-medium text-zinc-300 hover:bg-white/5">Close</button>
+                    <button type="button" @click="showInviteModal = false" class="rounded-xl border border-slate-200 px-4 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50">Close</button>
                     <button
                         type="submit"
                         :disabled="sendingInvite"
-                        style="background-color: #007a5a;"
+                        style="background-color: var(--relay-primary);"
                         class="rounded-xl px-4 py-2 text-xs font-medium text-white transition hover:opacity-90 disabled:opacity-50"
                     >
                         Send invite
@@ -4279,59 +4307,59 @@
         role="dialog"
         aria-modal="true"
         aria-label="Browse channels"
-        class="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-[2px]"
+        class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/25 p-4 backdrop-blur-[2px]"
     >
-        <div @click.away="showBrowseChannelsModal = false" class="flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#1e2025] shadow-2xl">
-            <div class="flex items-center justify-between border-b border-white/[0.08] px-5 py-3.5">
+        <div @click.away="showBrowseChannelsModal = false" class="flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+            <div class="flex items-center justify-between border-b border-slate-100 px-5 py-3.5">
                 <div>
-                    <h3 class="text-sm font-semibold text-white">Browse channels</h3>
-                    <p class="text-[11px] text-zinc-400">Discover and join public or permitted private channels.</p>
+                    <h3 class="text-sm font-semibold text-slate-900">Browse channels</h3>
+                    <p class="text-[11px] text-slate-500">Discover and join public or permitted private channels.</p>
                 </div>
-                <button type="button" @click="showBrowseChannelsModal = false" class="rounded-lg p-1 text-zinc-400 transition hover:bg-white/10 hover:text-white" aria-label="Close browse channels modal">
+                <button type="button" @click="showBrowseChannelsModal = false" class="rounded-lg p-1 text-slate-500 transition hover:bg-slate-100 hover:text-slate-900" aria-label="Close browse channels modal">
                     <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
                     </svg>
                 </button>
             </div>
 
-            <div class="border-b border-white/[0.08] px-5 py-3 space-y-2.5">
+            <div class="border-b border-slate-100 px-5 py-3 space-y-2.5">
                 <input
                     type="text"
                     x-model="browseChannelQuery"
                     placeholder="Search channels by name or description..."
-                    class="w-full rounded-xl border border-white/10 bg-white/[0.05] px-3.5 py-2 text-sm text-white placeholder-zinc-500 focus:border-white/25 focus:outline-none"
+                    class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm text-slate-900 placeholder-slate-400 focus:border-slate-400 focus:bg-white focus:outline-none"
                 />
                 <div class="flex flex-wrap items-center gap-1.5">
-                    <button type="button" @click="browseChannelFilter = 'all'" :class="browseChannelFilter === 'all' ? 'bg-white/15 text-white' : 'text-zinc-400 hover:bg-white/[0.06]'" class="rounded-lg px-2.5 py-1 text-xs font-medium transition">All</button>
-                    <button type="button" @click="browseChannelFilter = 'public'" :class="browseChannelFilter === 'public' ? 'bg-white/15 text-white' : 'text-zinc-400 hover:bg-white/[0.06]'" class="rounded-lg px-2.5 py-1 text-xs font-medium transition">Public</button>
-                    <button type="button" @click="browseChannelFilter = 'private'" :class="browseChannelFilter === 'private' ? 'bg-white/15 text-white' : 'text-zinc-400 hover:bg-white/[0.06]'" class="rounded-lg px-2.5 py-1 text-xs font-medium transition">Private</button>
-                    <button type="button" @click="browseChannelFilter = 'joined'" :class="browseChannelFilter === 'joined' ? 'bg-white/15 text-white' : 'text-zinc-400 hover:bg-white/[0.06]'" class="rounded-lg px-2.5 py-1 text-xs font-medium transition">Joined</button>
+                    <button type="button" @click="browseChannelFilter = 'all'" :class="browseChannelFilter === 'all' ? 'bg-slate-900 text-white' : 'text-slate-500 hover:bg-slate-100'" class="rounded-lg px-2.5 py-1 text-xs font-medium transition">All</button>
+                    <button type="button" @click="browseChannelFilter = 'public'" :class="browseChannelFilter === 'public' ? 'bg-slate-900 text-white' : 'text-slate-500 hover:bg-slate-100'" class="rounded-lg px-2.5 py-1 text-xs font-medium transition">Public</button>
+                    <button type="button" @click="browseChannelFilter = 'private'" :class="browseChannelFilter === 'private' ? 'bg-slate-900 text-white' : 'text-slate-500 hover:bg-slate-100'" class="rounded-lg px-2.5 py-1 text-xs font-medium transition">Private</button>
+                    <button type="button" @click="browseChannelFilter = 'joined'" :class="browseChannelFilter === 'joined' ? 'bg-slate-900 text-white' : 'text-slate-500 hover:bg-slate-100'" class="rounded-lg px-2.5 py-1 text-xs font-medium transition">Joined</button>
                 </div>
             </div>
 
             <div class="relay-scroll flex-1 overflow-y-auto p-4 space-y-2">
-                <div x-show="loadingBrowseChannels" class="py-12 text-center text-xs text-zinc-400">
+                <div x-show="loadingBrowseChannels" class="py-12 text-center text-xs text-slate-500">
                     Loading channels...
                 </div>
 
-                <div x-show="!loadingBrowseChannels && browseChannelsError" class="rounded-xl border border-red-500/30 bg-red-950/30 p-4 text-center">
-                    <p class="text-xs text-red-200" x-text="browseChannelsError"></p>
-                    <button type="button" @click="loadBrowseChannels()" class="mt-2 rounded-lg border border-white/10 px-3 py-1 text-xs text-white hover:bg-white/10">Retry</button>
+                <div x-show="!loadingBrowseChannels && browseChannelsError" class="rounded-xl border border-red-200 bg-red-50 p-4 text-center">
+                    <p class="text-xs text-red-700" x-text="browseChannelsError"></p>
+                    <button type="button" @click="loadBrowseChannels()" class="mt-2 rounded-lg border border-red-200 bg-white px-3 py-1 text-xs text-red-700 hover:bg-red-50">Retry</button>
                 </div>
 
                 <template x-if="!loadingBrowseChannels && !browseChannelsError">
                     <div class="space-y-2">
                         <template x-for="ch in filteredBrowseChannels()" :key="'br-ch-' + ch.id">
-                            <div class="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#15171b] px-4 py-3 transition hover:border-white/20">
+                            <div class="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 transition hover:border-slate-300 hover:bg-white">
                                 <div class="min-w-0 flex-1">
                                     <div class="flex items-center gap-2">
-                                        <span class="font-mono text-sm text-zinc-400" x-text="ch.visibility === 'private' ? '🔒' : '#'"></span>
-                                        <span class="truncate text-sm font-semibold text-white" x-text="ch.name"></span>
-                                        <span x-show="ch.visibility === 'private'" class="rounded bg-white/10 px-1.5 py-0.5 text-[10px] text-zinc-300">Private</span>
-                                        <span x-show="ch.is_member" class="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-medium text-emerald-300">Joined</span>
+                                        <span class="font-mono text-sm text-slate-500" x-text="ch.visibility === 'private' ? '🔒' : '#'"></span>
+                                        <span class="truncate text-sm font-semibold text-slate-900" x-text="ch.name"></span>
+                                        <span x-show="ch.visibility === 'private'" class="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-600">Private</span>
+                                        <span x-show="ch.is_member" class="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700">Joined</span>
                                     </div>
-                                    <p class="mt-0.5 truncate text-xs text-zinc-400" x-text="ch.description || 'No description'"></p>
-                                    <p class="mt-1 text-[11px] text-zinc-500">
+                                    <p class="mt-0.5 truncate text-xs text-slate-500" x-text="ch.description || 'No description'"></p>
+                                    <p class="mt-1 text-[11px] text-slate-400">
                                         <span x-text="(ch.member_count || 0) + ' member' + ((ch.member_count || 0) === 1 ? '' : 's')"></span>
                                         <span x-show="ch.member_role"> &middot; <span class="capitalize" x-text="ch.member_role"></span></span>
                                     </p>
@@ -4343,14 +4371,14 @@
                                             <button
                                                 type="button"
                                                 @click="openChannelFromBrowser(ch)"
-                                                class="rounded-lg border border-white/10 px-3 py-1.5 text-xs font-medium text-zinc-200 transition hover:bg-white/10"
+                                                class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-100"
                                             >
                                                 Open
                                             </button>
                                             <button
                                                 type="button"
                                                 @click="openLeaveChannelModal(ch)"
-                                                class="rounded-lg border border-white/10 px-3 py-1.5 text-xs font-medium text-zinc-400 transition hover:border-red-500/30 hover:bg-red-500/10 hover:text-red-300"
+                                                class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-500 transition hover:border-red-200 hover:bg-red-50 hover:text-red-600"
                                             >
                                                 Leave
                                             </button>
@@ -4361,7 +4389,7 @@
                                             type="button"
                                             :disabled="channelActionLoadingId === ch.id"
                                             @click="joinChannel(ch)"
-                                            style="background-color: #007a5a;"
+                                            style="background-color: var(--relay-primary);"
                                             class="rounded-lg px-3.5 py-1.5 text-xs font-medium text-white transition hover:opacity-90 disabled:opacity-50"
                                             x-text="channelActionLoadingId === ch.id ? 'Joining...' : 'Join'"
                                         ></button>
@@ -4370,15 +4398,15 @@
                             </div>
                         </template>
 
-                        <div x-show="filteredBrowseChannels().length === 0" class="py-10 text-center text-xs text-zinc-500">
+                        <div x-show="filteredBrowseChannels().length === 0" class="py-10 text-center text-xs text-slate-400">
                             No channels match your filter.
                         </div>
                     </div>
                 </template>
             </div>
 
-            <div class="flex items-center justify-between border-t border-white/[0.08] px-5 py-3">
-                <span class="text-[11px] text-zinc-500" x-text="browsableChannels.length + ' accessible channel(s)'"></span>
+            <div class="flex items-center justify-between border-t border-slate-100 px-5 py-3">
+                <span class="text-[11px] text-slate-400" x-text="browsableChannels.length + ' accessible channel(s)'"></span>
                 <div class="flex items-center gap-2">
                     <button
                         x-show="currentUser.is_admin"
@@ -4389,7 +4417,7 @@
                     >
                         + Create channel
                     </button>
-                    <button type="button" @click="showBrowseChannelsModal = false" class="rounded-xl border border-white/10 px-3.5 py-1.5 text-xs font-medium text-zinc-300 hover:bg-white/5">Close</button>
+                    <button type="button" @click="showBrowseChannelsModal = false" class="rounded-xl border border-slate-200 px-3.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50">Close</button>
                 </div>
             </div>
         </div>
@@ -4403,19 +4431,19 @@
         role="dialog"
         aria-modal="true"
         aria-label="Leave channel confirmation"
-        class="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-[2px]"
+        class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/25 p-4 backdrop-blur-[2px]"
     >
-        <div @click.away="showLeaveChannelModal = false" class="w-full max-w-md overflow-hidden rounded-2xl border border-white/10 bg-[#1e2025] shadow-2xl">
-            <div class="flex items-center justify-between border-b border-white/[0.08] px-5 py-3.5">
-                <h3 class="text-sm font-semibold text-white" x-text="'Leave #' + (leaveModalChannel?.name || 'channel') + '?'"></h3>
-                <button type="button" @click="showLeaveChannelModal = false" class="rounded-lg p-1 text-zinc-400 transition hover:bg-white/10 hover:text-white" aria-label="Close leave modal">
+        <div @click.away="showLeaveChannelModal = false" class="w-full max-w-md overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+            <div class="flex items-center justify-between border-b border-slate-100 px-5 py-3.5">
+                <h3 class="text-sm font-semibold text-slate-900" x-text="'Leave #' + (leaveModalChannel?.name || 'channel') + '?'"></h3>
+                <button type="button" @click="showLeaveChannelModal = false" class="rounded-lg p-1 text-slate-500 transition hover:bg-slate-100 hover:text-slate-900" aria-label="Close leave modal">
                     <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
                     </svg>
                 </button>
             </div>
             <div class="p-5 space-y-4">
-                <p class="text-xs leading-relaxed text-zinc-300">
+                <p class="text-xs leading-relaxed text-slate-600">
                     This channel will be removed from your sidebar.
                     <span x-show="leaveModalChannel?.visibility === 'private'">Because this is a private channel, you will only be able to rejoin if you still have channel access permissions or are invited back.</span>
                     <span x-show="leaveModalChannel?.visibility !== 'private'">You can rejoin this public channel anytime from Browse channels.</span>
@@ -4423,20 +4451,20 @@
 
                 <div
                     x-show="leaveModalChannel && leaveModalChannel.can_leave === false && leaveModalChannel.leave_blocked_reason"
-                    class="rounded-xl border border-amber-500/30 bg-amber-950/30 p-3 text-xs text-amber-200 space-y-2"
+                    class="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 space-y-2"
                 >
                     <p x-text="leaveModalChannel?.leave_blocked_reason"></p>
                     <button
                         type="button"
                         @click="const ch = leaveModalChannel; showLeaveChannelModal = false; openChannelMembersModal(ch)"
-                        class="rounded-lg border border-amber-400/30 bg-amber-500/15 px-2.5 py-1 text-[11px] font-medium text-amber-100 hover:bg-amber-500/25"
+                        class="rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-[11px] font-medium text-amber-900 hover:bg-amber-100/60"
                     >
                         Manage members &amp; roles
                     </button>
                 </div>
 
                 <div class="flex justify-end gap-2">
-                    <button type="button" @click="showLeaveChannelModal = false" class="rounded-xl border border-white/10 px-4 py-2 text-xs font-medium text-zinc-300 hover:bg-white/5">Cancel</button>
+                    <button type="button" @click="showLeaveChannelModal = false" class="rounded-xl border border-slate-200 px-4 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50">Cancel</button>
                     <button
                         type="button"
                         :disabled="leavingChannel || (leaveModalChannel && leaveModalChannel.can_leave === false)"
@@ -4457,76 +4485,76 @@
         role="dialog"
         aria-modal="true"
         aria-label="Create a code channel"
-        class="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-[2px]"
+        class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/25 p-4 backdrop-blur-[2px]"
     >
-        <div @click.away="closeCodeChannelModal()" class="w-full max-w-md overflow-hidden rounded-2xl border border-white/10 bg-[#1e2025] shadow-2xl">
-            <div class="flex items-center justify-between border-b border-white/[0.08] px-5 py-3.5">
+        <div @click.away="closeCodeChannelModal()" class="w-full max-w-md overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+            <div class="flex items-center justify-between border-b border-slate-100 px-5 py-3.5">
                 <div class="flex items-center gap-2">
-                    <span class="rounded bg-indigo-500/20 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-indigo-300">&lt;/&gt;</span>
-                    <h3 class="text-sm font-semibold text-white">Create a code channel</h3>
+                    <span class="rounded bg-indigo-50 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-indigo-700">&lt;/&gt;</span>
+                    <h3 class="text-sm font-semibold text-slate-900">Create a code channel</h3>
                 </div>
-                <button type="button" @click="closeCodeChannelModal()" class="rounded-lg p-1 text-zinc-400 transition hover:bg-white/10 hover:text-white" aria-label="Close code channel modal">&times;</button>
+                <button type="button" @click="closeCodeChannelModal()" class="rounded-lg p-1 text-slate-500 transition hover:bg-slate-100 hover:text-slate-900" aria-label="Close code channel modal">&times;</button>
             </div>
             <form @submit.prevent="submitCodeChannel()" class="space-y-3.5 p-5">
-                <div x-show="codeChannelSourceMessage" class="rounded-xl border border-white/10 border-l-2 border-l-indigo-400/70 bg-[#15171b] p-3">
-                    <div class="flex items-center justify-between gap-2 text-[11px] text-zinc-400">
-                        <span class="font-medium text-white" x-text="codeChannelSourceMessage?.sender?.name || 'Origin message'"></span>
+                <div x-show="codeChannelSourceMessage" class="rounded-xl border border-slate-200 border-l-2 border-l-indigo-400/70 bg-slate-50 p-3">
+                    <div class="flex items-center justify-between gap-2 text-[11px] text-slate-500">
+                        <span class="font-medium text-slate-900" x-text="codeChannelSourceMessage?.sender?.name || 'Origin message'"></span>
                         <span x-text="formatLocalTime(codeChannelSourceMessage?.created_at)"></span>
                     </div>
-                    <p class="mt-1 line-clamp-3 whitespace-pre-wrap break-words font-mono text-[11px] text-zinc-300" x-text="codeChannelSourceMessage?.body || (codeChannelSourceMessage?.forward_metadata?.body || '')"></p>
+                    <p class="mt-1 line-clamp-3 whitespace-pre-wrap break-words font-mono text-[11px] text-slate-600" x-text="codeChannelSourceMessage?.body || (codeChannelSourceMessage?.forward_metadata?.body || '')"></p>
                 </div>
 
                 <div>
-                    <label class="mb-1 block text-xs font-medium text-zinc-300">Channel name</label>
+                    <label class="mb-1 block text-xs font-medium text-slate-600">Channel name</label>
                     <input
                         type="text"
                         x-model="codeChannelForm.name"
                         required
                         maxlength="80"
                         placeholder="e.g. code-review-auth"
-                        class="w-full rounded-xl border border-white/10 bg-[#15171b] px-3 py-2 text-xs text-white placeholder-zinc-500 focus:border-white/25 focus:outline-none"
+                        class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900 placeholder-slate-400 focus:border-slate-400 focus:bg-white focus:outline-none"
                     />
                 </div>
 
                 <div class="grid grid-cols-2 gap-3">
                     <div>
-                        <label class="mb-1 block text-xs font-medium text-zinc-300">Visibility</label>
-                        <select x-model="codeChannelForm.visibility" class="w-full rounded-xl border border-white/10 bg-[#15171b] px-3 py-2 text-xs text-white">
+                        <label class="mb-1 block text-xs font-medium text-slate-600">Visibility</label>
+                        <select x-model="codeChannelForm.visibility" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900">
                             <option value="public">Public</option>
                             <option value="private">Private</option>
                         </select>
                     </div>
                     <div>
-                        <label class="mb-1 block text-xs font-medium text-zinc-300">Language (optional)</label>
+                        <label class="mb-1 block text-xs font-medium text-slate-600">Language (optional)</label>
                         <input
                             type="text"
                             x-model="codeChannelForm.language"
                             maxlength="40"
                             placeholder="php, ts, sql..."
-                            class="w-full rounded-xl border border-white/10 bg-[#15171b] px-3 py-2 text-xs text-white placeholder-zinc-500 focus:border-white/25 focus:outline-none"
+                            class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900 placeholder-slate-400 focus:border-slate-400 focus:bg-white focus:outline-none"
                         />
                     </div>
                 </div>
 
                 <div>
-                    <label class="mb-1 block text-xs font-medium text-zinc-300">Context note (optional)</label>
+                    <label class="mb-1 block text-xs font-medium text-slate-600">Context note (optional)</label>
                     <textarea
                         x-model="codeChannelForm.note"
                         rows="2"
                         maxlength="1000"
                         placeholder="What should the team inspect or debug here?"
-                        class="w-full resize-none rounded-xl border border-white/10 bg-[#15171b] px-3 py-2 text-xs text-white placeholder-zinc-500 focus:border-white/25 focus:outline-none"
+                        class="w-full resize-none rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900 placeholder-slate-400 focus:border-slate-400 focus:bg-white focus:outline-none"
                     ></textarea>
                 </div>
 
-                <p x-show="codeChannelError" class="text-xs text-red-400" x-text="codeChannelError"></p>
+                <p x-show="codeChannelError" class="text-xs text-red-600" x-text="codeChannelError"></p>
 
                 <div class="flex justify-end gap-2 pt-1">
-                    <button type="button" @click="closeCodeChannelModal()" class="rounded-xl border border-white/10 px-4 py-2 text-xs font-medium text-zinc-300 hover:bg-white/5">Cancel</button>
+                    <button type="button" @click="closeCodeChannelModal()" class="rounded-xl border border-slate-200 px-4 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50">Cancel</button>
                     <button
                         type="submit"
                         :disabled="creatingCodeChannel || !codeChannelForm.name.trim()"
-                        style="background-color: #007a5a;"
+                        style="background-color: var(--relay-primary);"
                         class="rounded-xl px-4 py-2 text-xs font-medium text-white transition hover:opacity-90 disabled:opacity-40"
                         x-text="creatingCodeChannel ? 'Creating...' : 'Create & open channel'"
                     ></button>
@@ -4543,25 +4571,25 @@
         role="dialog"
         aria-modal="true"
         aria-label="Connect to apps"
-        class="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-[2px]"
+        class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/25 p-4 backdrop-blur-[2px]"
     >
-        <div @click.away="closeAppShortcutsModal()" class="w-full max-w-md overflow-hidden rounded-2xl border border-white/10 bg-[#1e2025] shadow-2xl">
-            <div class="flex items-center justify-between border-b border-white/[0.08] px-5 py-3.5">
-                <h3 class="text-sm font-semibold text-white">Connect to apps</h3>
-                <button type="button" @click="closeAppShortcutsModal()" class="rounded-lg p-1 text-zinc-400 transition hover:bg-white/10 hover:text-white" aria-label="Close apps modal">&times;</button>
+        <div @click.away="closeAppShortcutsModal()" class="w-full max-w-md overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+            <div class="flex items-center justify-between border-b border-slate-100 px-5 py-3.5">
+                <h3 class="text-sm font-semibold text-slate-900">Connect to apps</h3>
+                <button type="button" @click="closeAppShortcutsModal()" class="rounded-lg p-1 text-slate-500 transition hover:bg-slate-100 hover:text-slate-900" aria-label="Close apps modal">&times;</button>
             </div>
             <div class="space-y-3.5 p-5">
-                <div x-show="appShortcutTargetMessage" class="rounded-xl border border-white/10 bg-[#15171b] p-3 text-xs text-zinc-300">
-                    <span class="block text-[10px] font-medium uppercase tracking-wide text-zinc-500">Selected message</span>
+                <div x-show="appShortcutTargetMessage" class="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600">
+                    <span class="block text-[10px] font-medium uppercase tracking-wide text-slate-400">Selected message</span>
                     <span class="mt-1 line-clamp-2 block" x-text="appShortcutTargetMessage?.body || (appShortcutTargetMessage?.forward_metadata?.body || '')"></span>
                 </div>
 
                 <!-- Empty / Unconfigured Workspace Apps State -->
-                <div x-show="appActions.length === 0" class="rounded-xl border border-dashed border-white/15 bg-[#15171b]/70 p-4 text-center">
-                    <p class="text-xs font-medium text-zinc-200">No workspace apps configured</p>
-                    <p class="mt-1 text-[11px] leading-relaxed text-zinc-400">
+                <div x-show="appActions.length === 0" class="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4 text-center">
+                    <p class="text-xs font-medium text-slate-700">No workspace apps configured</p>
+                    <p class="mt-1 text-[11px] leading-relaxed text-slate-500">
                         Connect external shortcuts (such as GitHub, Linear, Jira, or custom webhooks) via
-                        <code class="rounded bg-white/10 px-1 py-0.5 text-[10px] text-indigo-300">relay.apps.actions</code>
+                        <code class="rounded bg-slate-200/70 px-1 py-0.5 text-[10px] text-indigo-700">relay.apps.actions</code>
                         to run actions directly from any message.
                     </p>
                 </div>
@@ -4569,20 +4597,20 @@
                 <!-- Registered App Shortcuts List -->
                 <div x-show="appActions.length > 0" class="relay-scroll max-h-60 space-y-2 overflow-y-auto">
                     <template x-for="act in appActions" :key="'app-modal-' + act.id">
-                        <div class="rounded-xl border border-white/10 bg-[#15171b] p-3">
+                        <div class="rounded-xl border border-slate-200 bg-slate-50 p-3">
                             <div class="flex items-start justify-between gap-2">
                                 <div class="min-w-0">
                                     <div class="flex items-center gap-2">
-                                        <span class="text-xs font-semibold text-white" x-text="act.label"></span>
-                                        <span class="rounded bg-indigo-500/20 px-1.5 py-0.5 text-[10px] font-medium text-indigo-300" x-text="act.app_name"></span>
+                                        <span class="text-xs font-semibold text-slate-900" x-text="act.label"></span>
+                                        <span class="rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-medium text-indigo-700" x-text="act.app_name"></span>
                                     </div>
-                                    <p x-show="act.description" class="mt-1 text-[11px] text-zinc-400" x-text="act.description"></p>
+                                    <p x-show="act.description" class="mt-1 text-[11px] text-slate-500" x-text="act.description"></p>
                                 </div>
                                 <button
                                     type="button"
                                     :disabled="executingAppActionId !== null"
                                     @click="act.requires_input && selectedAppActionId !== act.id ? (selectedAppActionId = act.id, appActionInput = '') : executeAppShortcut(appShortcutTargetMessage, act, selectedAppActionId === act.id ? appActionInput : '')"
-                                    class="shrink-0 rounded-lg border border-indigo-400/40 bg-indigo-500/20 px-2.5 py-1 text-[11px] font-medium text-indigo-200 transition hover:bg-indigo-500/30 disabled:opacity-40"
+                                    class="shrink-0 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[11px] font-medium text-indigo-700 transition hover:bg-indigo-100 disabled:opacity-40"
                                     x-text="executingAppActionId === act.id ? 'Running...' : (act.requires_input && selectedAppActionId !== act.id ? 'Configure...' : 'Run')"
                                 ></button>
                             </div>
@@ -4591,18 +4619,18 @@
                                     type="text"
                                     x-model="appActionInput"
                                     :placeholder="act.input_placeholder || 'Add optional details...'"
-                                    class="flex-1 rounded-lg border border-white/10 bg-[#1e2025] px-2.5 py-1.5 text-xs text-white placeholder-zinc-500 focus:border-white/25 focus:outline-none"
+                                    class="flex-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 placeholder-slate-400 focus:border-slate-400 focus:outline-none"
                                 />
                             </div>
                         </div>
                     </template>
                 </div>
 
-                <div x-show="appActionResult" class="rounded-xl border border-emerald-500/30 bg-emerald-950/30 p-3 text-xs text-emerald-200" x-text="appActionResult"></div>
-                <p x-show="appActionError" class="text-xs text-red-400" x-text="appActionError"></p>
+                <div x-show="appActionResult" class="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-800" x-text="appActionResult"></div>
+                <p x-show="appActionError" class="text-xs text-red-600" x-text="appActionError"></p>
 
                 <div class="flex justify-end">
-                    <button type="button" @click="closeAppShortcutsModal()" class="rounded-xl border border-white/10 px-4 py-2 text-xs font-medium text-zinc-300 hover:bg-white/5">Close</button>
+                    <button type="button" @click="closeAppShortcutsModal()" class="rounded-xl border border-slate-200 px-4 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50">Close</button>
                 </div>
             </div>
         </div>
@@ -4616,39 +4644,39 @@
         role="dialog"
         aria-modal="true"
         aria-label="Delete message"
-        class="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-[2px]"
+        class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/25 p-4 backdrop-blur-[2px]"
     >
-        <div @click.away="closeDeleteMessageModal()" class="w-full max-w-md overflow-hidden rounded-2xl border border-white/10 bg-[#1e2025] shadow-2xl">
-            <div class="flex items-center justify-between border-b border-white/[0.08] px-5 py-3.5">
-                <h3 class="text-sm font-semibold text-white">Delete message?</h3>
-                <button type="button" @click="closeDeleteMessageModal()" class="rounded-lg p-1 text-zinc-400 transition hover:bg-white/10 hover:text-white" aria-label="Close delete modal">&times;</button>
+        <div @click.away="closeDeleteMessageModal()" class="w-full max-w-md overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+            <div class="flex items-center justify-between border-b border-slate-100 px-5 py-3.5">
+                <h3 class="text-sm font-semibold text-slate-900">Delete message?</h3>
+                <button type="button" @click="closeDeleteMessageModal()" class="rounded-lg p-1 text-slate-500 transition hover:bg-slate-100 hover:text-slate-900" aria-label="Close delete modal">&times;</button>
             </div>
             <div class="space-y-4 p-5">
-                <p class="text-xs leading-relaxed text-zinc-300">
+                <p class="text-xs leading-relaxed text-slate-600">
                     Are you sure you want to delete this message? This cannot be undone.
                 </p>
 
-                <div x-show="deletingTargetMessage" class="rounded-xl border border-white/10 border-l-2 border-l-red-400/70 bg-[#15171b] p-3">
+                <div x-show="deletingTargetMessage" class="rounded-xl border border-slate-200 border-l-2 border-l-red-400/70 bg-slate-50 p-3">
                     <div class="flex items-center justify-between gap-2 text-[11px]">
-                        <span class="font-semibold text-white" x-text="deletingTargetMessage?.sender?.name || 'User'"></span>
-                        <span class="text-zinc-500" x-text="formatLocalTime(deletingTargetMessage?.created_at)"></span>
+                        <span class="font-semibold text-slate-900" x-text="deletingTargetMessage?.sender?.name || 'User'"></span>
+                        <span class="text-slate-400" x-text="formatLocalTime(deletingTargetMessage?.created_at)"></span>
                     </div>
-                    <p class="mt-1.5 line-clamp-4 whitespace-pre-wrap break-words text-xs text-zinc-300" x-text="deletingTargetMessage?.body || (deletingTargetMessage?.forward_metadata?.body || '')"></p>
+                    <p class="mt-1.5 line-clamp-4 whitespace-pre-wrap break-words text-xs text-slate-600" x-text="deletingTargetMessage?.body || (deletingTargetMessage?.forward_metadata?.body || '')"></p>
                 </div>
 
                 <div
                     x-show="(deletingTargetMessage?.reply_count || 0) > 0 || deletingTargetMessage?.is_pinned || isMessageSaved(deletingTargetMessage)"
-                    class="rounded-xl border border-amber-500/25 bg-amber-950/25 p-3 text-[11px] text-amber-200 space-y-1"
+                    class="rounded-xl border border-amber-200 bg-amber-50 p-3 text-[11px] text-amber-800 space-y-1"
                 >
                     <p x-show="(deletingTargetMessage?.reply_count || 0) > 0" x-text="'Removes ' + deletingTargetMessage?.reply_count + ' thread ' + ((deletingTargetMessage?.reply_count || 0) === 1 ? 'reply' : 'replies') + '.'"></p>
                     <p x-show="deletingTargetMessage?.is_pinned">Removes this message from pinned items.</p>
                     <p x-show="isMessageSaved(deletingTargetMessage)">Clears bookmarks, reminders, and reply subscriptions linked to this message.</p>
                 </div>
 
-                <p x-show="deleteMessageError" class="text-xs text-red-400" x-text="deleteMessageError"></p>
+                <p x-show="deleteMessageError" class="text-xs text-red-600" x-text="deleteMessageError"></p>
 
                 <div class="flex justify-end gap-2">
-                    <button type="button" @click="closeDeleteMessageModal()" class="rounded-xl border border-white/10 px-4 py-2 text-xs font-medium text-zinc-300 hover:bg-white/5">Cancel</button>
+                    <button type="button" @click="closeDeleteMessageModal()" class="rounded-xl border border-slate-200 px-4 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50">Cancel</button>
                     <button
                         type="button"
                         :disabled="deletingMessageBusy"
@@ -4669,30 +4697,30 @@
         role="dialog"
         aria-modal="true"
         aria-label="Channel members"
-        class="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-[2px]"
+        class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/25 p-4 backdrop-blur-[2px]"
     >
-        <div @click.away="showChannelMembersModal = false" class="flex max-h-[85vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#1e2025] shadow-2xl">
-            <div class="flex items-center justify-between border-b border-white/[0.08] px-5 py-3.5">
-                <h3 class="text-sm font-semibold text-white" x-text="'#' + (channelMembersTarget?.name || 'channel') + ' members'"></h3>
-                <button type="button" @click="showChannelMembersModal = false" class="rounded-lg p-1 text-zinc-400 transition hover:bg-white/10 hover:text-white" aria-label="Close channel members modal">
+        <div @click.away="showChannelMembersModal = false" class="flex max-h-[85vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+            <div class="flex items-center justify-between border-b border-slate-100 px-5 py-3.5">
+                <h3 class="text-sm font-semibold text-slate-900" x-text="'#' + (channelMembersTarget?.name || 'channel') + ' members'"></h3>
+                <button type="button" @click="showChannelMembersModal = false" class="rounded-lg p-1 text-slate-500 transition hover:bg-slate-100 hover:text-slate-900" aria-label="Close channel members modal">
                     <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
                     </svg>
                 </button>
             </div>
             <div class="relay-scroll flex-1 overflow-y-auto p-4 space-y-2">
-                <div x-show="loadingChannelMembers" class="py-10 text-center text-xs text-zinc-400">
+                <div x-show="loadingChannelMembers" class="py-10 text-center text-xs text-slate-500">
                     Loading members...
                 </div>
-                <div x-show="!loadingChannelMembers && channelMembersError" class="rounded-xl border border-red-500/30 bg-red-950/30 p-4 text-center">
-                    <p class="text-xs text-red-200" x-text="channelMembersError"></p>
-                    <button type="button" @click="openChannelMembersModal(channelMembersTarget)" class="mt-2 rounded-lg border border-white/10 px-3 py-1 text-xs text-white hover:bg-white/10">Retry</button>
+                <div x-show="!loadingChannelMembers && channelMembersError" class="rounded-xl border border-red-200 bg-red-50 p-4 text-center">
+                    <p class="text-xs text-red-700" x-text="channelMembersError"></p>
+                    <button type="button" @click="openChannelMembersModal(channelMembersTarget)" class="mt-2 rounded-lg border border-red-200 bg-white px-3 py-1 text-xs text-red-700 hover:bg-red-50">Retry</button>
                 </div>
-                <div x-show="!loadingChannelMembers && !channelMembersError && channelMembersList.length === 0" class="py-10 text-center text-xs text-zinc-500">
+                <div x-show="!loadingChannelMembers && !channelMembersError && channelMembersList.length === 0" class="py-10 text-center text-xs text-slate-400">
                     No explicit members recorded yet.
                 </div>
                 <template x-for="m in channelMembersList" :key="'ch-mem-' + m.id">
-                    <div class="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#15171b] px-3.5 py-2.5">
+                    <div class="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5">
                         <div class="flex items-center gap-2.5 min-w-0">
                             <span class="relative shrink-0">
                                 <template x-if="m.avatar">
@@ -4701,14 +4729,14 @@
                                 <template x-if="!m.avatar">
                                     <span :style="`background-color: ${avatarColor(m.id)}`" class="flex h-8 w-8 items-center justify-center rounded-lg text-xs font-semibold text-white" x-text="m.initials"></span>
                                 </template>
-                                <span :class="presenceDotClass(m.id, 'border-[#15171b]')" class="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2"></span>
+                                <span :class="presenceDotClass(m.id, 'border-white')" class="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2"></span>
                             </span>
                             <div class="min-w-0">
-                                <p class="truncate text-xs font-semibold text-white">
+                                <p class="truncate text-xs font-semibold text-slate-900">
                                     <span x-text="m.name"></span>
-                                    <span x-show="m.id === currentUser.id" class="ml-1 text-[10px] font-normal text-zinc-400">(you)</span>
+                                    <span x-show="m.id === currentUser.id" class="ml-1 text-[10px] font-normal text-slate-500">(you)</span>
                                 </p>
-                                <p class="truncate text-[11px] text-zinc-400" x-text="m.email || ''"></p>
+                                <p class="truncate text-[11px] text-slate-500" x-text="m.email || ''"></p>
                             </div>
                         </div>
 
@@ -4718,7 +4746,7 @@
                                     :value="m.role"
                                     :disabled="updatingMemberRoleId === m.id"
                                     @change="updateChannelMemberRole(m, $event.target.value)"
-                                    class="rounded-lg border border-white/10 bg-[#1e2025] px-2 py-1 text-xs text-white focus:outline-none disabled:opacity-50"
+                                    class="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs text-slate-900 focus:outline-none disabled:opacity-50"
                                 >
                                     <option value="owner">Owner</option>
                                     <option value="admin">Admin</option>
@@ -4726,7 +4754,7 @@
                                 </select>
                             </template>
                             <template x-if="!channelMembersCanManage">
-                                <span class="rounded bg-white/10 px-2 py-0.5 text-[11px] capitalize text-zinc-300" x-text="m.role"></span>
+                                <span class="rounded bg-slate-100 px-2 py-0.5 text-[11px] capitalize text-slate-600" x-text="m.role"></span>
                             </template>
                         </div>
                     </div>
@@ -4743,22 +4771,22 @@
         role="dialog"
         aria-modal="true"
         aria-label="Group members"
-        class="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-[2px]"
+        class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/25 p-4 backdrop-blur-[2px]"
     >
-        <div @click.away="showGroupMembersModal = false" class="flex max-h-[85vh] w-full max-w-md flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#1e2025] shadow-2xl">
-            <div class="flex items-center justify-between border-b border-white/[0.08] px-5 py-3.5">
+        <div @click.away="showGroupMembersModal = false" class="flex max-h-[85vh] w-full max-w-md flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+            <div class="flex items-center justify-between border-b border-slate-100 px-5 py-3.5">
                 <div>
-                    <h3 class="text-sm font-semibold text-white" x-text="activeItem ? dmTitle(activeItem) : 'Group members'"></h3>
-                    <p class="text-[11px] text-zinc-400" x-text="(activeItem?.participant_count || 0) + ' members in this conversation'"></p>
+                    <h3 class="text-sm font-semibold text-slate-900" x-text="activeItem ? dmTitle(activeItem) : 'Group members'"></h3>
+                    <p class="text-[11px] text-slate-500" x-text="(activeItem?.participant_count || 0) + ' members in this conversation'"></p>
                 </div>
-                <button type="button" @click="showGroupMembersModal = false" class="rounded-lg p-1 text-zinc-400 transition hover:bg-white/10 hover:text-white" aria-label="Close group members modal">
+                <button type="button" @click="showGroupMembersModal = false" class="rounded-lg p-1 text-slate-500 transition hover:bg-slate-100 hover:text-slate-900" aria-label="Close group members modal">
                     <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
                     </svg>
                 </button>
             </div>
             <div class="relay-scroll flex-1 overflow-y-auto p-4 space-y-2">
-                <div class="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#15171b] px-3.5 py-2.5">
+                <div class="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5">
                     <div class="flex items-center gap-2.5 min-w-0">
                         <span class="relative shrink-0">
                             <template x-if="currentUser.avatar">
@@ -4767,16 +4795,16 @@
                             <template x-if="!currentUser.avatar">
                                 <span :style="`background-color: ${avatarColor(currentUser.id)}`" class="flex h-8 w-8 items-center justify-center rounded-lg text-xs font-semibold text-white" x-text="currentUser.initials"></span>
                             </template>
-                            <span :class="presenceDotClass(currentUser.id, 'border-[#15171b]')" class="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2"></span>
+                            <span :class="presenceDotClass(currentUser.id, 'border-white')" class="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2"></span>
                         </span>
                         <div class="min-w-0">
-                            <p class="truncate text-xs font-semibold text-white"><span x-text="currentUser.name"></span> <span class="text-[10px] font-normal text-zinc-400">(you)</span></p>
-                            <p class="truncate text-[11px] capitalize text-zinc-400" x-text="presenceLabel(currentUser.id)"></p>
+                            <p class="truncate text-xs font-semibold text-slate-900"><span x-text="currentUser.name"></span> <span class="text-[10px] font-normal text-slate-500">(you)</span></p>
+                            <p class="truncate text-[11px] capitalize text-slate-500" x-text="presenceLabel(currentUser.id)"></p>
                         </div>
                     </div>
                 </div>
                 <template x-for="p in (activeItem?.participants || [])" :key="'gm-p-' + p.id">
-                    <div class="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#15171b] px-3.5 py-2.5">
+                    <div class="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5">
                         <div class="flex items-center gap-2.5 min-w-0">
                             <span class="relative shrink-0">
                                 <template x-if="p.avatar">
@@ -4785,17 +4813,17 @@
                                 <template x-if="!p.avatar">
                                     <span :style="`background-color: ${avatarColor(p.id)}`" class="flex h-8 w-8 items-center justify-center rounded-lg text-xs font-semibold text-white" x-text="p.initials"></span>
                                 </template>
-                                <span :class="presenceDotClass(p.id, 'border-[#15171b]')" class="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2"></span>
+                                <span :class="presenceDotClass(p.id, 'border-white')" class="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2"></span>
                             </span>
                             <div class="min-w-0">
-                                <p class="truncate text-xs font-semibold text-white" x-text="p.name"></p>
-                                <p class="truncate text-[11px] capitalize text-zinc-400" x-text="presenceLabel(p.id)"></p>
+                                <p class="truncate text-xs font-semibold text-slate-900" x-text="p.name"></p>
+                                <p class="truncate text-[11px] capitalize text-slate-500" x-text="presenceLabel(p.id)"></p>
                             </div>
                         </div>
                         <button
                             type="button"
                             @click="showGroupMembersModal = false; startDmWith(p)"
-                            class="shrink-0 rounded-lg border border-white/10 px-2.5 py-1 text-[11px] text-zinc-300 hover:bg-white/10 hover:text-white"
+                            class="shrink-0 rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] text-slate-600 hover:bg-slate-100 hover:text-slate-900"
                         >
                             Message
                         </button>
@@ -4813,7 +4841,7 @@
         role="dialog"
         aria-modal="true"
         aria-label="Conversation details"
-        class="fixed inset-0 z-50 flex justify-end bg-black/60 backdrop-blur-[2px]"
+        class="fixed inset-0 z-50 flex justify-end bg-slate-900/20 p-2.5 backdrop-blur-[2px]"
         @click.self="closeDetailsDrawer()"
     >
         <aside
@@ -4824,45 +4852,45 @@
             x-transition:leave="transition ease-in duration-150 transform"
             x-transition:leave-start="translate-x-0"
             x-transition:leave-end="translate-x-full"
-            class="flex h-full w-full max-w-md flex-col border-l border-white/10 bg-[#1e2025] shadow-2xl"
+            class="flex h-full w-full max-w-md flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-2xl shadow-slate-900/15"
         >
             <!-- Drawer Header -->
-            <div class="flex items-start justify-between gap-3 border-b border-white/[0.08] px-5 py-4">
+            <div class="flex items-start justify-between gap-3 border-b border-slate-100 px-5 py-4">
                 <div class="flex items-center gap-3 min-w-0">
                     <template x-if="activeType === 'channel'">
-                        <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/[0.08] text-lg font-semibold text-zinc-200" x-text="activeItem?.visibility === 'private' ? '🔒' : '#'"></div>
+                        <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-slate-100 text-lg font-semibold text-slate-600" x-text="activeItem?.visibility === 'private' ? '🔒' : '#'"></div>
                     </template>
                     <template x-if="activeType === 'dm' && activeItem?.is_group">
-                        <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-500/20 text-sm font-bold text-indigo-200" x-text="activeItem?.participant_count || 0"></div>
+                        <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-indigo-50 text-sm font-bold text-indigo-700" x-text="activeItem?.participant_count || 0"></div>
                     </template>
                     <template x-if="activeType === 'dm' && !activeItem?.is_group">
                         <div class="relative shrink-0">
                             <template x-if="activeItem?.other_user?.avatar">
-                                <img :src="activeItem.other_user.avatar" :alt="activeItem.other_user.name" class="h-10 w-10 rounded-xl object-cover" />
+                                <img :src="activeItem.other_user.avatar" :alt="activeItem.other_user.name" class="h-10 w-10 rounded-full object-cover" />
                             </template>
                             <template x-if="!activeItem?.other_user?.avatar">
                                 <div
                                     :style="`background-color: ${avatarColor(activeItem?.other_user?.id || 1)}`"
-                                    class="flex h-10 w-10 items-center justify-center rounded-xl text-sm font-bold text-white"
+                                    class="flex h-10 w-10 items-center justify-center rounded-full text-sm font-bold text-white"
                                     x-text="activeItem?.other_user?.initials || '?'"
                                 ></div>
                             </template>
                             <span
-                                :class="presenceDotClass(activeItem?.other_user?.id, 'border-[#1e2025]')"
+                                :class="presenceDotClass(activeItem?.other_user?.id, 'border-white')"
                                 class="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2"
                             ></span>
                         </div>
                     </template>
                     <div class="min-w-0">
-                        <h2 class="truncate text-base font-bold text-white" x-text="activeTitle()"></h2>
-                        <p class="mt-0.5 text-xs text-zinc-400" x-text="detailsDrawerSubtitle()"></p>
+                        <h2 class="truncate text-base font-bold text-slate-900" x-text="activeTitle()"></h2>
+                        <p class="mt-0.5 text-xs text-slate-500" x-text="detailsDrawerSubtitle()"></p>
                     </div>
                 </div>
                 <button
                     type="button"
                     x-ref="detailsDrawerCloseBtn"
                     @click="closeDetailsDrawer()"
-                    class="rounded-lg p-1.5 text-zinc-400 transition hover:bg-white/10 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-white/50"
+                    class="rounded-xl p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
                     aria-label="Close conversation details"
                 >
                     <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -4880,8 +4908,8 @@
                         :disabled="savingNotificationPref"
                         @click="toggleMuteConversation()"
                         :class="currentNotificationLevel() === 'muted'
-                            ? 'border-amber-500/40 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25'
-                            : 'border-white/10 bg-[#15171b] text-zinc-200 hover:bg-white/10'"
+                            ? 'border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100/70'
+                            : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'"
                         class="inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-medium transition disabled:opacity-50"
                     >
                         <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -4895,7 +4923,7 @@
                         x-show="activeType === 'channel' && currentUser.is_admin"
                         type="button"
                         @click="const ch = activeItem; closeDetailsDrawer(); openEditChannelModal(ch)"
-                        class="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-[#15171b] px-3 py-2 text-xs font-medium text-zinc-200 transition hover:bg-white/10"
+                        class="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-700 transition hover:bg-slate-100"
                     >
                         <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/>
@@ -4908,7 +4936,7 @@
                         x-show="activeType === 'channel'"
                         type="button"
                         @click="const ch = activeItem; closeDetailsDrawer(); openLeaveChannelModal(ch)"
-                        class="inline-flex items-center gap-1.5 rounded-xl border border-red-500/25 bg-red-500/10 px-3 py-2 text-xs font-medium text-red-300 transition hover:bg-red-500/20"
+                        class="inline-flex items-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700 transition hover:bg-red-100/70"
                     >
                         <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/>
@@ -4918,62 +4946,62 @@
                 </div>
 
                 <!-- Topic / Description / Details -->
-                <section class="rounded-xl border border-white/10 bg-[#15171b] p-4 space-y-2.5">
-                    <h3 class="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">About</h3>
+                <section class="rounded-2xl border border-slate-200/80 bg-slate-50/50 p-4 space-y-2.5">
+                    <h3 class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">About</h3>
 
                     <template x-if="activeType === 'channel'">
                         <div class="space-y-2 text-xs">
                             <div>
-                                <p class="text-[11px] text-zinc-500">Topic / Description</p>
+                                <p class="text-[11px] text-slate-400">Topic / Description</p>
                                 <p
                                     x-show="activeItem?.description"
-                                    class="mt-0.5 whitespace-pre-wrap break-words text-sm text-zinc-200"
+                                    class="mt-0.5 whitespace-pre-wrap break-words text-sm text-slate-700"
                                     x-text="activeItem?.description"
                                 ></p>
-                                <p x-show="!activeItem?.description" class="mt-0.5 italic text-zinc-500">No topic or description set.</p>
+                                <p x-show="!activeItem?.description" class="mt-0.5 italic text-slate-400">No topic or description set.</p>
                             </div>
                             <div class="flex flex-wrap items-center gap-2 pt-1">
-                                <span class="rounded-md bg-white/[0.07] px-2 py-0.5 text-[11px] capitalize text-zinc-300" x-text="(activeItem?.visibility || 'public') + ' channel'"></span>
-                                <span class="rounded-md bg-white/[0.07] px-2 py-0.5 text-[11px] text-zinc-300" x-text="activeItem?.post_policy === 'admins_only' ? 'Admins only' : (activeItem?.post_policy === 'selected' ? 'Selected members' : 'All members can post')"></span>
+                                <span class="rounded-lg bg-white px-2 py-0.5 text-[11px] capitalize text-slate-600 ring-1 ring-slate-200/80" x-text="(activeItem?.visibility || 'public') + ' channel'"></span>
+                                <span class="rounded-lg bg-white px-2 py-0.5 text-[11px] text-slate-600 ring-1 ring-slate-200/80" x-text="activeItem?.post_policy === 'admins_only' ? 'Admins only' : (activeItem?.post_policy === 'selected' ? 'Selected members' : 'All members can post')"></span>
                             </div>
                         </div>
                     </template>
 
                     <template x-if="activeType === 'dm' && activeItem?.is_group">
                         <div class="space-y-1.5 text-xs">
-                            <p class="text-[11px] text-zinc-500">Topic / Group name</p>
-                            <p class="text-sm font-medium text-zinc-200" x-text="dmTitle(activeItem)"></p>
-                            <p class="text-[11px] text-zinc-400" x-text="(activeItem?.participant_count || 0) + ' participants in this group conversation.'"></p>
+                            <p class="text-[11px] text-slate-400">Topic / Group name</p>
+                            <p class="text-sm font-medium text-slate-900" x-text="dmTitle(activeItem)"></p>
+                            <p class="text-[11px] text-slate-500" x-text="(activeItem?.participant_count || 0) + ' participants in this group conversation.'"></p>
                         </div>
                     </template>
 
                     <template x-if="activeType === 'dm' && !activeItem?.is_group">
                         <div class="space-y-2 text-xs">
                             <div class="flex items-center justify-between gap-2">
-                                <span class="text-zinc-500">Availability</span>
-                                <span class="capitalize font-medium text-zinc-200" x-text="presenceLabel(activeItem?.other_user?.id)"></span>
+                                <span class="text-slate-400">Availability</span>
+                                <span class="capitalize font-medium text-slate-800" x-text="presenceLabel(activeItem?.other_user?.id)"></span>
                             </div>
                             <div x-show="userStatusEmoji(activeItem?.other_user?.id) || userStatusText(activeItem?.other_user?.id)" class="flex items-center justify-between gap-2">
-                                <span class="text-zinc-500">Status</span>
-                                <span class="truncate text-zinc-200" x-text="((userStatusEmoji(activeItem?.other_user?.id) || '') + ' ' + (userStatusText(activeItem?.other_user?.id) || '')).trim()"></span>
+                                <span class="text-slate-400">Status</span>
+                                <span class="truncate text-slate-700" x-text="((userStatusEmoji(activeItem?.other_user?.id) || '') + ' ' + (userStatusText(activeItem?.other_user?.id) || '')).trim()"></span>
                             </div>
                             <div class="flex items-center justify-between gap-2">
-                                <span class="text-zinc-500">Email</span>
-                                <span class="truncate text-zinc-200" x-text="activeItem?.other_user?.email || 'Not provided'"></span>
+                                <span class="text-slate-400">Email</span>
+                                <span class="truncate text-slate-700" x-text="activeItem?.other_user?.email || 'Not provided'"></span>
                             </div>
                             <div class="flex items-center justify-between gap-2">
-                                <span class="text-zinc-500">Role</span>
-                                <span class="text-zinc-200" x-text="activeItem?.other_user?.is_admin ? 'Workspace Admin' : 'Member'"></span>
+                                <span class="text-slate-400">Role</span>
+                                <span class="text-slate-700" x-text="activeItem?.other_user?.is_admin ? 'Workspace Admin' : 'Member'"></span>
                             </div>
                         </div>
                     </template>
                 </section>
 
                 <!-- Notification Preferences -->
-                <section class="rounded-xl border border-white/10 bg-[#15171b] p-4 space-y-2.5">
+                <section class="rounded-2xl border border-slate-200/80 bg-slate-50/50 p-4 space-y-2.5">
                     <div class="flex items-center justify-between">
-                        <h3 class="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Notifications</h3>
-                        <span x-show="savingNotificationPref" class="text-[10px] text-zinc-400">Saving...</span>
+                        <h3 class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Notifications</h3>
+                        <span x-show="savingNotificationPref" class="text-[10px] text-slate-400">Saving...</span>
                     </div>
 
                     <div role="radiogroup" aria-label="Conversation notification preferences" class="space-y-1.5">
@@ -4985,16 +5013,16 @@
                                 :disabled="savingNotificationPref"
                                 @click="setNotificationPreference(opt.value)"
                                 :class="currentNotificationLevel() === opt.value
-                                    ? 'border-indigo-400/60 bg-indigo-500/15 text-white'
-                                    : 'border-white/[0.07] bg-white/[0.02] text-zinc-300 hover:bg-white/[0.06]'"
+                                    ? 'border-indigo-300 bg-indigo-50/70 text-slate-900'
+                                    : 'border-slate-200/80 bg-white text-slate-700 hover:bg-slate-50'"
                                 class="flex w-full items-start justify-between gap-3 rounded-xl border px-3 py-2.5 text-left transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 disabled:opacity-60"
                             >
                                 <div class="min-w-0">
                                     <p class="text-xs font-semibold" x-text="opt.label"></p>
-                                    <p class="mt-0.5 text-[11px] text-zinc-400" x-text="opt.description"></p>
+                                    <p class="mt-0.5 text-[11px] text-slate-500" x-text="opt.description"></p>
                                 </div>
                                 <span
-                                    :class="currentNotificationLevel() === opt.value ? 'border-indigo-400 bg-indigo-400' : 'border-zinc-500 bg-transparent'"
+                                    :class="currentNotificationLevel() === opt.value ? 'border-indigo-600 bg-indigo-600' : 'border-slate-300 bg-transparent'"
                                     class="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-2"
                                 >
                                     <span x-show="currentNotificationLevel() === opt.value" class="h-1.5 w-1.5 rounded-full bg-white"></span>
@@ -5005,44 +5033,44 @@
                 </section>
 
                 <!-- Member List -->
-                <section class="rounded-xl border border-white/10 bg-[#15171b] p-4 space-y-3">
+                <section class="rounded-2xl border border-slate-200/80 bg-slate-50/50 p-4 space-y-3">
                     <div class="flex items-center justify-between">
-                        <h3 class="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Members</h3>
-                        <span class="rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-medium tabular-nums text-zinc-300" x-text="drawerMembersCount()"></span>
+                        <h3 class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Members</h3>
+                        <span class="rounded-full bg-white px-2 py-0.5 text-[10px] font-semibold tabular-nums text-slate-600 ring-1 ring-slate-200/80" x-text="drawerMembersCount()"></span>
                     </div>
 
-                    <div x-show="loadingDrawerMembers" class="py-6 text-center text-xs text-zinc-400">
+                    <div x-show="loadingDrawerMembers" class="py-6 text-center text-xs text-slate-400">
                         Loading members...
                     </div>
 
-                    <div x-show="!loadingDrawerMembers && drawerMembersError" class="rounded-xl border border-red-500/30 bg-red-950/30 p-3 text-center">
-                        <p class="text-xs text-red-200" x-text="drawerMembersError"></p>
-                        <button type="button" @click="loadDrawerMembers()" class="mt-2 rounded-lg border border-white/10 px-3 py-1 text-xs text-white hover:bg-white/10">Retry</button>
+                    <div x-show="!loadingDrawerMembers && drawerMembersError" class="rounded-xl border border-red-200 bg-red-50 p-3 text-center">
+                        <p class="text-xs text-red-700" x-text="drawerMembersError"></p>
+                        <button type="button" @click="loadDrawerMembers()" class="mt-2 rounded-lg border border-red-200 bg-white px-3 py-1 text-xs text-red-700 hover:bg-red-50">Retry</button>
                     </div>
 
-                    <div x-show="!loadingDrawerMembers && !drawerMembersError && drawerMembersList().length === 0" class="py-6 text-center text-xs text-zinc-500">
+                    <div x-show="!loadingDrawerMembers && !drawerMembersError && drawerMembersList().length === 0" class="py-6 text-center text-xs text-slate-400">
                         No members recorded yet.
                     </div>
 
                     <div x-show="!loadingDrawerMembers && !drawerMembersError && drawerMembersList().length > 0" class="space-y-2">
                         <template x-for="m in drawerMembersList()" :key="'drw-m-' + m.id">
-                            <div class="flex items-center justify-between gap-2.5 rounded-xl border border-white/[0.06] bg-[#1a1d21] px-3 py-2">
+                            <div class="flex items-center justify-between gap-2.5 rounded-xl border border-slate-200/80 bg-white px-3 py-2">
                                 <div class="flex items-center gap-2.5 min-w-0">
                                     <span class="relative shrink-0">
                                         <template x-if="m.avatar">
-                                            <img :src="m.avatar" :alt="m.name" class="h-8 w-8 rounded-lg object-cover" />
+                                            <img :src="m.avatar" :alt="m.name" class="h-8 w-8 rounded-full object-cover" />
                                         </template>
                                         <template x-if="!m.avatar">
-                                            <span :style="`background-color: ${avatarColor(m.id)}`" class="flex h-8 w-8 items-center justify-center rounded-lg text-xs font-semibold text-white" x-text="m.initials || '?'"></span>
+                                            <span :style="`background-color: ${avatarColor(m.id)}`" class="flex h-8 w-8 items-center justify-center rounded-full text-xs font-semibold text-white" x-text="m.initials || '?'"></span>
                                         </template>
-                                        <span :class="presenceDotClass(m.id, 'border-[#1a1d21]')" class="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2"></span>
+                                        <span :class="presenceDotClass(m.id, 'border-white')" class="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2"></span>
                                     </span>
                                     <div class="min-w-0">
-                                        <p class="truncate text-xs font-semibold text-white">
+                                        <p class="truncate text-xs font-semibold text-slate-900">
                                             <span x-text="m.name"></span>
-                                            <span x-show="m.id === currentUser.id" class="ml-1 text-[10px] font-normal text-zinc-400">(you)</span>
+                                            <span x-show="m.id === currentUser.id" class="ml-1 text-[10px] font-normal text-slate-400">(you)</span>
                                         </p>
-                                        <p class="truncate text-[11px] text-zinc-400">
+                                        <p class="truncate text-[11px] text-slate-500">
                                             <span class="capitalize" x-text="presenceLabel(m.id)"></span>
                                             <span x-show="userStatusEmoji(m.id) || userStatusText(m.id)" x-text="' · ' + ((userStatusEmoji(m.id) || '') + ' ' + (userStatusText(m.id) || '')).trim()"></span>
                                         </p>
@@ -5055,7 +5083,7 @@
                                             :value="m.role"
                                             :disabled="updatingMemberRoleId === m.id"
                                             @change="updateChannelMemberRole(m, $event.target.value)"
-                                            class="rounded-lg border border-white/10 bg-[#15171b] px-2 py-1 text-[11px] text-white focus:outline-none disabled:opacity-50"
+                                            class="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] text-slate-800 focus:outline-none disabled:opacity-50"
                                             :aria-label="'Role for ' + m.name"
                                         >
                                             <option value="owner">Owner</option>
@@ -5064,13 +5092,13 @@
                                         </select>
                                     </template>
                                     <template x-if="!(activeType === 'channel' && drawerMembersCanManage)">
-                                        <span class="rounded bg-white/10 px-2 py-0.5 text-[10px] capitalize text-zinc-300" x-text="m.role || 'member'"></span>
+                                        <span class="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] capitalize text-slate-600" x-text="m.role || 'member'"></span>
                                     </template>
                                     <button
                                         x-show="activeType === 'dm' && activeItem?.is_group && m.id !== currentUser.id"
                                         type="button"
                                         @click="closeDetailsDrawer(); startDmWith(m)"
-                                        class="rounded-lg border border-white/10 px-2 py-1 text-[10px] text-zinc-300 transition hover:bg-white/10 hover:text-white"
+                                        class="rounded-lg border border-slate-200 bg-white px-2 py-1 text-[10px] text-slate-600 transition hover:bg-slate-50 hover:text-slate-900"
                                     >
                                         DM
                                     </button>
@@ -5157,6 +5185,8 @@ function relayApp() {
         },
         themePresets: [
             { id: 'default', name: 'Workspace Default', sidebar_bg: (initial.default_theme?.sidebar_bg || '#111827'), sidebar_text: (initial.default_theme?.sidebar_text || '#f9fafb'), primary_color: (initial.default_theme?.primary_color || '#4f46e5'), accent_color: (initial.default_theme?.accent_color || '#6366f1') },
+            { id: 'studio', name: 'Studio Light', sidebar_bg: '#eef1f7', sidebar_text: '#334155', primary_color: '#18181b', accent_color: '#4f46e5' },
+            { id: 'blossom', name: 'Soft Lavender', sidebar_bg: '#f1effa', sidebar_text: '#312e81', primary_color: '#4f46e5', accent_color: '#7c3aed' },
             { id: 'aubergine', name: 'Aubergine', sidebar_bg: '#3f0e40', sidebar_text: '#f8f0f9', primary_color: '#611f69', accent_color: '#cd2553' },
             { id: 'midnight', name: 'Midnight Indigo', sidebar_bg: '#0f172a', sidebar_text: '#f1f5f9', primary_color: '#4f46e5', accent_color: '#38bdf8' },
             { id: 'oceanic', name: 'Oceanic Slate', sidebar_bg: '#0c2233', sidebar_text: '#eef6fb', primary_color: '#0284c7', accent_color: '#14b8a6' },
@@ -6818,8 +6848,8 @@ function relayApp() {
                     const pattern = new RegExp(`(^|[\\s(>])(@${this.escapeRegExp(escapedLabel)})(?=$|[\\s.,!?;:)<])`, 'g');
                     const isSelf = m.type === 'user' && Number(m.id) === currentUserId;
                     const cls = isSelf
-                        ? 'rounded bg-amber-400/20 px-1 py-0.5 font-medium text-amber-200 ring-1 ring-amber-400/40'
-                        : 'rounded bg-indigo-500/20 px-1 py-0.5 font-medium text-indigo-300';
+                        ? 'rounded bg-amber-400/20 px-1 py-0.5 font-medium text-amber-900 ring-1 ring-amber-400/40'
+                        : 'rounded-md bg-indigo-50 px-1 py-0.5 font-medium text-indigo-700';
                     const safeType = m.type;
                     const safeId = Number(m.id);
                     out = out.replace(pattern, (_, lead, token) => `${lead}<span class="${cls}" data-mention-type="${safeType}" data-mention-id="${safeId}">${token}</span>`);
@@ -6842,7 +6872,7 @@ function relayApp() {
             );
 
             let formatted = withInlineCode
-                .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)<>"']+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer" class="text-indigo-400 underline hover:text-indigo-300">$1</a>')
+                .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)<>"']+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer" class="text-indigo-600 underline hover:text-indigo-700">$1</a>')
                 .replace(/\*\*([^*]+)\*\*/g, '<strong class="font-semibold text-white">$1</strong>')
                 .replace(/__([^_]+)__/g, '<span class="underline">$1</span>')
                 .replace(/\*([^*]+)\*/g, '<em class="italic">$1</em>')
@@ -6864,7 +6894,7 @@ function relayApp() {
 
             const withFencedCode = escaped.replace(
                 /```([\s\S]*?)```/g,
-                (_, code) => stashBlock(`<pre class="my-1 overflow-x-auto rounded-lg bg-black/40 p-2.5 font-mono text-xs text-zinc-200"><code>${code}</code></pre>`)
+                (_, code) => stashBlock(`<pre class="my-1.5 overflow-x-auto rounded-xl border border-slate-200 bg-slate-50 p-3 font-mono text-xs text-slate-800"><code>${code}</code></pre>`)
             );
 
             const lines = withFencedCode.split('\n');
@@ -6965,7 +6995,7 @@ function relayApp() {
                     flushPlain();
                     blocks.push({
                         kind: 'block',
-                        html: `<span class="block border-l-2 border-zinc-500 pl-2.5 text-zinc-300">${this.formatInlineText(quoteMatch[1], mentions)}</span>`,
+                        html: `<span class="block border-l-2 border-slate-300 pl-3 text-slate-500">${this.formatInlineText(quoteMatch[1], mentions)}</span>`,
                     });
                     continue;
                 }

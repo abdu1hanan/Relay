@@ -32,12 +32,21 @@
 
     <style>
         :root {
-            --relay-primary: {{ $theme['primary_color'] ?? '#4f46e5' }};
-            --relay-sidebar-bg: {{ $theme['sidebar_bg'] ?? '#111827' }};
-            --relay-sidebar-text: {{ $theme['sidebar_text'] ?? '#f9fafb' }};
-            --relay-accent: {{ $theme['accent_color'] ?? '#6366f1' }};
+            --relay-primary: {{ $theme['primary_color'] ?? '#18181b' }};
+            --relay-sidebar-bg: {{ $theme['sidebar_bg'] ?? '#eef1f7' }};
+            --relay-sidebar-text: {{ $theme['sidebar_text'] ?? '#334155' }};
+            --relay-accent: {{ $theme['accent_color'] ?? '#4f46e5' }};
         }
         [x-cloak] { display: none !important; }
+
+        .relay-ambient-bg {
+            background-color: var(--relay-sidebar-bg);
+            background-image:
+                radial-gradient(at 0% 0%, rgba(255, 255, 255, 0.28) 0px, transparent 52%),
+                radial-gradient(at 100% 0%, rgba(254, 226, 226, 0.22) 0px, transparent 45%),
+                radial-gradient(at 100% 100%, rgba(224, 231, 255, 0.22) 0px, transparent 50%),
+                radial-gradient(at 0% 100%, rgba(199, 210, 254, 0.25) 0px, transparent 52%);
+        }
 
         .relay-scroll::-webkit-scrollbar {
             width: 6px;
@@ -47,11 +56,11 @@
             background: transparent;
         }
         .relay-scroll::-webkit-scrollbar-thumb {
-            background: rgba(255, 255, 255, 0.14);
+            background: rgba(15, 23, 42, 0.12);
             border-radius: 9999px;
         }
         .relay-scroll::-webkit-scrollbar-thumb:hover {
-            background: rgba(255, 255, 255, 0.25);
+            background: rgba(15, 23, 42, 0.24);
         }
 
         @keyframes relayFadeSlideUp {
@@ -83,26 +92,34 @@
         }
         .relay-msg-highlight {
             animation: relayFlashRing 2400ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
-            border-radius: 0.5rem;
+            border-radius: 0.75rem;
+        }
+        .relay-message-body strong {
+            color: #0f172a !important;
+        }
+        .relay-message-body :not(pre) > code {
+            background-color: #f1f5f9 !important;
+            color: #be123c !important;
+            border: 1px solid rgba(203, 213, 225, 0.8);
         }
         emoji-picker.relay-emoji {
-            --background: #1e2025;
-            --border-color: rgba(255, 255, 255, 0.1);
-            --input-border-color: rgba(255, 255, 255, 0.12);
-            --input-font-color: #f4f4f5;
-            --input-placeholder-color: #71717a;
-            --category-font-color: #a1a1aa;
-            --button-hover-background: rgba(255, 255, 255, 0.08);
-            --indicator-color: var(--relay-primary);
+            --background: #ffffff;
+            --border-color: #e2e8f0;
+            --input-border-color: #cbd5e1;
+            --input-font-color: #0f172a;
+            --input-placeholder-color: #94a3b8;
+            --category-font-color: #64748b;
+            --button-hover-background: rgba(15, 23, 42, 0.06);
+            --indicator-color: var(--relay-accent);
             --num-columns: 8;
             width: 320px;
             height: 360px;
-            border-radius: 12px;
-            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.5);
+            border-radius: 14px;
+            box-shadow: 0 20px 25px -5px rgba(15, 23, 42, 0.12), 0 8px 10px -6px rgba(15, 23, 42, 0.08);
         }
     </style>
 </head>
-<body class="h-full bg-[#121316] font-sans text-zinc-100 antialiased overflow-hidden selection:bg-indigo-500/30 selection:text-white">
+<body class="h-full relay-ambient-bg font-sans text-slate-900 antialiased overflow-hidden selection:bg-indigo-500/20 selection:text-slate-900">
     @yield('content')
 </body>
 </html>
